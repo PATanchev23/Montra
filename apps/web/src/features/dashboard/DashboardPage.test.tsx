@@ -8,7 +8,6 @@ import { apiError } from '../../test/authApi';
 import { ledgerServer, transaction } from '../../test/ledgerApi';
 import { pickDate } from '../../test/datePicker';
 import { polyfillRadix, renderTransactions } from '../../test/renderTransactions';
-import { PeriodPicker } from './PeriodPicker';
 
 /*
  * The fake API's "today" is 9 November 2026, so the default period (last
@@ -171,7 +170,7 @@ describe('dashboard figures', () => {
 
   it('reloads for another reporting period', async () => {
     const api = ledgerServer({ transactions: history() });
-    renderTransactions('/', <PeriodPicker />);
+    renderTransactions('/');
     const u = userEvent.setup();
     await findIn('€1,500');
 
@@ -181,22 +180,29 @@ describe('dashboard figures', () => {
     expect(await findIn('€1,000')).toBeInTheDocument();
     expect(within(overview()).getByText('€1,000 in · €310 out · +€690 net')).toBeInTheDocument();
     expect(api.dashboardQueries().at(-1)).toEqual({ period: 'last-month' });
+    // The pill now names the period in view.
+    expect(
+      screen.getByRole('button', { name: 'Reporting period: Last month' }),
+    ).toBeInTheDocument();
     expect(screen.getByText(/TechStore performed in October 2026/)).toBeInTheDocument();
     expect(screen.getByText(/1 – 31 Oct 2026 · 2 transactions/)).toBeInTheDocument();
   });
 
-  it('switches between the quick periods in one tap', async () => {
+  it('switches to a rolling period from the one menu', async () => {
     const api = ledgerServer({ transactions: history() });
     renderTransactions('/');
     const u = userEvent.setup();
     await findIn('€1,500');
-    expect(screen.getByRole('radio', { name: '30 days' })).toBeChecked();
 
-    await u.click(screen.getByRole('radio', { name: '90 days' }));
+    await u.click(screen.getByRole('button', { name: 'Reporting period: Last 30 days' }));
+    expect(screen.getByRole('menuitemradio', { name: /Last 30 days/ })).toBeChecked();
+    await u.click(screen.getByRole('menuitemradio', { name: /Last 90 days/ }));
 
     expect(await findIn('€2,500')).toBeInTheDocument();
     expect(api.dashboardQueries().at(-1)).toEqual({ period: '90d' });
-    expect(screen.getByRole('radio', { name: '90 days' })).toBeChecked();
+    expect(
+      screen.getByRole('button', { name: 'Reporting period: Last 90 days' }),
+    ).toBeInTheDocument();
     expect(screen.getByText(/TechStore performed in the last 90 days/)).toBeInTheDocument();
   });
 
@@ -209,7 +215,7 @@ describe('dashboard figures', () => {
       vi.useRealTimers();
     });
     const api = ledgerServer({ transactions: history() });
-    renderTransactions('/', <PeriodPicker />);
+    renderTransactions('/');
     const u = userEvent.setup();
     await findIn('€1,500');
 

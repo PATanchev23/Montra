@@ -1,11 +1,9 @@
-import type { DashboardPeriod } from '@montra/shared';
 import { CalendarRange } from 'lucide-react';
 import { errorMessage } from '../../api/client';
 import { useDashboardSummary } from '../../api/dashboard';
 import { DatePicker } from '../../components/ui/DatePicker';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { Panel } from '../../components/ui/Panel';
-import { SegmentedControl } from '../../components/ui/SegmentedControl';
 import { EmptyState, ErrorState } from '../../components/ui/States';
 import { cn } from '../../lib/cn';
 import { useMessages } from '../../i18n';
@@ -18,10 +16,8 @@ import { CashPosition } from './CashPosition';
 import { AttentionPanel } from './AttentionPanel';
 import { BudgetRingPanel, ComingUpPanel, RunwayPanel } from './OverviewPanels';
 import { dashboardMessages } from './messages';
+import { PeriodPicker } from './PeriodPicker';
 import { customRangeProblem, describePeriod, rangeLabel } from './period';
-
-/** The rolling periods one tap away; the date-range menu in the top bar holds the rest. */
-const QUICK_RANGES = ['7d', '30d', '90d'] as const;
 
 /**
  * The dashboard: where cash stands and how long it lasts, what needs
@@ -44,7 +40,6 @@ export function DashboardPage() {
   const params = useUiStore((s) => s.period);
   const setPeriod = useUiStore((s) => s.setPeriod);
   const m = useMessages(dashboardMessages);
-  const quickRanges = QUICK_RANGES.map((value) => ({ value, label: m.quickRanges[value] }));
 
   const rangeProblem = customRangeProblem(params);
   const { data, isError, error, isPlaceholderData, refetch } = useDashboardSummary(
@@ -86,7 +81,7 @@ export function DashboardPage() {
         }
         actionsClassName="w-full sm:w-auto"
         actions={
-          <div className="flex w-full flex-wrap items-center justify-end gap-3 sm:w-auto">
+          <div className="flex w-full flex-wrap items-center justify-start gap-3 sm:w-auto sm:justify-end">
             {params.period === 'custom' && (
               <div className="grid w-full grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:flex sm:w-auto">
                 <DatePicker
@@ -106,13 +101,7 @@ export function DashboardPage() {
                 />
               </div>
             )}
-            <SegmentedControl<DashboardPeriod>
-              label={m.header.quickPeriod}
-              value={params.period}
-              onChange={(period) => setPeriod({ period })}
-              options={quickRanges}
-              className="flex w-full sm:inline-flex sm:w-auto"
-            />
+            <PeriodPicker />
           </div>
         }
       />

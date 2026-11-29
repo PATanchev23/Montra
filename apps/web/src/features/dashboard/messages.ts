@@ -4,7 +4,6 @@ type Interval = 'day' | 'week' | 'month';
 
 export const dashboardMessages = defineMessages(
   {
-    quickRanges: { '7d': '7 days', '30d': '30 days', '90d': '90 days' },
     periods: {
       '7d': 'Last 7 days',
       '30d': 'Last 30 days',
@@ -40,7 +39,6 @@ export const dashboardMessages = defineMessages(
       fromDate: 'From date',
       to: 'to',
       toDate: 'To date',
-      quickPeriod: 'Quick period',
     },
     states: {
       checkRange: 'Check the date range',
@@ -49,7 +47,7 @@ export const dashboardMessages = defineMessages(
     picker: {
       title: 'Reporting period',
       trigger: (label: string) => `Reporting period: ${label}`,
-      chooseDates: 'Choose dates on the dashboard',
+      chooseDates: 'Choose your own dates',
     },
     thousandsSuffix: 'k',
     runway: {
@@ -139,7 +137,6 @@ export const dashboardMessages = defineMessages(
     },
   },
   {
-    quickRanges: { '7d': '7 дни', '30d': '30 дни', '90d': '90 дни' },
     periods: {
       '7d': 'Последните 7 дни',
       '30d': 'Последните 30 дни',
@@ -176,7 +173,6 @@ export const dashboardMessages = defineMessages(
       fromDate: 'Начална дата',
       to: 'до',
       toDate: 'Крайна дата',
-      quickPeriod: 'Бърз избор на период',
     },
     states: {
       checkRange: 'Проверете периода',
@@ -185,7 +181,7 @@ export const dashboardMessages = defineMessages(
     picker: {
       title: 'Отчетен период',
       trigger: (label: string) => `Отчетен период: ${label}`,
-      chooseDates: 'Изберете дати на таблото',
+      chooseDates: 'Изберете свои дати',
     },
     thousandsSuffix: ' хил.',
     runway: {

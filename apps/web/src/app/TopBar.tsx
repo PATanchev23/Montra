@@ -1,14 +1,14 @@
 import { Bell, Menu as MenuIcon, Search, X } from 'lucide-react';
 import { Dialog, DropdownMenu } from 'radix-ui';
 import { useState } from 'react';
-import { useLocation, useNavigate } from 'react-router';
+import { useNavigate } from 'react-router';
 import { Logo } from '../components/Logo';
 import { IconButton } from '../components/ui/IconButton';
 import { Menu, MenuContent, MenuLabel, MenuTrigger } from '../components/ui/Menu';
+import { AssistantLauncher } from '../features/assistant/AssistantPanel';
 import { useCurrentMembership } from '../features/auth/currentUser';
 import { useDesktopNotifications } from '../features/notifications/desktop';
 import { useNotices } from '../features/notifications/notices';
-import { PeriodPicker } from '../features/dashboard/PeriodPicker';
 import { useMessages } from '../i18n';
 import { common } from '../i18n/common';
 import { cn } from '../lib/cn';
@@ -103,11 +103,10 @@ function Notifications() {
 /**
  * One line above every page: navigation access where the sidebar is hidden,
  * search (pages, budgets, categories and transactions, so it belongs on every
- * page) and notifications. On the dashboard it also carries the date range
- * the dashboard reports on.
+ * page), Ask Montra and notifications. The dashboard's reporting period
+ * lives in its own header, beside the figures it changes.
  */
 export function TopBar({ onOpenNavigation }: { onOpenNavigation: () => void }) {
-  const location = useLocation();
   const m = useMessages(common);
   return (
     <div className="flex h-16 items-center gap-3 sm:gap-4">
@@ -125,10 +124,10 @@ export function TopBar({ onOpenNavigation }: { onOpenNavigation: () => void }) {
         <GlobalSearch />
       </div>
       <div className="ml-auto flex items-center gap-2 sm:gap-3">
-        {location.pathname === '/' && <PeriodPicker />}
         <span className="sm:hidden">
           <SearchDialog />
         </span>
+        <AssistantLauncher />
         <Notifications />
       </div>
     </div>
