@@ -77,6 +77,9 @@ export function SimulationsPage() {
     return choices.custom && parsed.success ? parsed.data : undefined;
   }, [choices.custom]);
   const custom = linked ?? saved;
+  // Its name, while it is still the one saved under that name.
+  const customName =
+    custom && saved && ruleQuery(custom) === ruleQuery(saved) ? choices.customName : undefined;
   // One opened from a link stays on the list while another is viewed.
   useEffect(() => {
     if (linked && (!saved || ruleQuery(linked) !== ruleQuery(saved))) {
@@ -121,18 +124,25 @@ export function SimulationsPage() {
     ? { name: m.noScenario, description: '', assumptions: [] }
     : selectedId && rule
       ? describeScenario(
-          { id: selectedId, rule, basis: customSelected ? undefined : preset?.basis },
+          {
+            id: selectedId,
+            rule,
+            basis: customSelected ? undefined : preset?.basis,
+            name: customSelected ? customName : undefined,
+          },
           context,
         )
       : undefined;
 
   const items =
     shown &&
-    [...(custom ? [{ id: 'custom' as const, rule: custom }] : []), ...shown].map((p) => ({
-      id: p.id,
-      rule: p.rule,
-      text: describeScenario(p, context),
-    }));
+    [...(custom ? [{ id: 'custom' as const, rule: custom, name: customName }] : []), ...shown].map(
+      (p) => ({
+        id: p.id,
+        rule: p.rule,
+        text: describeScenario(p, context),
+      }),
+    );
   const prefetch = usePrefetchSimulation(business.id);
 
   const run = (next: ScenarioRule) => {

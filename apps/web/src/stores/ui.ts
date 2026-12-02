@@ -13,6 +13,8 @@ export interface ScenarioChoices {
   added: ScenarioPresetId[];
   removed: ScenarioPresetId[];
   custom?: ScenarioRule;
+  /** The user's own scenario's name, when it came with one (from Ask Montra). */
+  customName?: string;
 }
 
 export const NO_SCENARIO_CHOICES: ScenarioChoices = { added: [], removed: [] };
@@ -58,7 +60,18 @@ interface UiState {
   addScenario: (businessId: string, id: ScenarioPresetId) => void;
   /** Takes a ready-made scenario off the list, or forgets the user's own ('custom'). */
   removeScenario: (businessId: string, id: ScenarioPresetId | 'custom') => void;
-  saveCustomScenario: (businessId: string, rule: ScenarioRule) => void;
+  /**
+   * Saves the user's own scenario. A name names it; without one, an unchanged
+   * rule keeps its name and a changed one is "Your scenario" again.
+   */
+  saveCustomScenario: (businessId: string, rule: ScenarioRule, name?: string) => void;
+}
+
+/** Whether two scenario rules make the same changes, whatever order their fields are in. */
+function sameRule(a: ScenarioRule, b: ScenarioRule) {
+  const fields = (rule: ScenarioRule) =>
+    JSON.stringify(Object.entries(rule).sort(([x], [y]) => x.localeCompare(y)));
+  return fields(a) === fields(b);
 }
 
 /** Where the preferences live; index.html reads the same key before first paint. */
@@ -142,10 +155,16 @@ export const useUiStore = create<UiState>()(
                 };
           return { scenarios: { ...s.scenarios, [businessId]: next } };
         }),
-      saveCustomScenario: (businessId, rule) =>
+      saveCustomScenario: (businessId, rule, name) =>
         set((s) => {
-          const c = s.scenarios[businessId] ?? NO_SCENARIO_CHOICES;
-          return { scenarios: { ...s.scenarios, [businessId]: { ...c, custom: rule } } };
+          const { customName, ...c } = s.scenarios[businessId] ?? NO_SCENARIO_CHOICES;
+          const kept = name ?? (c.custom && sameRule(c.custom, rule) ? customName : undefined);
+          return {
+            scenarios: {
+              ...s.scenarios,
+              [businessId]: { ...c, custom: rule, ...(kept && { customName: kept }) },
+            },
+          };
         }),
     }),
     {

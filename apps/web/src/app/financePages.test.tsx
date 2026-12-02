@@ -628,6 +628,27 @@ describe('simulations', () => {
     expect(router.state.location.search).toBe('?scenario=custom&incomeChangePct=30');
   });
 
+  it('names a scenario saved from Ask Montra as it was called there, until it is changed', async () => {
+    useUiStore.getState().saveCustomScenario('biz-1', { incomeChangePct: 30 }, 'Hire a designer');
+    ledgerServer({ transactions: shop() });
+    const router = renderTransactions('/simulations?scenario=custom&incomeChangePct=30');
+    const u = userEvent.setup();
+
+    expect(await screen.findByRole('heading', { name: 'Hire a designer' })).toBeInTheDocument();
+    const list = screen.getByRole('radiogroup', { name: 'Choose a scenario' });
+    expect(within(list).getByRole('radio', { name: /Hire a designer/ })).toBeInTheDocument();
+
+    // Built again with other changes, it is no longer the one Ask Montra named.
+    await u.click(screen.getByRole('button', { name: 'New scenario' }));
+    const sheet = await screen.findByRole('dialog', { name: 'New scenario' });
+    await u.clear(within(sheet).getByLabelText('Change in income (%)'));
+    await u.type(within(sheet).getByLabelText('Change in income (%)'), '10');
+    await u.click(within(sheet).getByRole('button', { name: 'Run scenario' }));
+    expect(await screen.findByRole('heading', { name: 'Your scenario' })).toBeInTheDocument();
+    expect(router.state.location.search).toBe('?scenario=custom&incomeChangePct=10');
+    expect(useUiStore.getState().scenarios['biz-1']?.customName).toBeUndefined();
+  });
+
   it('removes scenarios from the list and offers removed suggestions again', async () => {
     ledgerServer({ transactions: shop() });
     const router = renderTransactions('/simulations');

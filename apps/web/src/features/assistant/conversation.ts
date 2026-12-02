@@ -72,6 +72,21 @@ export function describeAction(action: AssistantAction): string {
   }
 }
 
+/** A note the app adds to earlier answers for the model (see historyFor), on a line of its own. */
+const NOTE =
+  /^[ \t]*\[(?:Chart shown|Change (?:proposed, not applied|being applied|applied|dismissed|failed)):[^\n]*\][ \t]*$/gm;
+
+/**
+ * An answer without the notes the model sometimes copies from earlier turns
+ * into its own words; the reader should never see them.
+ */
+export function withoutNotes(text: string): string {
+  return text
+    .replace(NOTE, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
 const OUTCOME: Record<Proposal['status'], string> = {
   pending: 'Change proposed, not applied',
   applying: 'Change being applied',
@@ -98,10 +113,11 @@ export function historyFor(
       const text = message.state === 'done' ? localText(message) : null;
       if (text) turns.push({ role: 'assistant', text });
     } else {
-      const notes = message.proposals.map(
-        (p) => `[${OUTCOME[p.status]}: ${describeAction(p.action)}]`,
-      );
-      const text = [message.text, ...notes].filter(Boolean).join('\n');
+      const notes = [
+        ...message.charts.map((c) => `[Chart shown: ${c.chart.title}]`),
+        ...message.proposals.map((p) => `[${OUTCOME[p.status]}: ${describeAction(p.action)}]`),
+      ];
+      const text = [withoutNotes(message.text), ...notes].filter(Boolean).join('\n');
       if (text) turns.push({ role: 'assistant', text });
     }
   }
@@ -125,15 +141,15 @@ const answerOf = (id: string) =>
     .messages.find((m): m is AiAnswer => m.id === id && m.role === 'assistant' && m.kind === 'ai');
 
 /**
- * Ends an answer that has stopped arriving. Without a word or a change to
- * show, a failure falls back to the built-in reply when the question matches
- * one; otherwise the reader sees why and can ask again.
+ * Ends an answer that has stopped arriving. Without a word, a chart or a
+ * change to show, a failure falls back to the built-in reply when the
+ * question matches one; otherwise the reader sees why and can ask again.
  */
 function finish(id: string, failure: string | null, messages: FailureMessages) {
   const store = useAssistantStore.getState();
   const answer = answerOf(id);
   if (!answer) return;
-  const said = answer.text.trim() !== '' || answer.proposals.length > 0;
+  const said = answer.text.trim() !== '' || answer.charts.length > 0 || answer.proposals.length > 0;
   if (failure) {
     const intent = said ? null : matchIntent(answer.question);
     if (intent) store.standIn(id, intent);

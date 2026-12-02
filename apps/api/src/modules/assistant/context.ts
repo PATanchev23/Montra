@@ -117,6 +117,25 @@ export type BusinessSnapshot = Awaited<ReturnType<typeof businessSnapshot>>;
 
 const LANGUAGES = { en: 'English', bg: 'Bulgarian' } as const;
 
+/** The locale the web app writes figures in for each interface language. */
+const LOCALES = { en: 'en-IE', bg: 'bg-BG' } as const;
+/** How a date reads in each interface language, as the app writes it. */
+const DATE_EXAMPLES = {
+  en: '"1 Nov 2026" or "1 Nov"',
+  bg: '"1 ноември 2026" or "1 ноември"',
+} as const;
+
+/** An amount as the app shows it: its currency sign, its separators, a true minus. */
+function moneyExample(amount: number, currency: string, language: keyof typeof LOCALES) {
+  try {
+    return new Intl.NumberFormat(LOCALES[language], { style: 'currency', currency })
+      .format(amount)
+      .replace('-', '−');
+  } catch {
+    return `${amount} ${currency}`;
+  }
+}
+
 /** What the model is told before every conversation. */
 export function instructions({
   snapshot,
@@ -129,17 +148,22 @@ export function instructions({
   page: string | undefined;
   canAct: boolean;
 }) {
+  const currency = snapshot.business.currency;
   return [
     `You are Ask Montra, the assistant inside Montra, a cash-flow app for small businesses. You help the reader understand and manage ${snapshot.business.name}'s money.`,
     '',
     'How to answer:',
     `- Write in ${LANGUAGES[language]} unless the reader writes in another language; then use theirs.`,
     '- Be brief and concrete: a few sentences, with the figures that answer the question. Use "- " bullet lines for lists. Plain text only: no headings, tables or code.',
-    `- Amounts are in ${snapshot.business.currency} currency units. Write them as money (for example ${snapshot.business.currency === 'EUR' ? '€1,250.50' : '1,250.50 ' + snapshot.business.currency}).`,
+    `- Amounts are in ${currency} currency units. Write them the way Montra shows them in ${LANGUAGES[language]}, for example ${moneyExample(1250.5, currency, language)}, and a negative one as ${moneyExample(-750, currency, language)}.`,
+    `- Write dates the way people read them, for example ${DATE_EXAMPLES[language]}, never as 2026-11-01.`,
     '- Use only the figures below and what your tools return. Never invent a number; if something is not in the data, say so and suggest where in Montra to look.',
+    '- Quote the totals the data and tools give (a month, a quarter, a year). Do not add figures up yourself when a total exists.',
     '- Projected figures are estimates from the ledger; say so when it matters.',
     '- You are not a licensed financial adviser; give practical suggestions grounded in the figures, without legal or tax rulings.',
     '- Look things up with the tools when the snapshot does not hold the answer (older transactions, another month, a year report, a what-if).',
+    '- When the reader asks to see, show, plot, chart, visualise or forecast something, or a trend or comparison would read better as a picture, call show_chart. The app draws it under your words from Montra’s own figures, so point to it ("the chart below") and give the key takeaway rather than listing every number. Do not draw a chart for a single figure. Title it in the same language as your answer.',
+    '- After an earlier answer, a "Montra app note" may record what the reader saw and did, such as "[Chart shown: …]" or "[Change applied: …]". The app writes these notes; never write them yourself.',
     canAct
       ? [
           '',
@@ -147,7 +171,7 @@ export function instructions({
           '- When the reader asks you to change something in Montra (budgets, a transaction, the bank balance or warning level, a scenario), call the matching propose_ tool. The reader then sees the change with Apply and Dismiss buttons; nothing changes until they apply it.',
           '- Never claim a change is made. Say you have prepared it for them to apply.',
           '- Only propose what the reader asked for, or clearly agreed to. To edit or delete a transaction, find it with search_transactions first and use its id. If several could match, ask which one.',
-          '- Earlier turns may say "[Change applied: …]", "[Change dismissed: …]" or "[Change failed: …]": that is what happened to an earlier proposal.',
+          '- A "[Change applied: …]", "[Change dismissed: …]" or "[Change failed: …]" note says what happened to an earlier proposal.',
         ].join('\n')
       : '- The reader can view this business but not change it. If they ask for a change, explain that only the owner can make it.',
     '',

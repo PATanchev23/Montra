@@ -237,6 +237,10 @@ describe('assistant API', () => {
     expect(request!.instructions).toContain('Corner Shop');
     expect(request!.instructions).toContain('"description":"Search ads"');
     expect(request!.instructions).toContain('"amount":125.5');
+    // Amounts and dates written as the app writes them, not €-750 or 2026-11-01.
+    expect(request!.instructions).toContain('€1,250.50');
+    expect(request!.instructions).toContain('−€750.00');
+    expect(request!.instructions).toContain('"1 Nov 2026"');
     expect(request!.input).toEqual([
       { role: 'user', content: 'Hi' },
       { role: 'assistant', content: 'Hello! Ask me about your cash.' },
@@ -245,6 +249,29 @@ describe('assistant API', () => {
     const tools = request!.tools.map((t) => t.name);
     expect(tools).toContain('search_transactions');
     expect(tools).toContain('propose_budget_changes');
+  });
+
+  it('passes the app’s notes on an earlier answer as a note, not as the model’s own words', async () => {
+    const { app, requests } = await setUp([{ text: 'Rent is the largest.' }]);
+
+    await ask(app, owner.token, 'And by category?', [
+      { role: 'user', text: 'Show my balance' },
+      {
+        role: 'assistant',
+        text: 'The chart below shows it.\n[Chart shown: Balance forecast]\n[Change dismissed: remove the Rent budget]',
+      },
+    ]);
+
+    expect(requests[0]!.input).toEqual([
+      { role: 'user', content: 'Show my balance' },
+      { role: 'assistant', content: 'The chart below shows it.' },
+      {
+        role: 'user',
+        content:
+          'Montra app note on the answer above (not written by the reader):\n[Chart shown: Balance forecast]\n[Change dismissed: remove the Rent budget]',
+      },
+      { role: 'user', content: 'And by category?' },
+    ]);
   });
 
   it('gives a viewer the reading tools only, and refuses a change even if one is attempted', async () => {
@@ -292,6 +319,28 @@ describe('assistant API', () => {
       total: 1,
       items: [{ description: 'Search ads', amount: 125.5, type: 'EXPENSE', category: 'Marketing' }],
     });
+  });
+
+  it('adds up each quarter of the year report, so the model never has to', async () => {
+    const { app, requests } = await setUp([
+      { calls: [{ name: 'get_year_report', args: { year: null } }] },
+      { text: 'Here is your year.' },
+    ]);
+
+    await ask(app, owner.token, 'How is my year going?');
+
+    type Quarter = { quarter: string; revenue: number; expenses: number; net: number };
+    const report = outputOf(requests[1]!, 'call_1_0') as {
+      revenue: number;
+      expenses: number;
+      quarters: Quarter[];
+    };
+    expect(report.quarters.map((q) => q.quarter)).toEqual(['Q1', 'Q2', 'Q3', 'Q4']);
+    const sum = (key: 'revenue' | 'expenses') =>
+      report.quarters.reduce((total, q) => total + q[key], 0);
+    expect(sum('revenue')).toBe(report.revenue);
+    expect(sum('expenses')).toBe(report.expenses);
+    for (const q of report.quarters) expect(q.net).toBeCloseTo(q.revenue - q.expenses, 2);
   });
 
   it('proposes a budget to the reader without setting it', async () => {
@@ -445,5 +494,204 @@ describe('assistant API', () => {
 
     const { res } = await ask(app, outsider.token, 'How is Corner Shop doing?');
     expect(res.statusCode).toBe(404);
+  });
+
+  describe('charts', () => {
+    /** show_chart's arguments as strict mode sends them: every field, null when unused. */
+    const chart = (args: Record<string, unknown>) => ({
+      name: 'show_chart',
+      args: {
+        kind: 'balance_forecast',
+        title: 'Your balance',
+        months: null,
+        type: null,
+        from: null,
+        to: null,
+        month: null,
+        incomeChangePct: null,
+        expenseChangePct: null,
+        category: null,
+        categoryChangePct: null,
+        monthlyCost: null,
+        oneOffType: null,
+        oneOffAmount: null,
+        oneOffDate: null,
+        ...args,
+      },
+    });
+    const chartsOf = (events: AssistantEvent[]) =>
+      events.flatMap((e) => (e.type === 'chart' ? [e.chart] : []));
+
+    it('draws the balance forecast from the ledger, and tells the model what it shows', async () => {
+      const { app, requests } = await setUp([
+        { calls: [chart({ title: 'Next three months' })] },
+        { text: 'Here it is.' },
+      ]);
+
+      const { events } = await ask(app, owner.token, 'Show my balance forecast');
+
+      expect(events).toContainEqual({ type: 'step', step: 'charting' });
+      const [drawn] = chartsOf(events);
+      expect(drawn).toMatchObject({
+        kind: 'balance',
+        title: 'Next three months',
+        scenario: null,
+        thresholdCents: null,
+      });
+      if (drawn?.kind !== 'balance') throw new Error('expected a balance chart');
+      // Recent weeks, then the forecast.
+      expect(drawn.points.some((p) => !p.projected)).toBe(true);
+      expect(drawn.points.some((p) => p.projected)).toBe(true);
+      expect(outputOf(requests[1]!, 'call_1_0')).toMatchObject({
+        shows: 'balance forecast',
+        today: expect.any(Number),
+        in90Days: expect.any(Number),
+      });
+    });
+
+    it('draws a what-if against the current plan over the same dates', async () => {
+      const { app } = await setUp([
+        { calls: [chart({ title: 'With a new hire', monthlyCost: 2000 })] },
+        { text: 'The chart compares both.' },
+      ]);
+
+      const { events } = await ask(app, owner.token, 'What if I hire someone for 2000 a month?');
+
+      const [drawn] = chartsOf(events);
+      if (drawn?.kind !== 'balance') throw new Error('expected a balance chart');
+      expect(drawn.scenario).not.toBeNull();
+      expect(drawn.scenario!.map((p) => p.date)).toEqual(drawn.points.map((p) => p.date));
+      // The hire costs money, so the what-if ends lower.
+      expect(drawn.scenario!.at(-1)!.cents).toBeLessThan(drawn.points.at(-1)!.cents);
+    });
+
+    it('breaks spending down by category, merging spellings and summing the rest as other', async () => {
+      const { app } = await setUp([
+        { calls: [chart({ kind: 'spending_by_category', title: 'Where it went' })] },
+        { text: 'Mostly marketing.' },
+      ]);
+      const day = new Date(`${isoAddDays(today, -2)}T00:00:00.000Z`);
+      await db.transaction.createMany({
+        data: [
+          // "marketing" joins "Marketing"; seven more categories push two into "other".
+          {
+            businessId: business.id,
+            type: 'EXPENSE',
+            amountCents: 10_000,
+            category: 'marketing',
+            description: 'Flyers',
+            date: day,
+          },
+          ...['Rent', 'Wages', 'Stock', 'Fees', 'Tools', 'Travel', 'Snacks'].map((category, i) => ({
+            businessId: business.id,
+            type: 'EXPENSE' as const,
+            amountCents: 9_000 - i * 1_000,
+            category,
+            description: category,
+            date: day,
+          })),
+          // Too old for the default 30 days.
+          {
+            businessId: business.id,
+            type: 'EXPENSE',
+            amountCents: 99_900,
+            category: 'Rent',
+            description: 'Old rent',
+            date: new Date(`${isoAddDays(today, -60)}T00:00:00.000Z`),
+          },
+        ],
+      });
+
+      const { events } = await ask(app, owner.token, 'Where did my money go?');
+
+      const [drawn] = chartsOf(events);
+      expect(drawn).toMatchObject({
+        kind: 'categories',
+        type: 'EXPENSE',
+        from: isoAddDays(today, -29),
+        to: today,
+        items: [
+          { category: 'Marketing', cents: 22_550 },
+          { category: 'Rent', cents: 9_000 },
+          { category: 'Wages', cents: 8_000 },
+          { category: 'Stock', cents: 7_000 },
+          { category: 'Fees', cents: 6_000 },
+          { category: 'Tools', cents: 5_000 },
+        ],
+        otherCents: 4_000 + 3_000,
+      });
+    });
+
+    it('draws money in and out by month with the forecast after it', async () => {
+      const { app } = await setUp([
+        { calls: [chart({ kind: 'money_in_out', title: 'By month', months: 3 })] },
+        { text: 'Steady.' },
+      ]);
+
+      const { events } = await ask(app, owner.token, 'Show money in and out');
+
+      const [drawn] = chartsOf(events);
+      if (drawn?.kind !== 'flow') throw new Error('expected a flow chart');
+      expect(drawn.months.filter((m) => !m.projected)).toHaveLength(3);
+      expect(drawn.months.filter((m) => m.projected).length).toBeGreaterThan(0);
+      expect(drawn.months.at(-1)!.projected).toBe(true);
+    });
+
+    it('draws budgets when there are some, and tells the model when there are none', async () => {
+      const rounds: Round[] = [
+        { calls: [chart({ kind: 'budgets', title: 'This month' })] },
+        { text: 'No budgets yet.' },
+      ];
+      const { app, requests } = await setUp(rounds);
+      const none = await ask(app, owner.token, 'Chart my budgets');
+      expect(chartsOf(none.events)).toEqual([]);
+      expect(outputOf(requests[1]!, 'call_1_0')).toEqual({
+        error: expect.stringContaining('no budgets'),
+      });
+
+      await db.budget.create({
+        data: {
+          businessId: business.id,
+          category: 'Marketing',
+          categoryKey: 'marketing',
+          limitCents: 10_000,
+        },
+      });
+      rounds.push({ calls: [chart({ kind: 'budgets', title: 'This month' })] }, { text: 'Over.' });
+      const some = await ask(app, owner.token, 'Chart my budgets');
+      expect(chartsOf(some.events)).toEqual([
+        {
+          kind: 'budgets',
+          title: 'This month',
+          month: today.slice(0, 7),
+          isCurrent: true,
+          lines: [
+            {
+              category: 'Marketing',
+              spentCents: 12_550,
+              limitCents: 10_000,
+              paceCents: expect.any(Number),
+            },
+          ],
+        },
+      ]);
+    });
+
+    it('lets a viewer see charts, and draws at most three in one answer', async () => {
+      const { app, requests } = await setUp([
+        {
+          calls: [1, 2, 3, 4].map((n) => chart({ title: `Chart ${n}` })),
+        },
+        { text: 'Here they are.' },
+      ]);
+
+      const { events } = await ask(app, viewer.token, 'Show me everything');
+
+      expect(requests[0]!.tools.map((t) => t.name)).toContain('show_chart');
+      expect(chartsOf(events).map((c) => c.title)).toEqual(['Chart 1', 'Chart 2', 'Chart 3']);
+      expect(outputOf(requests[1]!, 'call_1_3')).toEqual({
+        error: 'At most 3 charts per answer.',
+      });
+    });
   });
 });

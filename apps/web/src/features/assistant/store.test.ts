@@ -100,7 +100,9 @@ describe('an answer from the language model', () => {
     store().receive(id, { type: 'action', id: 'call_1', action: budget });
     store().endAi(id, 'done');
 
-    store().setProposal(id, 'call_1', 'failed', 'Only the business owner can make changes.');
+    store().setProposal(id, 'call_1', 'failed', {
+      error: 'Only the business owner can make changes.',
+    });
     expect(aiAnswer(id).proposals[0]).toMatchObject({
       status: 'failed',
       error: 'Only the business owner can make changes.',

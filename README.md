@@ -227,6 +227,11 @@ The assistant in the top bar answers questions about the business and can prepar
   `gpt-5.4-mini` by default) gets a snapshot of the business (cash, budgets, categories, latest
   transactions) and tools to search transactions, read any month's budgets or a year's report, run
   a what-if and ask for recommended limits. Nothing is stored at OpenAI (`store: false`).
+- **Charts on request.** Asked to show, plot or forecast something, the model calls `show_chart`
+  and the answer carries a chart: the balance forecast (optionally against a what-if), money in
+  and out by month, spending or income by category, or a month's budgets. The model only picks
+  the chart and its title; the API computes every figure with the same services as the pages, and
+  the panel draws it with the app's own chart components. At most three per answer.
 - **Changes are proposals.** For an owner, the model can propose budgets, a new, edited or deleted
   transaction, the bank balance or warning level, or a scenario. The API only checks and returns
   them; the reader applies or dismisses each one, and applying goes through the usual endpoints

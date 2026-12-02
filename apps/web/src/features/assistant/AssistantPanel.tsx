@@ -397,6 +397,7 @@ function AssistantPanel({ beside, onClose }: { beside: boolean; onClose: () => v
                     businessId={business.id}
                     currency={business.currency}
                     budgets={limits}
+                    cash={cashFlow.data?.settings}
                     onNavigate={beside ? undefined : onClose}
                     retry={
                       <SuggestionChip disabled={busy} onClick={() => sendAi(message.question)}>

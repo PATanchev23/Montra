@@ -23,6 +23,8 @@ export interface DescribedScenario {
   id: ScenarioId;
   rule: ScenarioRule;
   basis?: ScenarioBasis;
+  /** The user's own scenario's name, when it has one. */
+  name?: string;
 }
 
 const pct = (value: number) => percent(value / 100, { signed: true });
@@ -37,7 +39,7 @@ const capitalised = (text: string) => text.charAt(0).toLocaleUpperCase() + text.
  * in English and Bulgarian and says why it fits this business.
  */
 export function describeScenario(
-  { id, rule, basis = {} }: DescribedScenario,
+  { id, rule, basis = {}, name }: DescribedScenario,
   { currency, today }: { currency: string; today: string },
 ): ScenarioText {
   const m = messagesFor(simulationMessages).describe;
@@ -145,7 +147,7 @@ export function describeScenario(
         };
       }
       case 'custom':
-        return p.custom;
+        return name ? { ...p.custom, name } : p.custom;
     }
   })();
 

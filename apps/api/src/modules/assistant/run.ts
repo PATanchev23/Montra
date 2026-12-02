@@ -1,5 +1,6 @@
 import {
   ASSISTANT_ACTIONS_MAX,
+  ASSISTANT_CHARTS_MAX,
   ASSISTANT_ERROR_CODES,
   type AssistantEvent,
   type AssistantTurn,
@@ -29,6 +30,35 @@ export interface RunOptions {
   onUsage?: (usage: ModelResponse['usage']) => void;
 }
 
+/** A note the web app adds to an answer it sends back: a chart shown, what became of a change. */
+const NOTE = /^\[(?:Chart shown|Change [^:\]\n]+):[^\n]*\]$/;
+
+/** How the notes are introduced to the model; its instructions refer to them. */
+export const NOTES_HEADING = 'Montra app note on the answer above (not written by the reader):';
+
+/**
+ * The conversation for the model. The app's notes on an earlier answer go
+ * after it as a message of their own: inside the answer, the model reads them
+ * as its own words and starts writing them too.
+ */
+export function toInput(history: AssistantTurn[]): ResponseInputItem[] {
+  return history.flatMap((turn): ResponseInputItem[] => {
+    if (turn.role === 'user') return [{ role: 'user', content: turn.text }];
+    const lines = turn.text.split('\n');
+    const notes = lines.map((line) => line.trim()).filter((line) => NOTE.test(line));
+    const words = lines
+      .filter((line) => !NOTE.test(line.trim()))
+      .join('\n')
+      .trim();
+    return [
+      ...(words ? [{ role: 'assistant' as const, content: words }] : []),
+      ...(notes.length > 0
+        ? [{ role: 'user' as const, content: `${NOTES_HEADING}\n${notes.join('\n')}` }]
+        : []),
+    ];
+  });
+}
+
 const failed = () =>
   new AssistantFailure(ASSISTANT_ERROR_CODES.UNAVAILABLE, 'Ask Montra could not answer just now.');
 
@@ -40,12 +70,10 @@ const failed = () =>
  */
 export async function* runAssistant(options: RunOptions): AsyncGenerator<AssistantEvent> {
   const { model, instructions, tools, runTool, signal } = options;
-  const input: ResponseInputItem[] = options.history.map((turn) => ({
-    role: turn.role,
-    content: turn.text,
-  }));
+  const input = toInput(options.history);
   let wrote = false;
   let proposals = 0;
+  let charts = 0;
 
   yield { type: 'step', step: 'reading' };
 
@@ -109,12 +137,20 @@ export async function* runAssistant(options: RunOptions): AsyncGenerator<Assista
             error: `At most ${ASSISTANT_ACTIONS_MAX} changes per answer. Ask the reader to apply these first.`,
           },
         };
+      } else if (call.name === 'show_chart' && charts >= ASSISTANT_CHARTS_MAX) {
+        outcome = {
+          output: { error: `At most ${ASSISTANT_CHARTS_MAX} charts per answer.` },
+        };
       } else {
         outcome = await runTool(call.name, args as Record<string, unknown>);
       }
       if ('proposal' in outcome) {
         proposals++;
         yield { type: 'action', id: call.call_id, action: outcome.proposal };
+      }
+      if ('chart' in outcome) {
+        charts++;
+        yield { type: 'chart', id: call.call_id, chart: outcome.chart };
       }
       input.push({
         type: 'function_call_output',

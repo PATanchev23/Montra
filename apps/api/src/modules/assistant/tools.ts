@@ -5,6 +5,7 @@ import {
   TRANSACTION_PAGE_SIZE_MAX,
   transactionListQuerySchema,
   type AssistantAction,
+  type AssistantChart,
   type AssistantStep,
   type ScenarioRule,
 } from '@montra/shared';
@@ -13,6 +14,7 @@ import type { Db } from '../../db';
 import { AppError } from '../../lib/app-error';
 import { getBudgetRecommendation, getBudgets, getReport, runSimulation } from '../finance/service';
 import { getTransaction, listTransactions } from '../transactions/service';
+import { buildChart, CHART_TOOL } from './charts';
 import type { FunctionTool } from './model';
 
 /*
@@ -138,7 +140,7 @@ export const READ_TOOLS: FunctionTool[] = [
   ),
   fn(
     'get_year_report',
-    "A calendar year's revenue, expenses and net by category and quarter, month by month (later months projected).",
+    "A calendar year's revenue, expenses and net: totals for the year and each quarter, by category and quarter, and month by month (later months projected).",
     { year: nullable('integer', { description: 'This year when null.' }) },
   ),
   fn(
@@ -158,6 +160,7 @@ export const READ_TOOLS: FunctionTool[] = [
       },
     },
   ),
+  CHART_TOOL,
 ];
 
 export const PROPOSE_TOOLS: FunctionTool[] = [
@@ -231,12 +234,16 @@ export const TOOL_STEPS: Record<string, AssistantStep> = {
   get_year_report: 'report',
   run_scenario: 'simulating',
   get_budget_recommendation: 'recommending',
+  show_chart: 'charting',
 };
 
 // ── Running a tool ──
 
-/** A tool's answer to the model, or a proposal for the reader alongside it. */
-export type ToolOutcome = { output: unknown } | { output: unknown; proposal: AssistantAction };
+/** A tool's answer to the model, and alongside it a chart or a proposal for the reader. */
+export type ToolOutcome =
+  | { output: unknown }
+  | { output: unknown; proposal: AssistantAction }
+  | { output: unknown; chart: AssistantChart };
 
 const transactionView = (t: {
   id: string;
@@ -359,6 +366,22 @@ export async function runTool(
             expenses: units(r.summary.expenseCents),
             net: units(r.summary.netCents),
             margin: r.summary.margin,
+            // Added up here, so an overview never has to sum them itself.
+            quarters: [0, 1, 2, 3].map((q) => {
+              const sum = (type: 'INCOME' | 'EXPENSE') =>
+                r.rows
+                  .filter((row) => row.type === type)
+                  .reduce((a, row) => a + row.quarters[q]!, 0);
+              const income = sum('INCOME');
+              const expense = sum('EXPENSE');
+              return {
+                quarter: `Q${q + 1}`,
+                revenue: units(income),
+                expenses: units(expense),
+                net: units(income - expense),
+              };
+            }),
+            quartersCover: `recorded transactions up to ${r.asOf}; later months are only in \`months\`, as projections`,
             byCategory: r.rows.map((row) => ({
               category: row.category,
               type: row.type,
@@ -490,6 +513,11 @@ export async function runTool(
         const rule = toRule(args as RuleArgs);
         if (Object.keys(rule).length === 0) return { output: problem('Give at least one change.') };
         return propose({ kind: 'create_scenario', name: args.name, rule });
+      }
+
+      case 'show_chart': {
+        const { output, chart } = await buildChart(ctx, args);
+        return chart ? { output, chart } : { output };
       }
 
       default:

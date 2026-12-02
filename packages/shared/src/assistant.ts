@@ -130,6 +130,77 @@ export const assistantActionSchema = z.discriminatedUnion('kind', [
 export type AssistantAction = z.infer<typeof assistantActionSchema>;
 export type AssistantActionKind = AssistantAction['kind'];
 
+/** Charts the assistant may show in one answer. */
+export const ASSISTANT_CHARTS_MAX = 3;
+
+const chartTitleSchema = z.string().trim().min(1).max(80);
+
+/**
+ * A chart in an answer. The model chooses what to show and names it; the
+ * figures are always worked out by the API from the business's own ledger,
+ * never written by the model.
+ */
+export const assistantChartSchema = z.discriminatedUnion('kind', [
+  z.object({
+    /** The balance week by week: recent weeks, then the forecast; with a what-if, both plans. */
+    kind: z.literal('balance'),
+    title: chartTitleSchema,
+    points: z
+      .array(z.object({ date: z.iso.date(), cents: z.int(), projected: z.boolean() }))
+      .max(60),
+    /** The balance with a what-if applied, over the same forecast dates. */
+    scenario: z
+      .array(z.object({ date: z.iso.date(), cents: z.int() }))
+      .max(60)
+      .nullable(),
+    thresholdCents: z.int().nullable(),
+  }),
+  z.object({
+    /** Money in and out month by month, the last few months then the forecast. */
+    kind: z.literal('flow'),
+    title: chartTitleSchema,
+    months: z
+      .array(
+        z.object({
+          month: z.string(),
+          incomeCents: z.int().min(0),
+          expenseCents: z.int().min(0),
+          projected: z.boolean(),
+        }),
+      )
+      .max(16),
+  }),
+  z.object({
+    /** Where money went (or came from) over a period, largest category first. */
+    kind: z.literal('categories'),
+    title: chartTitleSchema,
+    type: transactionTypeSchema,
+    from: z.iso.date(),
+    to: z.iso.date(),
+    items: z.array(z.object({ category: z.string(), cents: z.int().min(0) })).max(6),
+    /** Every smaller category together. */
+    otherCents: z.int().min(0),
+  }),
+  z.object({
+    /** A month's budgets: spent against each limit, with the even pace for this month. */
+    kind: z.literal('budgets'),
+    title: chartTitleSchema,
+    month: z.string(),
+    isCurrent: z.boolean(),
+    lines: z
+      .array(
+        z.object({
+          category: z.string(),
+          spentCents: z.int().min(0),
+          limitCents: z.int().positive(),
+          paceCents: z.int().min(0),
+        }),
+      )
+      .max(12),
+  }),
+]);
+export type AssistantChart = z.infer<typeof assistantChartSchema>;
+
 /** What the assistant is doing before it starts writing, for the line beside the mark. */
 export const ASSISTANT_STEPS = [
   'reading',
@@ -139,6 +210,7 @@ export const ASSISTANT_STEPS = [
   'simulating',
   'recommending',
   'proposing',
+  'charting',
 ] as const;
 export const assistantStepSchema = z.enum(ASSISTANT_STEPS);
 export type AssistantStep = z.infer<typeof assistantStepSchema>;
@@ -156,12 +228,13 @@ export const ASSISTANT_ERROR_CODES = {
 
 /**
  * One line of the chat response (newline-delimited JSON). Text arrives in
- * pieces; a proposed change arrives whole; the stream ends with `done` or
- * `error`.
+ * pieces; a chart or a proposed change arrives whole; the stream ends with
+ * `done` or `error`.
  */
 export const assistantEventSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('step'), step: assistantStepSchema }),
   z.object({ type: z.literal('text'), delta: z.string() }),
+  z.object({ type: z.literal('chart'), id: z.string(), chart: assistantChartSchema }),
   z.object({ type: z.literal('action'), id: z.string(), action: assistantActionSchema }),
   z.object({ type: z.literal('done') }),
   z.object({ type: z.literal('error'), code: z.string(), message: z.string() }),

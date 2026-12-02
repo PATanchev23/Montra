@@ -1,4 +1,9 @@
-import type { AssistantAction, AssistantEvent, AssistantStep } from '@montra/shared';
+import type {
+  AssistantAction,
+  AssistantChart,
+  AssistantEvent,
+  AssistantStep,
+} from '@montra/shared';
 import { create } from 'zustand';
 import type { AnswerData } from './steps';
 
@@ -37,6 +42,20 @@ export interface Proposal {
   status: 'pending' | 'applying' | 'applied' | 'dismissed' | 'failed';
   /** Why applying it failed, for the reader. */
   error?: string;
+  /** What the change replaced, as the card showed it when Apply was pressed. */
+  before?: ProposalBefore;
+}
+
+/**
+ * The values a change card compares against: before Apply, today's; once
+ * applied, the ones it replaced (today's would show the new value as the old).
+ */
+export interface ProposalBefore {
+  /** Monthly limits by lower-case category; a category without one is absent. */
+  budgets: Record<string, number>;
+  cash?: { balanceCents: number | null; lowBalanceThresholdCents: number | null };
+  /** Whether a scenario of the reader's own was already saved. */
+  customExists: boolean;
 }
 
 /** An answer written by the language model, as it streams in. */
@@ -54,6 +73,8 @@ export interface AiAnswer {
   /** What it is doing before it writes. */
   step: AssistantStep;
   text: string;
+  /** Charts drawn from the business's figures, shown under the words. */
+  charts: { id: string; chart: AssistantChart }[];
   proposals: Proposal[];
   /** Why it failed, for the reader. */
   error?: string;
@@ -83,7 +104,7 @@ interface AssistantState {
     messageId: string,
     proposalId: string,
     status: Proposal['status'],
-    error?: string,
+    extra?: { error?: string; before?: ProposalBefore },
   ) => void;
   reset: () => void;
 }
@@ -163,6 +184,7 @@ export const useAssistantStore = create<AssistantState>((set) => {
         state: 'thinking',
         step: 'reading',
         text: '',
+        charts: [],
         proposals: [],
       });
       return answerId;
@@ -176,6 +198,8 @@ export const useAssistantStore = create<AssistantState>((set) => {
               return { ...m, step: event.step };
             case 'text':
               return { ...m, state: 'writing', text: m.text + event.delta };
+            case 'chart':
+              return { ...m, charts: [...m.charts, { id: event.id, chart: event.chart }] };
             case 'action':
               return {
                 ...m,
@@ -211,11 +235,15 @@ export const useAssistantStore = create<AssistantState>((set) => {
             : m,
         ),
       })),
-    setProposal: (messageId, proposalId, status, error) =>
+    setProposal: (messageId, proposalId, status, extra) =>
       set((state) => ({
         messages: update(state.messages, messageId, 'ai', (m) => ({
           ...m,
-          proposals: m.proposals.map((p) => (p.id === proposalId ? { ...p, status, error } : p)),
+          proposals: m.proposals.map((p) =>
+            p.id === proposalId
+              ? { ...p, status, error: extra?.error, before: extra?.before ?? p.before }
+              : p,
+          ),
         })),
       })),
     reset: () => set({ messages: [] }),

@@ -243,6 +243,41 @@ describe('Ask Montra with the language model', () => {
       'href',
       '/budgets',
     );
+    // Once the budgets are read again, the card still shows what the change replaced.
+    const put = api.requests().findIndex((r) => r.startsWith('PUT'));
+    await waitFor(() =>
+      expect(
+        api
+          .requests()
+          .slice(put)
+          .some((r) => /^GET .*\/budgets(\?|$)/.test(r)),
+      ).toBe(true),
+    );
+    await waitFor(() => expect(within(card).getByText('No budget')).toBeInTheDocument());
+  });
+
+  it('shows lists that follow a lead-in line, and never the notes the app keeps for the model', async () => {
+    ledgerServer({
+      transactions: shop(),
+      assistant: {
+        answer: () => [
+          {
+            type: 'text',
+            delta:
+              'By month:\n- August: €2,200\n  - Rent: €2,200\n- September: €2,200\n[Chart shown: Money in and out]',
+          },
+          { type: 'done' },
+        ],
+      },
+    });
+    renderTransactions('/settings', topBar);
+    const { panel } = await askAi('Write an overview of my year');
+
+    const august = await within(panel).findByText('August: €2,200');
+    expect(august.closest('ul')).toContainElement(within(panel).getByText('September: €2,200'));
+    expect(within(panel).getByText('Rent: €2,200').closest('li')).toHaveClass('pl-4');
+    expect(within(panel).getByText('By month:').tagName).toBe('P');
+    expect(within(panel).queryByText(/Chart shown/)).not.toBeInTheDocument();
   });
 
   it('tells the model which changes were dismissed when the conversation goes on', async () => {
@@ -321,12 +356,17 @@ describe('Ask Montra with the language model', () => {
     });
     expect(within(card).getByText('Income +10%')).toBeInTheDocument();
     expect(within(card).getByText('A new cost of €2,500.00 a month')).toBeInTheDocument();
+    const saved = 'Saved as your own scenario on Simulations.';
+    expect(within(card).getByText(saved)).toBeInTheDocument();
     await u.click(within(card).getByRole('button', { name: 'Apply' }));
 
     expect(await within(card).findByText('Applied')).toBeInTheDocument();
-    expect(useUiStore.getState().scenarios['biz-1']?.custom).toEqual({
-      monthlyCostCents: 250_000,
-      incomeChangePct: 10,
+    // It did not replace one: the scenario it just saved is not an earlier one.
+    expect(within(card).getByText(saved)).toBeInTheDocument();
+    expect(within(card).queryByText(/Replaces your own scenario/)).not.toBeInTheDocument();
+    expect(useUiStore.getState().scenarios['biz-1']).toMatchObject({
+      custom: { monthlyCostCents: 250_000, incomeChangePct: 10 },
+      customName: 'Hire a designer',
     });
     expect(within(card).getByRole('link', { name: 'Open the scenario' })).toHaveAttribute(
       'href',
@@ -433,5 +473,140 @@ describe('Ask Montra with the language model', () => {
     expect(await within(panel).findByText('Stopped.')).toBeInTheDocument();
     expect(within(panel).getByText('Let me see')).toBeInTheDocument();
     expect(within(panel).getByRole('button', { name: 'Send' })).toBeInTheDocument();
+  });
+
+  describe('charts', () => {
+    it('shows where the money went, with each category’s share', async () => {
+      ledgerServer({
+        transactions: shop(),
+        assistant: {
+          answer: () => [
+            { type: 'step', step: 'charting' },
+            {
+              type: 'chart',
+              id: 'call_1',
+              chart: {
+                kind: 'categories',
+                title: 'Where your money went',
+                type: 'EXPENSE',
+                from: '2026-10-11',
+                to: '2026-11-09',
+                items: [
+                  { category: 'Rent', cents: 90_000 },
+                  { category: 'Marketing', cents: 45_000 },
+                ],
+                otherCents: 15_000,
+              },
+            },
+            { type: 'text', delta: 'Rent is most of it, as the chart below shows.' },
+            { type: 'done' },
+          ],
+        },
+      });
+      renderTransactions('/settings', topBar);
+      const { panel } = await askAi('Where did my money go?');
+
+      const figure = await within(panel).findByRole('figure', { name: 'Where your money went' });
+      const rows = within(figure).getAllByRole('listitem');
+      expect(rows.map((row) => row.textContent)).toEqual([
+        'Rent€90060%',
+        'Marketing€45030%',
+        'Other€15010%',
+      ]);
+      expect(within(figure).getByText('11 Oct – 9 Nov 2026')).toBeInTheDocument();
+      expect(
+        within(figure).getByRole('img', { name: 'Where your money went' }),
+      ).toBeInTheDocument();
+    });
+
+    it('compares a what-if with the current plan on one balance chart', async () => {
+      ledgerServer({
+        transactions: shop(),
+        assistant: {
+          answer: () => [
+            {
+              type: 'chart',
+              id: 'call_1',
+              chart: {
+                kind: 'balance',
+                title: 'With a new hire',
+                points: [
+                  { date: '2026-11-09', cents: 500_000, projected: true },
+                  { date: '2026-11-16', cents: 520_000, projected: true },
+                ],
+                scenario: [
+                  { date: '2026-11-09', cents: 500_000 },
+                  { date: '2026-11-16', cents: 470_000 },
+                ],
+                thresholdCents: 100_000,
+              },
+            },
+            { type: 'done' },
+          ],
+        },
+      });
+      renderTransactions('/settings', topBar);
+      const { panel } = await askAi('What if I hire someone?');
+
+      const figure = await within(panel).findByRole('figure', { name: 'With a new hire' });
+      expect(within(figure).getByText('Current plan')).toBeInTheDocument();
+      expect(within(figure).getByText('With the change')).toBeInTheDocument();
+    });
+
+    it('marks forecast months, and tells the model later which charts it showed', async () => {
+      const api = ledgerServer({
+        transactions: shop(),
+        assistant: {
+          answer: ({ messages }) =>
+            messages.length > 1
+              ? [{ type: 'text', delta: 'December is a forecast.' }, { type: 'done' }]
+              : [
+                  {
+                    type: 'chart',
+                    id: 'call_1',
+                    chart: {
+                      kind: 'flow',
+                      title: 'Money in and out',
+                      months: [
+                        {
+                          month: '2026-10',
+                          incomeCents: 320_000,
+                          expenseCents: 120_000,
+                          projected: false,
+                        },
+                        {
+                          month: '2026-11',
+                          incomeCents: 300_000,
+                          expenseCents: 130_000,
+                          projected: false,
+                        },
+                        {
+                          month: '2026-12',
+                          incomeCents: 310_000,
+                          expenseCents: 125_000,
+                          projected: true,
+                        },
+                      ],
+                    },
+                  },
+                  { type: 'text', delta: 'Steady month to month.' },
+                  { type: 'done' },
+                ],
+        },
+      });
+      renderTransactions('/settings', topBar);
+      const { u, panel } = await askAi('Show money in and out by month');
+
+      const figure = await within(panel).findByRole('figure', { name: 'Money in and out' });
+      expect(within(figure).getByText('Hatched months are a forecast.')).toBeInTheDocument();
+      expect(within(figure).getByRole('columnheader', { name: 'Money in' })).toBeInTheDocument();
+
+      await u.type(within(panel).getByRole('textbox'), 'Which one is a forecast?{Enter}');
+      expect(await within(panel).findByText('December is a forecast.')).toBeInTheDocument();
+      expect(chats(api)[1]!.messages[1]).toEqual({
+        role: 'assistant',
+        text: 'Steady month to month.\n[Chart shown: Money in and out]',
+      });
+    });
   });
 });

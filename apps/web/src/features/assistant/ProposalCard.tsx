@@ -21,7 +21,7 @@ import { cn } from '../../lib/cn';
 import { formatDate, money } from '../../lib/format';
 import { useUiStore } from '../../stores/ui';
 import { assistantMessages } from './messages';
-import { useAssistantStore, type Proposal } from './store';
+import { useAssistantStore, type Proposal, type ProposalBefore } from './store';
 
 type M = Translation<(typeof assistantMessages)['en']>;
 
@@ -127,7 +127,7 @@ function useApply(businessId: string) {
         return;
       }
       case 'create_scenario':
-        saveCustomScenario(businessId, action.rule);
+        saveCustomScenario(businessId, action.rule, action.name);
         return;
     }
   };
@@ -177,15 +177,13 @@ function Details({
   action,
   m,
   currency,
-  budgets,
-  customExists,
+  before,
 }: {
   action: AssistantAction;
   m: M;
   currency: string;
-  /** Today's limits by lower-case category, to show what a change replaces. */
-  budgets: Map<string, number>;
-  customExists: boolean;
+  /** What the change replaces. */
+  before: ProposalBefore;
 }) {
   const p = m.proposal;
   const fmt = (cents: number) => money(cents, { currency });
@@ -196,7 +194,7 @@ function Details({
       return (
         <dl className="divide-y divide-line-soft">
           {action.changes.map((c) => {
-            const now = budgets.get(c.category.trim().toLocaleLowerCase('en'));
+            const now = before.budgets[c.category.trim().toLocaleLowerCase('en')];
             return (
               <Row
                 key={c.category}
@@ -260,12 +258,20 @@ function Details({
         </dl>
       );
     }
-    case 'update_cash_settings':
+    case 'update_cash_settings': {
+      const cash = before.cash;
       return (
         <dl className="divide-y divide-line-soft">
           {action.balanceCents !== undefined && (
             <Row
               label={p.balance}
+              from={
+                cash === undefined
+                  ? undefined
+                  : cash.balanceCents === null
+                    ? p.notSet
+                    : fmt(cash.balanceCents)
+              }
               to={
                 action.balanceCents === null
                   ? p.notSet
@@ -276,6 +282,13 @@ function Details({
           {action.lowBalanceThresholdCents !== undefined && (
             <Row
               label={p.warning}
+              from={
+                cash === undefined
+                  ? undefined
+                  : cash.lowBalanceThresholdCents === null
+                    ? p.off
+                    : fmt(cash.lowBalanceThresholdCents)
+              }
               to={
                 action.lowBalanceThresholdCents === null
                   ? p.off
@@ -285,6 +298,7 @@ function Details({
           )}
         </dl>
       );
+    }
     case 'create_scenario':
       return (
         <>
@@ -296,7 +310,9 @@ function Details({
               </li>
             ))}
           </ul>
-          {customExists && <p className="mt-2 text-caption text-muted">{p.replacesScenario}</p>}
+          <p className="mt-2 text-caption text-muted">
+            {before.customExists ? p.replacesScenario : p.savesScenario}
+          </p>
         </>
       );
   }
@@ -322,13 +338,17 @@ export function ProposalCard({
   businessId,
   currency,
   budgets,
+  cash,
   onNavigate,
 }: {
   messageId: string;
   proposal: Proposal;
   businessId: string;
   currency: string;
+  /** Today's limits by lower-case category, to show what a change replaces. */
   budgets: Map<string, number>;
+  /** Today's bank balance and warning level, once loaded. */
+  cash?: ProposalBefore['cash'];
   /** Called as the reader follows the link (the panel closes on small screens). */
   onNavigate?: () => void;
 }) {
@@ -339,14 +359,18 @@ export function ProposalCard({
   const apply = useApply(businessId);
   const { action, status } = proposal;
   const link = linkFor(action, m);
+  const today: ProposalBefore = { budgets: Object.fromEntries(budgets), cash, customExists };
+  // Once Apply is pressed, the card keeps what it replaced; today's values would be the new ones.
+  const before =
+    (status === 'applying' || status === 'applied') && proposal.before ? proposal.before : today;
 
   const run = async () => {
-    setProposal(messageId, proposal.id, 'applying');
+    setProposal(messageId, proposal.id, 'applying', { before: today });
     try {
       await apply(action);
       setProposal(messageId, proposal.id, 'applied');
     } catch (err) {
-      setProposal(messageId, proposal.id, 'failed', errorMessage(err));
+      setProposal(messageId, proposal.id, 'failed', { error: errorMessage(err) });
     }
   };
 
@@ -361,13 +385,7 @@ export function ProposalCard({
       <p className="text-caption font-medium text-muted">{p.label}</p>
       <h4 className="mt-0.5 text-body font-semibold text-ink">{p[TITLE[action.kind]] as string}</h4>
       <div className="mt-2">
-        <Details
-          action={action}
-          m={m}
-          currency={currency}
-          budgets={budgets}
-          customExists={customExists}
-        />
+        <Details action={action} m={m} currency={currency} before={before} />
       </div>
 
       {status === 'failed' && proposal.error && (
