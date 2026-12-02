@@ -48,7 +48,8 @@ export async function seedDatabase(db: Db, config: SeedConfig): Promise<SeedSumm
       const user = await tx.user.upsert({
         where: { email },
         update: { name: account.name, passwordHash },
-        create: { email, name: account.name, passwordHash },
+        // The demo emails are not real inboxes: the accounts start confirmed.
+        create: { email, name: account.name, passwordHash, emailVerifiedAt: new Date() },
       });
       await tx.membership.upsert({
         where: { userId_businessId: { userId: user.id, businessId: business.id } },

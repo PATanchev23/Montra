@@ -26,6 +26,11 @@ const EXACT: Record<string, string> = {
   'Demo accounts cannot be changed.': 'Демо профилите не могат да бъдат променяни.',
   'This reset link is not valid any more. Ask for a new one.':
     'Тази връзка за нова парола вече не е валидна. Поискайте нова.',
+  'This confirmation link is not valid any more.': 'Тази връзка за потвърждение вече не е валидна.',
+  'Confirm your email to see the invitations sent to it.':
+    'Потвърдете имейла си, за да видите поканите, изпратени до него.',
+  'The currency cannot change once money is recorded in the business.':
+    'Валутата не може да се промени, след като в бизнеса има записани суми.',
   'Business not found.': 'Бизнесът не е намерен.',
   'Only the business owner can make changes.':
     'Само собственикът на бизнеса може да прави промени.',
@@ -277,6 +282,9 @@ const BY_CODE: Record<string, string> = {
   INVALID_PASSWORD: 'Грешна парола.',
   ACCOUNT_PROTECTED: 'Демо профилите не могат да бъдат променяни или изтривани.',
   RESET_LINK_INVALID: 'Тази връзка за нова парола вече не е валидна. Поискайте нова.',
+  VERIFY_LINK_INVALID: 'Тази връзка за потвърждение вече не е валидна.',
+  EMAIL_NOT_VERIFIED: 'Първо потвърдете имейла си.',
+  CURRENCY_LOCKED: 'Валутата не може да се промени, след като в бизнеса има записани суми.',
   CURRENCY_MISMATCH: 'Валутата не съвпада с валутата на бизнеса.',
   IMPORT_FILE_EMPTY: 'Файлът е празен.',
   IMPORT_FILE_TOO_LARGE: 'Файлът е твърде голям.',

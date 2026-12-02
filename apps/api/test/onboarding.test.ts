@@ -463,6 +463,8 @@ describe('onboarding API', () => {
           fiscalYearStartMonth: 4,
           lowBalanceThresholdCents: 250_000,
         },
+        // A warning level is money in the business's currency.
+        currencyLocked: true,
       });
 
       // Another tenant's business and a made-up id look exactly the same.

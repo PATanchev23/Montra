@@ -104,6 +104,9 @@ describe('auth API', () => {
         name: 'Ana Petrova',
         // Signing up without saying is running a business.
         accountType: 'BUSINESS',
+        // Until the link Montra emails is opened.
+        emailVerified: false,
+        weeklySummary: false,
       });
       expect(body.memberships).toEqual([]);
       expect(body.onboarding).toEqual({ status: 'NOT_STARTED', currentStep: 'BUSINESS_DETAILS' });

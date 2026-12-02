@@ -153,7 +153,7 @@ export async function buildApp(env: Env, dependencies: AppDependencies = {}) {
   await app.register(healthRoutes, { prefix: API_PREFIX, version: VERSION });
   await app.register(authRoutes, { prefix: `${API_PREFIX}/auth`, env, mailer });
   await app.register(onboardingRoutes, { prefix: `${API_PREFIX}/onboarding` });
-  await app.register(businessRoutes, { prefix: `${API_PREFIX}/businesses` });
+  await app.register(businessRoutes, { prefix: `${API_PREFIX}/businesses`, env });
   await app.register(transactionRoutes, {
     prefix: `${API_PREFIX}/businesses/:businessId/transactions`,
   });

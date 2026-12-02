@@ -2,11 +2,11 @@ import { ArrowUpRight, Check, Monitor, Moon, Sun, Trash2 } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router';
 import { useBusinessProfile } from '../../api/business';
+import { BusinessForm } from './BusinessForm';
 import { useBilling } from '../../api/billing';
 import { useHealth } from '../../api/health';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
-import { Field, Input } from '../../components/ui/Input';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { Panel, PanelHeader } from '../../components/ui/Panel';
 import { Skeleton } from '../../components/ui/States';
@@ -27,6 +27,7 @@ import { subscriptionLine } from '../plans/subscription';
 import { deriveStatus } from '../status/deriveStatus';
 import { DeleteAccountDialog } from './DeleteAccountDialog';
 import { PasswordForm, ProfileForm } from './ProfileForms';
+import { WeeklySummarySwitch } from './WeeklySummarySwitch';
 import { memberMessages } from '../members/messages';
 import { PeopleSection } from '../members/PeopleSection';
 import { settingsMessages } from './messages';
@@ -71,18 +72,6 @@ function Section({
   );
 }
 
-function PendingFooter({ note }: { note: string }) {
-  const m = useMessages(settingsMessages);
-  return (
-    <>
-      <p className="text-[12px] text-muted">{note}</p>
-      <Button size="sm" variant="primary" disabled>
-        {m.saveChanges}
-      </Button>
-    </>
-  );
-}
-
 const themeOptions: { value: ThemePreference; icon: typeof Sun; preview: string }[] = [
   { value: 'dark', icon: Moon, preview: 'bg-[#071216]' },
   { value: 'light', icon: Sun, preview: 'bg-[#f4f6f7]' },
@@ -98,7 +87,6 @@ const NOTIFICATIONS: (keyof NotificationPrefs)[] = [
   'budgetAlerts',
   'lowBalance',
   'teamActivity',
-  'weeklySummary',
 ];
 
 /**
@@ -164,7 +152,7 @@ export function SettingsPage() {
   const plans = useMessages(plansMessages);
   const billing = useBilling().data;
   const planLine = billing && subscriptionLine(billing, plans);
-  const profile = useBusinessProfile(membership?.business.id ?? '').data?.business;
+  const businessProfile = useBusinessProfile(membership?.business.id ?? '').data;
   const [deleting, setDeleting] = useState(false);
   const ownedBusinesses = memberships
     .filter((entry) => entry.role === 'OWNER')
@@ -222,31 +210,12 @@ export function SettingsPage() {
             <PasswordForm />
           </Section>
 
-          <Section
-            id="business"
-            title={m.sections.business}
-            description={m.business.description}
-            footer={<PendingFooter note={m.business.pending} />}
-          >
-            {/* Keyed so the fields fill in once the profile arrives. */}
-            <div key={profile ? 'loaded' : 'loading'} className="grid gap-4 sm:grid-cols-2">
-              <Field label={m.business.name} htmlFor="business-name">
-                <Input id="business-name" readOnly defaultValue={profile?.name ?? ''} />
-              </Field>
-              <Field label={m.business.type} htmlFor="business-type">
-                <Input id="business-type" readOnly defaultValue={profile?.industry ?? ''} />
-              </Field>
-              <Field
-                label={m.business.currency}
-                htmlFor="currency"
-                hint={profile?.currency === 'EUR' ? m.business.currencyHint : undefined}
-              >
-                <Input id="currency" readOnly defaultValue={profile?.currency ?? ''} />
-              </Field>
-              <Field label={m.business.timeZone} htmlFor="timezone">
-                <Input id="timezone" readOnly defaultValue={profile?.timezone ?? ''} />
-              </Field>
-            </div>
+          <Section id="business" title={m.sections.business} description={m.business.description}>
+            {membership && businessProfile ? (
+              <BusinessForm businessId={membership.business.id} profile={businessProfile} />
+            ) : (
+              <Skeleton className="h-40" />
+            )}
           </Section>
 
           {membership && (
@@ -370,6 +339,7 @@ export function SettingsPage() {
                   />
                 </li>
               ))}
+              <WeeklySummarySwitch />
             </ul>
           </Section>
 

@@ -10,6 +10,7 @@ import { useMediaQuery } from '../lib/useMediaQuery';
 import { useUiStore } from '../stores/ui';
 import { MobileTabBar } from './MobileTabBar';
 import { Sidebar } from './Sidebar';
+import { VerifyEmailBanner } from '../features/auth/VerifyEmailBanner';
 import { TopBar } from './TopBar';
 import { useNewPageAtTop } from './useNewPageAtTop';
 
@@ -91,6 +92,7 @@ export function AppShell() {
           transition={{ duration: 0.25, ease: [0.25, 0.1, 0.25, 1] }}
           className="pb-tabbar mx-auto w-full max-w-[1440px] px-gutter pt-4 sm:px-gutter-md sm:pb-16 xl:px-gutter-lg"
         >
+          <VerifyEmailBanner className="mb-4" />
           <Outlet />
         </motion.main>
       </div>

@@ -18,7 +18,14 @@ const validRegistration = {
 };
 
 const me = {
-  user: { id: 'usr_1', email: 'ana@example.com', name: 'Ana Petrova', accountType: 'BUSINESS' },
+  user: {
+    id: 'usr_1',
+    email: 'ana@example.com',
+    name: 'Ana Petrova',
+    accountType: 'BUSINESS',
+    emailVerified: true,
+    weeklySummary: false,
+  },
   memberships: [
     {
       role: 'OWNER',
@@ -80,7 +87,7 @@ describe('registerRequestSchema', () => {
         name: '  Ana Petrova ',
         email: ' ANA@Example.com',
       }),
-    ).toEqual({ ...validRegistration, accountType: 'BUSINESS' });
+    ).toEqual({ ...validRegistration, accountType: 'BUSINESS', language: 'en' });
   });
 
   it('signs up as running a business unless told it is an accountant', () => {

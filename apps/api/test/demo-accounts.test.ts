@@ -91,6 +91,8 @@ describe('demo accounts', () => {
       expect(businessResponseSchema.parse(res.json())).toEqual({
         role: 'OWNER',
         business: { ...techstoreSummary(), ...settings },
+        // TechStore has its sample transactions, so its currency stays.
+        currencyLocked: true,
       });
     });
 
@@ -145,7 +147,9 @@ describe('demo accounts', () => {
             headers: bearer(accessToken),
             payload: { name: 'Hacked', role: 'OWNER' },
           });
-          expect(res.statusCode, `${method} ${url}`).toBe(404);
+          // PATCH on the business exists (the owner edits its details): the viewer is refused.
+          const exists = method === 'PATCH' && url !== '/api/v1/businesses';
+          expect(res.statusCode, `${method} ${url}`).toBe(exists ? 403 : 404);
         }
       }
 
@@ -378,6 +382,7 @@ describe('write surface of the API', () => {
       'DELETE /api/v1/businesses/{businessId}/members/{userId}',
       'DELETE /api/v1/businesses/{businessId}/transactions/{transactionId}',
       'PATCH /api/v1/auth/me',
+      'PATCH /api/v1/businesses/{businessId}',
       'PATCH /api/v1/businesses/{businessId}/transactions/{transactionId}',
       'POST /api/v1/auth/forgot-password',
       'POST /api/v1/auth/login',
@@ -385,6 +390,8 @@ describe('write surface of the API', () => {
       'POST /api/v1/auth/refresh',
       'POST /api/v1/auth/register',
       'POST /api/v1/auth/reset-password',
+      'POST /api/v1/auth/verify-email',
+      'POST /api/v1/auth/verify-email/resend',
       'POST /api/v1/billing/checkout',
       'POST /api/v1/billing/portal',
       'POST /api/v1/billing/webhook',
@@ -396,6 +403,7 @@ describe('write surface of the API', () => {
       'POST /api/v1/invitations/received/{invitationId}/accept',
       'POST /api/v1/invitations/{token}/accept',
       'POST /api/v1/onboarding/complete',
+      'PUT /api/v1/auth/me/weekly-summary',
       'PUT /api/v1/auth/password',
       'PUT /api/v1/businesses/{businessId}/budgets',
       'PUT /api/v1/businesses/{businessId}/cash-settings',

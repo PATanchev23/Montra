@@ -44,11 +44,16 @@ export const userNameSchema = z
 export const accountTypeSchema = z.enum(['BUSINESS', 'ACCOUNTANT']);
 export type AccountType = z.infer<typeof accountTypeSchema>;
 
+/** The language of emails Montra sends the reader (confirm your email, reset links…). */
+export const emailLanguageSchema = z.enum(['en', 'bg']).default('en');
+
 export const registerRequestSchema = z.object({
   name: userNameSchema,
   email: emailSchema,
   password: newPasswordSchema,
   accountType: accountTypeSchema.default('BUSINESS'),
+  /** For the "confirm your email" message. */
+  language: emailLanguageSchema,
 });
 export type RegisterRequest = z.infer<typeof registerRequestSchema>;
 
@@ -82,6 +87,8 @@ export const updateProfileRequestSchema = z.object({
   name: userNameSchema,
   email: emailSchema,
   currentPassword: currentPasswordSchema.optional(),
+  /** For the "confirm your email" message a new email gets. */
+  language: emailLanguageSchema,
 });
 export type UpdateProfileRequest = z.infer<typeof updateProfileRequestSchema>;
 
@@ -101,7 +108,7 @@ export const PASSWORD_RESET_MINUTES = 60;
 export const forgotPasswordRequestSchema = z.object({
   email: emailSchema,
   /** The language of the email: the reader's, as they asked in it. */
-  language: z.enum(['en', 'bg']).default('en'),
+  language: emailLanguageSchema,
 });
 export type ForgotPasswordRequest = z.infer<typeof forgotPasswordRequestSchema>;
 
@@ -114,6 +121,29 @@ export const resetPasswordRequestSchema = z.object({
   password: newPasswordSchema,
 });
 export type ResetPasswordRequest = z.infer<typeof resetPasswordRequestSchema>;
+
+// ── Confirming the email ─────────────────────────────────────────────────
+
+/** How long a "confirm your email" link works. */
+export const EMAIL_VERIFICATION_HOURS = 48;
+
+/** POST /auth/verify-email: the token from the link; works signed in or not. */
+export const verifyEmailRequestSchema = z.object({ token: passwordResetTokenSchema });
+export type VerifyEmailRequest = z.infer<typeof verifyEmailRequestSchema>;
+
+/**
+ * PUT /auth/me/weekly-summary: Monday's email on or off, and the language it
+ * is written in (the reader's, as they switch it on).
+ */
+export const weeklySummaryRequestSchema = z.object({
+  enabled: z.boolean(),
+  language: emailLanguageSchema,
+});
+export type WeeklySummaryRequest = z.infer<typeof weeklySummaryRequestSchema>;
+
+/** POST /auth/verify-email/resend: a new link to the signed-in account's email. */
+export const resendVerificationRequestSchema = z.object({ language: emailLanguageSchema });
+export type ResendVerificationRequest = z.infer<typeof resendVerificationRequestSchema>;
 
 /**
  * `error.code` values the auth endpoints add to the standard error envelope.
@@ -132,6 +162,10 @@ export const AUTH_ERROR_CODES = {
   ACCOUNT_PROTECTED: 'ACCOUNT_PROTECTED',
   /** A password reset link that is unknown, already used or expired. */
   RESET_LINK_INVALID: 'RESET_LINK_INVALID',
+  /** A "confirm your email" link that is unknown, used, expired or for an old email. */
+  VERIFY_LINK_INVALID: 'VERIFY_LINK_INVALID',
+  /** The action needs a confirmed email (invitations found by email). */
+  EMAIL_NOT_VERIFIED: 'EMAIL_NOT_VERIFIED',
 } as const;
 export type AuthErrorCode = (typeof AUTH_ERROR_CODES)[keyof typeof AUTH_ERROR_CODES];
 
@@ -141,6 +175,10 @@ export const authUserSchema = z.object({
   email: z.string(),
   name: z.string(),
   accountType: accountTypeSchema,
+  /** Whether the account has confirmed it owns `email` (the link Montra sent). */
+  emailVerified: z.boolean().default(true),
+  /** Monday's summary email is on (Settings → Notifications). */
+  weeklySummary: z.boolean().default(false),
 });
 export type AuthUser = z.infer<typeof authUserSchema>;
 

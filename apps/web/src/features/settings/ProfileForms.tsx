@@ -14,7 +14,7 @@ import { errorMessage } from '../../api/client';
 import { Button } from '../../components/ui/Button';
 import { fieldErrorId } from '../../components/ui/fieldIds';
 import { Field, Input } from '../../components/ui/Input';
-import { useMessages } from '../../i18n';
+import { useLanguage, useMessages } from '../../i18n';
 import { showToast } from '../../stores/toasts';
 import { PasswordField } from '../auth/AuthFields';
 import { useSchemaForm } from '../auth/useSchemaForm';
@@ -27,6 +27,7 @@ import { settingsMessages } from './messages';
 export function ProfileForm({ user }: { user: AuthUser }) {
   const m = useMessages(settingsMessages).profile;
   const update = useUpdateProfile();
+  const language = useLanguage();
   const schema = useMemo(
     () =>
       z
@@ -48,7 +49,7 @@ export function ProfileForm({ user }: { user: AuthUser }) {
 
   const submit = form.handleSubmit(({ name, email, currentPassword }) => {
     update
-      .mutateAsync({ name, email, ...(email !== user.email && { currentPassword }) })
+      .mutateAsync({ name, email, language, ...(email !== user.email && { currentPassword }) })
       .then((me) => {
         showToast({ tone: 'positive', title: m.saved });
         form.reset({ name: me.user.name, email: me.user.email, currentPassword: '' });

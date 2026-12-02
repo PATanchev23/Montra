@@ -16,6 +16,7 @@ import { showToast } from '../../stores/toasts';
 import { useUiStore } from '../../stores/ui';
 import { firstName } from '../auth/access';
 import { useSignedInUser } from '../auth/currentUser';
+import { VerifyEmailBanner } from '../auth/VerifyEmailBanner';
 import { memberMessages } from './messages';
 
 type M = Translation<(typeof memberMessages)['en']>;
@@ -177,6 +178,7 @@ export function ClientsPage() {
       </header>
 
       <main className="mx-auto flex max-w-3xl flex-col gap-6 px-6 py-10">
+        <VerifyEmailBanner />
         <div>
           <h1 className="text-figure text-ink sm:text-display">
             {m.greeting(firstName(user.name))}

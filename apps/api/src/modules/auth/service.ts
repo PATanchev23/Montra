@@ -1,6 +1,7 @@
 import {
   AUTH_ERROR_CODES,
   currencySchema,
+  EMAIL_VERIFICATION_HOURS,
   PASSWORD_RESET_MINUTES,
   type ChangePasswordRequest,
   type CurrentUserResponse,
@@ -192,6 +193,8 @@ export async function loadCurrentUser(db: Db, userId: string): Promise<CurrentUs
       email: true,
       name: true,
       accountType: true,
+      emailVerifiedAt: true,
+      weeklySummary: true,
       onboarding: { select: { currentStep: true, draft: true, completedAt: true } },
       memberships: {
         orderBy: { createdAt: 'asc' },
@@ -205,7 +208,14 @@ export async function loadCurrentUser(db: Db, userId: string): Promise<CurrentUs
     },
   });
   return {
-    user: { id: user.id, email: user.email, name: user.name, accountType: user.accountType },
+    user: {
+      id: user.id,
+      email: user.email,
+      name: user.name,
+      accountType: user.accountType,
+      emailVerified: user.emailVerifiedAt !== null,
+      weeklySummary: user.weeklySummary,
+    },
     memberships: user.memberships.map(({ role, business }) => ({
       role,
       business: { ...business, currency: currencySchema.parse(business.currency) },
@@ -253,19 +263,20 @@ const wrongPassword = () =>
 
 /**
  * Saves the name and email. A different email needs the current password and
- * must not belong to another account. The demo accounts stay as they are.
+ * must not belong to another account, and is unconfirmed until its link is
+ * used. The demo accounts stay as they are. True when the email changed.
  */
 export async function updateProfile(
   db: Db,
   userId: string,
   { name, email, currentPassword }: UpdateProfileRequest,
   protectedEmails: readonly string[],
-): Promise<void> {
+): Promise<boolean> {
   const user = await db.user.findUniqueOrThrow({
     where: { id: userId },
     select: { email: true, name: true, passwordHash: true },
   });
-  if (name === user.name && email === user.email) return;
+  if (name === user.name && email === user.email) return false;
   if (protectedEmails.includes(user.email)) throw protectedAccount();
   if (email !== user.email) {
     if (!currentPassword || !(await verifyPassword(user.passwordHash, currentPassword))) {
@@ -273,7 +284,12 @@ export async function updateProfile(
     }
   }
   try {
-    await db.user.update({ where: { id: userId }, data: { name, email } });
+    const emailChanged = email !== user.email;
+    await db.user.update({
+      where: { id: userId },
+      data: { name, email, ...(emailChanged && { emailVerifiedAt: null }) },
+    });
+    return emailChanged;
   } catch (err) {
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
       throw new AppError(
@@ -381,5 +397,62 @@ export async function resetPassword(
     // Deleted rather than revoked, so the old devices are simply signed out
     // instead of setting off the stolen-token alarm.
     await tx.session.deleteMany({ where: { userId: reset.userId } });
+  });
+}
+
+// ── Confirming the email ─────────────────────────────────────────────────
+
+const HOUR_MS = 3_600_000;
+
+/** A new "confirm your email" link for this address; an earlier one stops working. */
+export async function createEmailVerification(
+  db: Db,
+  userId: string,
+  email: string,
+  now = new Date(),
+): Promise<string> {
+  const { token, tokenHash } = createRefreshToken();
+  await db.$transaction([
+    db.emailVerification.deleteMany({ where: { userId, usedAt: null } }),
+    db.emailVerification.create({
+      data: {
+        userId,
+        email,
+        tokenHash,
+        expiresAt: new Date(now.getTime() + EMAIL_VERIFICATION_HOURS * HOUR_MS),
+        createdAt: now,
+      },
+    }),
+  ]);
+  return token;
+}
+
+/**
+ * Confirms the account's email from a link: once, before it expires, and only
+ * while the account still has the email the link was sent to.
+ */
+export async function verifyEmail(db: Db, token: string, now = new Date()): Promise<void> {
+  const invalid = () =>
+    new AppError(
+      400,
+      AUTH_ERROR_CODES.VERIFY_LINK_INVALID,
+      'This confirmation link is not valid any more.',
+    );
+  const row = await db.emailVerification.findUnique({
+    where: { tokenHash: hashRefreshToken(token) },
+    select: { id: true, userId: true, email: true, usedAt: true, expiresAt: true },
+  });
+  if (!row || row.usedAt || row.expiresAt <= now) throw invalid();
+  await db.$transaction(async (tx) => {
+    const { count } = await tx.emailVerification.updateMany({
+      where: { id: row.id, usedAt: null },
+      data: { usedAt: now },
+    });
+    // The email changed since the link went out: it proves nothing about the new one.
+    const { count: confirmed } = await tx.user.updateMany({
+      where: { id: row.userId, email: row.email },
+      data: { emailVerifiedAt: now },
+    });
+    if (count !== 1 || confirmed !== 1) throw invalid();
   });
 }

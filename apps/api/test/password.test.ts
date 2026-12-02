@@ -43,6 +43,8 @@ describe('passwords and profile', () => {
         payload: { name, email, password: PASSWORD },
       });
       expect(res.statusCode, res.body).toBe(201);
+      // Signing up emails a confirmation link; these tests are about the others.
+      sent.length = 0;
       return authResponseSchema.parse(res.json());
     };
     const login = (email: string, password: string) =>

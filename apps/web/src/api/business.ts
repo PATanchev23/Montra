@@ -4,6 +4,7 @@ import {
   createBusinessResponseSchema,
   type CreateBusinessRequest,
   type CurrentUserResponse,
+  type UpdateBusinessRequest,
 } from '@montra/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { authKeys } from './auth';
@@ -54,5 +55,26 @@ export function useBusinessProfile(businessId: string) {
         signal,
       }),
     enabled: businessId !== '',
+  });
+}
+
+/**
+ * Saves the business's name, type, currency and time zone (owner only). The
+ * signed-in profile is read again too: the switcher shows the name, and every
+ * page formats money in the currency.
+ */
+export function useUpdateBusiness(businessId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: UpdateBusinessRequest) =>
+      authorizedRequest(`${API_PREFIX}/businesses/${encodeURIComponent(businessId)}`, {
+        method: 'PATCH',
+        body: input,
+        schema: businessResponseSchema,
+      }),
+    onSuccess: (saved) => {
+      queryClient.setQueryData(businessKeys.profile(businessId), saved);
+      return queryClient.invalidateQueries({ queryKey: authKeys.me });
+    },
   });
 }

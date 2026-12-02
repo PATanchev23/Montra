@@ -60,6 +60,7 @@ describe('business fields', () => {
 describe('businessResponseSchema', () => {
   const response = {
     role: 'OWNER',
+    currencyLocked: false,
     business: {
       id: 'biz_1',
       slug: 'techstore',

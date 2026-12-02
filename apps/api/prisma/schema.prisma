@@ -24,16 +24,23 @@ datasource db {
 // ── Identity ─────────────────────────────────────────────────────────────
 
 model User {
-  id           String      @id @default(cuid())
+  id              String      @id @default(cuid())
   /// Stored trimmed and lower-cased (CHECK constraint), so uniqueness is case-insensitive.
-  email        String      @unique
-  name         String
+  email           String      @unique
+  name            String
   /// What they signed up as: running a business, or an accountant for other firms.
-  accountType  AccountType @default(BUSINESS)
+  accountType     AccountType @default(BUSINESS)
   /// argon2id hash. Never selected into API responses.
-  passwordHash String
-  createdAt    DateTime    @default(now()) @db.Timestamptz(3)
-  updatedAt    DateTime    @updatedAt @db.Timestamptz(3)
+  passwordHash    String
+  /// When the account proved it owns `email` (a link sent to it); null until
+  /// then, and again after the email changes.
+  emailVerifiedAt DateTime?   @db.Timestamptz(3)
+  /// Monday's email with last week's cash flow and what's coming (Settings → Notifications).
+  weeklySummary   Boolean     @default(false)
+  /// The language Montra's scheduled emails are written in: "en" or "bg".
+  emailLanguage   String      @default("en") @db.VarChar(2)
+  createdAt       DateTime    @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime    @updatedAt @db.Timestamptz(3)
 
   // ── Billing (Stripe). The plan belongs to the account, not to a business.
   /// Kept in step with Stripe by the billing webhook; FREE without a live subscription.
@@ -45,13 +52,15 @@ model User {
   cancelAtPeriodEnd    Boolean   @default(false)
   currentPeriodEnd     DateTime? @db.Timestamptz(3)
 
-  memberships    Membership[]
-  sessions       Session[]
+  memberships        Membership[]
+  sessions           Session[]
   /// Pending "forgot password" links; each works once, for an hour.
-  passwordResets PasswordReset[]
-  onboarding     OnboardingProgress?
-  imports        ImportBatch[]
-  invitations    Invitation[]
+  passwordResets     PasswordReset[]
+  /// Pending "confirm your email" links.
+  emailVerifications EmailVerification[]
+  onboarding         OnboardingProgress?
+  imports            ImportBatch[]
+  invitations        Invitation[]
 
   transactionsCreated Transaction[] @relation("TransactionCreatedBy")
   transactionsUpdated Transaction[] @relation("TransactionUpdatedBy")
@@ -85,6 +94,22 @@ model Session {
 model PasswordReset {
   id        String    @id @default(cuid())
   userId    String
+  tokenHash String    @unique
+  expiresAt DateTime  @db.Timestamptz(3)
+  usedAt    DateTime? @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+/// A "confirm your email" link for one address. Only the token's SHA-256 is
+/// stored; it confirms the account only while its email is still `email`.
+model EmailVerification {
+  id        String    @id @default(cuid())
+  userId    String
+  email     String
   tokenHash String    @unique
   expiresAt DateTime  @db.Timestamptz(3)
   usedAt    DateTime? @db.Timestamptz(3)

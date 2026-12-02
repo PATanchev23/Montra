@@ -11,7 +11,7 @@ import { Link, useLocation } from 'react-router';
 import { ApiError, errorMessage } from '../../api/client';
 import { useRegister } from '../../api/auth';
 import { Button } from '../../components/ui/Button';
-import { useMessages } from '../../i18n';
+import { useLanguage, useMessages } from '../../i18n';
 import { cn } from '../../lib/cn';
 import { showToast } from '../../stores/toasts';
 import { firstName } from './access';
@@ -21,11 +21,12 @@ import { authMessages } from './messages';
 import { useSchemaForm } from './useSchemaForm';
 
 /** The fields typed in; the account type is chosen above them. */
-const accountFields = registerRequestSchema.omit({ accountType: true });
+const accountFields = registerRequestSchema.omit({ accountType: true, language: true });
 
 export function RegisterPage() {
   const location = useLocation();
   const register = useRegister();
+  const language = useLanguage();
   const t = useMessages(authMessages);
   const m = t.register;
   const form = useSchemaForm(accountFields, { name: '', email: '', password: '' });
@@ -41,7 +42,7 @@ export function RegisterPage() {
   const submit = form.handleSubmit((account) => {
     // GuestOnly moves on to business setup once the session and profile are loaded.
     register
-      .mutateAsync({ ...account, accountType })
+      .mutateAsync({ ...account, accountType, language })
       .then((me) =>
         showToast({
           tone: 'positive',

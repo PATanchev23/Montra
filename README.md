@@ -80,6 +80,27 @@ works once, for 60 minutes, and only its hash is stored; asking again retires th
 password has changed. Ended sessions are deleted rather than revoked, so an old device is simply
 signed out instead of setting off the stolen-token check.
 
+**Confirming the email.** Signing up emails a "confirm your email" link (`/verify-email/<token>`,
+48 hours, once, in the reader's language); `POST /auth/verify-email` confirms it, signed in or not,
+and only while the account still has the email the link was sent to. Until then the app shows a
+reminder with **Send again** (`POST /auth/verify-email/resend`), and `GET /auth/me` says
+`emailVerified: false`. A new email in Settings is unconfirmed again and gets its own link.
+Invitations found by email (the Clients page list, and accepting there without the link) need a
+confirmed email, so nobody can sign up with an accountant's address and take their invitations;
+opening an invitation's link still works, since the link itself came to that inbox. Accounts from
+before this existed count as confirmed.
+
+**Weekly summary.** Settings → Notifications → **Weekly summary** (`PUT /auth/me/weekly-summary`,
+kept on the server with the reader's language) sends a Monday email at 07:00 Sofia time to a
+confirmed address: for each business the account can open (up to 10), last week's money in and out,
+the balance today, what is due in the next 7 days, and a low-balance or over-budget warning. It runs
+as a private Vercel Function on a schedule (`schedules.weekly-summary` in `vercel.json`, target
+`api/weekly-summary`, built from `apps/api/src/weekly-summary.ts`), which only Vercel's scheduler
+can call. Each email carries an idempotency key (account + week), so a repeated delivery sends
+nothing twice; a run more than 12 hours late sends nothing. Try it after deploying with
+`vercel schedules invoke weekly-summary`, and see past runs with
+`vercel schedules executions list weekly-summary`.
+
 | Variable                                        | Default    | Notes                                                  |
 | ----------------------------------------------- | ---------- | ------------------------------------------------------ |
 | `JWT_SECRET`                                    | random     | **Required in production**: 32+ random characters      |
@@ -102,6 +123,13 @@ Completion runs in one transaction and succeeds once per user: repeated or concu
 get `409 ONBOARDING_ALREADY_COMPLETED`, and an incomplete draft gets `422 ONBOARDING_INCOMPLETE`
 with the missing fields. Access to the app comes from memberships, so VIEWER accounts (such as the
 judges' demo account) never need to onboard.
+
+**Changing the details later.** `PATCH /businesses/:businessId` (owner only) changes the name,
+business type, currency and time zone, from Settings → Business. The currency can change only
+while no money is recorded (no transactions, budgets, bank balance or warning level): every amount
+is stored in it, so a change would relabel them, not convert them. `GET /businesses/:businessId`
+says `currencyLocked`, and a change once locked gets `409 CURRENCY_LOCKED`. Accountants and viewers
+see the details read-only; the demo accounts cannot change them.
 
 In the web app, users without a business land on `/onboarding`: business details, financial
 preferences, then a review. Each Continue saves to the API, so setup resumes at the same step on any

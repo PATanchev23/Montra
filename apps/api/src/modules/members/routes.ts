@@ -2,6 +2,7 @@ import {
   acceptInvitationResponseSchema,
   activityResponseSchema,
   apiErrorSchema,
+  AUTH_ERROR_CODES,
   clientsResponseSchema,
   createInvitationRequestSchema,
   createInvitationResponseSchema,
@@ -216,7 +217,25 @@ export const invitationRoutes: FastifyPluginAsyncZod = async (app) => {
   app.addHook('onRequest', app.authenticate);
   const params = z.object({ token: invitationTokenSchema });
   const signedIn = (userId: string) =>
-    app.db.user.findUniqueOrThrow({ where: { id: userId }, select: { id: true, email: true } });
+    app.db.user.findUniqueOrThrow({
+      where: { id: userId },
+      select: { id: true, email: true, emailVerifiedAt: true },
+    });
+  /**
+   * Invitations found by email (not by their link) need a confirmed email:
+   * otherwise anyone could sign up with an accountant's address and take theirs.
+   */
+  const confirmed = async (userId: string) => {
+    const user = await signedIn(userId);
+    if (!user.emailVerifiedAt) {
+      throw new AppError(
+        403,
+        AUTH_ERROR_CODES.EMAIL_NOT_VERIFIED,
+        'Confirm your email to see the invitations sent to it.',
+      );
+    }
+    return user;
+  };
 
   app.get(
     '/',
@@ -228,9 +247,11 @@ export const invitationRoutes: FastifyPluginAsyncZod = async (app) => {
         response: { 200: receivedInvitationsResponseSchema, ...errors },
       },
     },
-    async (request) => ({
-      invitations: await receivedInvitations(app.db, await signedIn(authOf(request).userId)),
-    }),
+    async (request) => {
+      const user = await signedIn(authOf(request).userId);
+      // Unconfirmed: nothing to show yet (the app asks to confirm the email).
+      return { invitations: user.emailVerifiedAt ? await receivedInvitations(app.db, user) : [] };
+    },
   );
 
   app.post(
@@ -248,7 +269,7 @@ export const invitationRoutes: FastifyPluginAsyncZod = async (app) => {
       acceptReceivedInvitation(
         app.db,
         request.params.invitationId,
-        await signedIn(authOf(request).userId),
+        await confirmed(authOf(request).userId),
       ),
   );
 

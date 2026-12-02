@@ -90,5 +90,11 @@ export type BusinessProfile = z.infer<typeof businessProfileSchema>;
 export const businessResponseSchema = z.object({
   role: membershipRoleSchema,
   business: businessProfileSchema,
+  /**
+   * The currency is fixed once money is recorded (transactions, budgets, a bank
+   * balance or a warning level): every amount is stored in it, and changing it
+   * would relabel them, not convert them.
+   */
+  currencyLocked: z.boolean().default(false),
 });
 export type BusinessResponse = z.infer<typeof businessResponseSchema>;

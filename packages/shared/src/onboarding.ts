@@ -44,6 +44,13 @@ export const businessDetailsSchema = z.object({
 });
 export type BusinessDetails = z.infer<typeof businessDetailsSchema>;
 
+/**
+ * PATCH /businesses/:businessId (owner only): the same details onboarding asks
+ * for. The currency can change only while `currencyLocked` is false.
+ */
+export const updateBusinessRequestSchema = businessDetailsSchema;
+export type UpdateBusinessRequest = z.infer<typeof updateBusinessRequestSchema>;
+
 /** Every preference is optional; omitted ones fall back to the business defaults. */
 export const financialPreferencesSchema = z.object({
   /** Month the financial year starts, 1 (January) to 12. */
@@ -135,4 +142,6 @@ export const BUSINESS_ERROR_CODES = {
   LIMIT_REACHED: 'BUSINESS_LIMIT_REACHED',
   /** The account owns no business yet: the first one is created through onboarding. */
   ONBOARD_FIRST: 'BUSINESS_ONBOARD_FIRST',
+  /** The currency cannot change once money is recorded in it. */
+  CURRENCY_LOCKED: 'CURRENCY_LOCKED',
 } as const;

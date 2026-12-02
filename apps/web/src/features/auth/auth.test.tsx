@@ -110,6 +110,8 @@ describe('protected navigation', () => {
         email: 'judge@example.com',
         name: 'Competition Judge',
         accountType: 'BUSINESS',
+        emailVerified: true,
+        weeklySummary: false,
       },
       memberships: [{ ...profile().memberships[0]!, role: 'VIEWER' }],
       onboarding: { status: 'NOT_STARTED', currentStep: 'BUSINESS_DETAILS' },
@@ -306,6 +308,8 @@ describe('registration form', () => {
       email: 'ana@example.com',
       password: 'correct horse battery',
       accountType: 'BUSINESS',
+      // The confirmation email is written in the reader's language.
+      language: 'en',
     });
   });
 
@@ -317,6 +321,8 @@ describe('registration form', () => {
         email: 'anna@books.example',
         name: 'Anna Ivanova',
         accountType: 'ACCOUNTANT',
+        emailVerified: true,
+        weeklySummary: false,
       },
     });
     const api = mockApi({
@@ -359,6 +365,8 @@ describe('registration form', () => {
         email: 'anna@books.example',
         name: 'Anna Ivanova',
         accountType: 'ACCOUNTANT',
+        emailVerified: true,
+        weeklySummary: false,
       },
       memberships: [quiet, busy],
     });
@@ -420,6 +428,8 @@ describe('registration form', () => {
           email: 'anna@books.example',
           name: 'Anna Ivanova',
           accountType: 'ACCOUNTANT',
+          emailVerified: true,
+          weeklySummary: false,
         },
         memberships: joined ? [{ ...firm, role: 'ACCOUNTANT' }] : [],
       });

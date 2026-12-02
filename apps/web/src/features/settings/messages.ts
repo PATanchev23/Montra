@@ -45,7 +45,12 @@ export const settingsMessages = defineMessages(
     },
     business: {
       description: 'Used for reports, exports and currency formatting.',
-      pending: 'Changing these after setup arrives in a later release.',
+      save: 'Save changes',
+      saving: 'Saving…',
+      saved: 'Business details saved',
+      currencyLocked:
+        'Fixed once money is recorded: every amount is stored in this currency, so changing it would relabel them, not convert them.',
+      ownerOnly: 'Only the owner can change these.',
       name: 'Business name',
       type: 'Business type',
       currency: 'Currency',
@@ -99,6 +104,7 @@ export const settingsMessages = defineMessages(
       weeklySummary: {
         title: 'Weekly summary',
         body: 'A Monday email with last week’s cash flow and what’s coming up.',
+        confirmFirst: 'Confirm your email first: the summary goes only to a confirmed address.',
       },
     },
     system: {
@@ -168,7 +174,12 @@ export const settingsMessages = defineMessages(
     },
     business: {
       description: 'Използва се за отчети, експорти и форматиране на валутата.',
-      pending: 'Промяната им след първоначалната настройка идва в следваща версия.',
+      save: 'Запази промените',
+      saving: 'Запазване…',
+      saved: 'Данните на бизнеса са запазени',
+      currencyLocked:
+        'Не може да се променя, след като има записани суми: всички суми са в тази валута и смяната би сменила само етикета им, без да ги превърне.',
+      ownerOnly: 'Само собственикът може да ги променя.',
       name: 'Име на бизнеса',
       type: 'Вид бизнес',
       currency: 'Валута',
@@ -223,6 +234,7 @@ export const settingsMessages = defineMessages(
       weeklySummary: {
         title: 'Седмично обобщение',
         body: 'Имейл всеки понеделник с паричния поток от миналата седмица и предстоящото.',
+        confirmFirst: 'Първо потвърдете имейла си: обобщението се изпраща само до потвърден адрес.',
       },
     },
     system: {

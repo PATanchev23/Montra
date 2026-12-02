@@ -316,6 +316,19 @@ describe('members and invitations', () => {
     const anna = await signUp(app, 'Anna', 'anna@books.example');
     const sam = await signUp(app, 'Sam');
 
+    // Until Anna confirms her email, nothing shows and nothing can be accepted by id:
+    // anyone could have signed up with her address.
+    expect(
+      receivedInvitationsResponseSchema.parse(
+        (await call(anna.token, 'GET', '/invitations')).json(),
+      ).invitations,
+    ).toEqual([]);
+    const pending = await db.invitation.findFirstOrThrow({ select: { id: true } });
+    const early = await call(anna.token, 'POST', `/invitations/received/${pending.id}/accept`);
+    expect(early.statusCode).toBe(403);
+    expect(early.json().error.code).toBe('EMAIL_NOT_VERIFIED');
+    await db.user.updateMany({ data: { emailVerifiedAt: new Date() } });
+
     const { invitations } = receivedInvitationsResponseSchema.parse(
       (await call(anna.token, 'GET', '/invitations')).json(),
     );
@@ -357,6 +370,8 @@ describe('members and invitations', () => {
     await invite('late@example.com');
     await db.invitation.updateMany({ data: { expiresAt: new Date(Date.now() - 1000) } });
     const late = await signUp(app, 'Late', 'late@example.com');
+    // Confirmed, so the list is empty because the invitation expired, not for want of that.
+    await db.user.updateMany({ data: { emailVerifiedAt: new Date() } });
     expect(
       receivedInvitationsResponseSchema.parse(
         (await call(late.token, 'GET', '/invitations')).json(),
@@ -370,6 +385,8 @@ describe('members and invitations', () => {
       { WEB_APP_URL: 'https://app.montra.test/' },
       { mailer: async (message) => void sent.push(message) },
     );
+    // Signing the owner up emailed a confirmation link; this test is about invitations.
+    sent.length = 0;
     await db.business.update({
       where: { id: business.id },
       data: { name: 'Corner <Shop>' },

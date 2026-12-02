@@ -9,8 +9,10 @@ import {
   type ForgotPasswordRequest,
   type LoginRequest,
   type RegisterRequest,
+  type ResendVerificationRequest,
   type ResetPasswordRequest,
   type UpdateProfileRequest,
+  type WeeklySummaryRequest,
 } from '@montra/shared';
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
@@ -134,5 +136,47 @@ export function useResetPassword() {
       });
       endSessionAfterPasswordReset();
     },
+  });
+}
+
+/**
+ * Confirms the email from the link Montra sent. Signed in, the profile is read
+ * again so the reminder goes away.
+ */
+export function useVerifyEmail() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (token: string) =>
+      apiRequest(`${AUTH}/verify-email`, { method: 'POST', body: { token }, schema: z.unknown() }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: authKeys.me }),
+  });
+}
+
+/** Emails a new confirmation link to the signed-in account. */
+export function useResendVerification() {
+  return useMutation({
+    mutationFn: (input: ResendVerificationRequest) =>
+      authorizedRequest(`${AUTH}/verify-email/resend`, {
+        method: 'POST',
+        body: input,
+        schema: z.unknown(),
+      }),
+  });
+}
+
+/** Monday's summary email on or off; the profile updates at once. */
+export function useWeeklySummary() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: WeeklySummaryRequest) =>
+      authorizedRequest(`${AUTH}/me/weekly-summary`, {
+        method: 'PUT',
+        body: input,
+        schema: z.unknown(),
+      }),
+    onSuccess: (_, { enabled }) =>
+      queryClient.setQueryData<CurrentUserResponse>(authKeys.me, (me) =>
+        me ? { ...me, user: { ...me.user, weeklySummary: enabled } } : me,
+      ),
   });
 }

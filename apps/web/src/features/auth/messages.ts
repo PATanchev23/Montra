@@ -73,6 +73,21 @@ export const authMessages = defineMessages(
       again: 'Send another link',
       back: 'Back to sign in',
     },
+    verify: {
+      checking: 'Confirming your email…',
+      done: 'Email confirmed',
+      doneBody: 'Thanks. Firms can now invite you by email, and Montra’s emails will reach you.',
+      open: 'Open Montra',
+      signIn: 'Sign in',
+      invalid: 'This link is not valid any more',
+      invalidBody:
+        'Confirmation links work once, for 48 hours, and only for the email they were sent to. Sign in and ask for a new one from the reminder at the top.',
+      banner: (email: string) =>
+        `Confirm your email: we sent a link to ${email}. Until then, invitations sent to it don’t show up here.`,
+      resend: 'Send again',
+      resending: 'Sending…',
+      resent: 'Sent. Check your inbox (and spam).',
+    },
     reset: {
       title: 'Choose a new password',
       description: 'You’ll be signed out everywhere, then sign in with the new password.',
@@ -161,6 +176,22 @@ export const authMessages = defineMessages(
         `Ако ${email} има профил в Montra, връзка за нова парола е на път. Важи веднъж, ${minutes} минути. Проверете и папката за спам, ако не пристигне.`,
       again: 'Изпрати нова връзка',
       back: 'Обратно към вход',
+    },
+    verify: {
+      checking: 'Потвърждаване на имейла…',
+      done: 'Имейлът е потвърден',
+      doneBody:
+        'Благодарим. Фирмите вече могат да ви канят по имейл и имейлите от Montra ще стигат до вас.',
+      open: 'Отвори Montra',
+      signIn: 'Вход',
+      invalid: 'Тази връзка вече не е валидна',
+      invalidBody:
+        'Връзките за потвърждение важат веднъж, 48 часа, и само за имейла, до който са изпратени. Влезте и поискайте нова от напомнянето най-горе.',
+      banner: (email: string) =>
+        `Потвърдете имейла си: изпратихме връзка до ${email}. Дотогава поканите, изпратени до него, не се показват тук.`,
+      resend: 'Изпрати отново',
+      resending: 'Изпращане…',
+      resent: 'Изпратено. Проверете пощата си (и папката за спам).',
     },
     reset: {
       title: 'Изберете нова парола',

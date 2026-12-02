@@ -9,6 +9,7 @@ import { Providers } from '../app/Providers';
 import { AuthLayout } from '../features/auth/AuthLayout';
 import { ForgotPasswordPage } from '../features/auth/ForgotPasswordPage';
 import { ResetPasswordPage } from '../features/auth/ResetPasswordPage';
+import { VerifyEmailPage } from '../features/auth/VerifyEmailPage';
 import { useSignedInUser } from '../features/auth/currentUser';
 import { GuestOnly, RequireAuth, RequireBusiness } from '../features/auth/guards';
 import { LoginPage } from '../features/auth/LoginPage';
@@ -51,7 +52,10 @@ export function renderApp(path: string, page: ReactElement = <AppPage />) {
           },
           {
             element: <AuthLayout />,
-            children: [{ path: 'reset-password/:token', element: <ResetPasswordPage /> }],
+            children: [
+              { path: 'reset-password/:token', element: <ResetPasswordPage /> },
+              { path: 'verify-email/:token', element: <VerifyEmailPage /> },
+            ],
           },
           {
             element: <RequireAuth />,

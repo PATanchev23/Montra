@@ -1,8 +1,9 @@
 import { defineConfig } from 'tsup';
 
 export default defineConfig({
-  // server.ts listens on a port (npm start); vercel.ts is the same app as a Vercel Function.
-  entry: ['src/server.ts', 'src/vercel.ts'],
+  // server.ts listens on a port (npm start); vercel.ts is the same app as a Vercel Function;
+  // weekly-summary.ts is Monday's scheduled email job.
+  entry: ['src/server.ts', 'src/vercel.ts', 'src/weekly-summary.ts'],
   format: 'esm',
   target: 'node22',
   platform: 'node',

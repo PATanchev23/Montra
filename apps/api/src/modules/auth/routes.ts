@@ -9,8 +9,11 @@ import {
   forgotPasswordRequestSchema,
   loginRequestSchema,
   registerRequestSchema,
+  resendVerificationRequestSchema,
   resetPasswordRequestSchema,
   updateProfileRequestSchema,
+  verifyEmailRequestSchema,
+  weeklySummaryRequestSchema,
   type AuthResponse,
   type CurrentUserResponse,
 } from '@montra/shared';
@@ -24,8 +27,10 @@ import { hashPassword } from '../../lib/credentials';
 import type { Mailer } from '../../lib/email';
 import { authOf } from '../../plugins/auth';
 import { passwordResetEmail } from './resetEmail';
+import { verificationEmail } from './verifyEmail';
 import {
   changePassword,
+  createEmailVerification,
   deleteAccount,
   loadCurrentUser,
   registerUser,
@@ -36,6 +41,7 @@ import {
   startSession,
   updateProfile,
   verifyCredentials,
+  verifyEmail,
   type IssuedSession,
 } from './service';
 
@@ -103,6 +109,34 @@ export const authRoutes: FastifyPluginAsyncZod<AuthRoutesOptions> = async (
     reply.clearCookie(REFRESH_COOKIE, cookieBase);
   }
 
+  /**
+   * Emails a "confirm your email" link. A failure never fails the request:
+   * the reader can ask for another from the reminder in the app.
+   */
+  async function sendVerification(
+    request: FastifyRequest,
+    user: { id: string; email: string; name: string },
+    language: 'en' | 'bg',
+  ) {
+    if (!mailer) {
+      request.log.warn('Email confirmation skipped: email is not set up (RESEND_API_KEY)');
+      return;
+    }
+    try {
+      const token = await createEmailVerification(app.db, user.id, user.email);
+      await mailer(
+        verificationEmail({
+          to: user.email,
+          name: user.name,
+          link: `${webAppUrl}/verify-email/${token}`,
+          language,
+        }),
+      );
+    } catch (error) {
+      request.log.warn({ err: error }, 'confirmation email not sent');
+    }
+  }
+
   app.post(
     '/register',
     {
@@ -118,6 +152,8 @@ export const authRoutes: FastifyPluginAsyncZod<AuthRoutesOptions> = async (
     },
     async (request, reply) => {
       const userId = await registerUser(app.db, request.body);
+      const { email, name, language } = request.body;
+      await sendVerification(request, { id: userId, email, name }, language);
       const session = await startSession(app.db, userId, sessionOptions(request));
       reply.status(201);
       return respondWithSession(reply, session);
@@ -259,8 +295,15 @@ export const authRoutes: FastifyPluginAsyncZod<AuthRoutesOptions> = async (
     },
     async (request): Promise<CurrentUserResponse> => {
       const { userId } = authOf(request);
-      await updateProfile(app.db, userId, request.body, env.PROTECTED_ACCOUNT_EMAILS);
-      return loadCurrentUser(app.db, userId);
+      const emailChanged = await updateProfile(
+        app.db,
+        userId,
+        request.body,
+        env.PROTECTED_ACCOUNT_EMAILS,
+      );
+      const me = await loadCurrentUser(app.db, userId);
+      if (emailChanged) await sendVerification(request, me.user, request.body.language);
+      return me;
     },
   );
 
@@ -342,6 +385,73 @@ export const authRoutes: FastifyPluginAsyncZod<AuthRoutesOptions> = async (
     async (request, reply) => {
       await resetPassword(app.db, request.body);
       clearRefreshCookie(reply);
+      return reply.status(204).send(null);
+    },
+  );
+
+  app.post(
+    '/verify-email',
+    {
+      config: authLimit,
+      schema: {
+        tags: ['auth'],
+        summary: 'Confirm the account’s email with the link Montra sent',
+        description:
+          'Works signed in or not. The link works once, for 48 hours, and only while the account still has the email it was sent to.',
+        body: verifyEmailRequestSchema,
+        response: { 204: z.null(), ...errorResponses },
+      },
+    },
+    async (request, reply) => {
+      await verifyEmail(app.db, request.body.token);
+      return reply.status(204).send(null);
+    },
+  );
+
+  app.post(
+    '/verify-email/resend',
+    {
+      config: authLimit,
+      preHandler: app.authenticate,
+      schema: {
+        tags: ['auth'],
+        summary: 'Send a new confirmation link to the signed-in account’s email',
+        description: 'Nothing is sent once the email is confirmed. An earlier link stops working.',
+        security: [{ bearerAuth: [] }],
+        body: resendVerificationRequestSchema,
+        response: { 204: z.null(), ...errorResponses },
+      },
+    },
+    async (request, reply) => {
+      const user = await app.db.user.findUniqueOrThrow({
+        where: { id: authOf(request).userId },
+        select: { id: true, email: true, name: true, emailVerifiedAt: true },
+      });
+      if (!user.emailVerifiedAt) await sendVerification(request, user, request.body.language);
+      return reply.status(204).send(null);
+    },
+  );
+
+  app.put(
+    '/me/weekly-summary',
+    {
+      preHandler: app.authenticate,
+      schema: {
+        tags: ['auth'],
+        summary: 'Turn Monday’s summary email on or off',
+        description:
+          'Sent on Monday mornings to a confirmed email, in the language given here, for every business the account can open.',
+        security: [{ bearerAuth: [] }],
+        body: weeklySummaryRequestSchema,
+        response: { 204: z.null(), ...errorResponses },
+      },
+    },
+    async (request, reply) => {
+      const { enabled, language } = request.body;
+      await app.db.user.update({
+        where: { id: authOf(request).userId },
+        data: { weeklySummary: enabled, emailLanguage: language },
+      });
       return reply.status(204).send(null);
     },
   );

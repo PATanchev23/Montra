@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { resetSessionForTests } from '../../api/session';
 import { useToastStore } from '../../stores/toasts';
 import { useUiStore } from '../../stores/ui';
-import { apiError, authBody, jsonResponse, mockApi, profile } from '../../test/authApi';
+import { apiError, authBody, jsonResponse, mockApi, noBusiness, profile } from '../../test/authApi';
 import { renderApp } from '../../test/renderApp';
 import { SettingsPage } from '../settings/SettingsPage';
 
@@ -166,7 +166,7 @@ describe('the profile in Settings', () => {
     await u.click(save);
     expect(await screen.findByText('Profile saved')).toBeInTheDocument();
     expect(sent).toEqual([
-      { key: PATCH_ME, body: { name: 'Ana Ivanova', email: 'ana@example.com' } },
+      { key: PATCH_ME, body: { name: 'Ana Ivanova', email: 'ana@example.com', language: 'en' } },
     ]);
 
     const email = within(profileSection).getByLabelText('Email');
@@ -188,6 +188,7 @@ describe('the profile in Settings', () => {
         name: 'Ana Ivanova',
         email: 'ana.new@example.com',
         currentPassword: 'correct horse battery',
+        language: 'en',
       },
     });
     expect(within(profileSection).getByLabelText('Email')).toHaveValue('ana.new@example.com');
@@ -223,5 +224,72 @@ describe('the profile in Settings', () => {
       key: PASSWORD,
       body: { currentPassword: 'correct horse battery', newPassword: 'a brand new passphrase' },
     });
+  });
+});
+
+describe('confirming the email', () => {
+  const VERIFY = 'POST /api/v1/auth/verify-email';
+  const RESEND = 'POST /api/v1/auth/verify-email/resend';
+
+  it('confirms from the link, then offers to sign in', async () => {
+    const sent: unknown[] = [];
+    mockApi({
+      [REFRESH]: noSession,
+      [VERIFY]: (init) => {
+        sent.push(bodyOf(init));
+        return new Response(null, { status: 204 });
+      },
+    });
+    renderApp(`/verify-email/${TOKEN}`);
+
+    expect(await screen.findByRole('heading', { name: 'Email confirmed' })).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login');
+    expect(sent).toEqual([{ token: TOKEN }]);
+  });
+
+  it('says when a confirmation link is spent', async () => {
+    mockApi({
+      [REFRESH]: noSession,
+      [VERIFY]: () =>
+        apiError(400, 'VERIFY_LINK_INVALID', 'This confirmation link is not valid any more.'),
+    });
+    renderApp(`/verify-email/${TOKEN}`);
+    expect(
+      await screen.findByRole('heading', { name: 'This link is not valid any more' }),
+    ).toBeVisible();
+  });
+
+  it('reminds an unconfirmed account, and sends the link again on request', async () => {
+    const sent: unknown[] = [];
+    const me = profile({
+      ...noBusiness(),
+      user: {
+        id: 'user-3',
+        email: 'anna@books.example',
+        name: 'Anna Ivanova',
+        accountType: 'ACCOUNTANT',
+        emailVerified: false,
+        weeklySummary: false,
+      },
+    });
+    mockApi({
+      [REFRESH]: () => jsonResponse(authBody(me)),
+      [ME]: () => jsonResponse(me),
+      'GET /api/v1/invitations': () => jsonResponse({ invitations: [] }),
+      'GET /api/v1/clients': () => jsonResponse({ clients: [] }),
+      [RESEND]: (init) => {
+        sent.push(bodyOf(init));
+        return new Response(null, { status: 204 });
+      },
+    });
+    renderApp('/clients');
+    const u = userEvent.setup();
+
+    expect(
+      await screen.findByText(/Confirm your email: we sent a link to anna@books\.example/),
+    ).toBeVisible();
+    await u.click(screen.getByRole('button', { name: 'Send again' }));
+    expect(await screen.findByText('Sent. Check your inbox (and spam).')).toBeVisible();
+    expect(sent).toEqual([{ language: 'en' }]);
   });
 });
