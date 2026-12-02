@@ -78,6 +78,10 @@ export const settingsMessages = defineMessages(
         title: 'Low balance warnings',
         body: 'When the projected balance drops below your safety buffer.',
       },
+      teamActivity: {
+        title: 'Team activity',
+        body: 'When someone else joins the business, imports a file, or adds or edits transactions.',
+      },
       weeklySummary: {
         title: 'Weekly summary',
         body: 'A Monday email with last week’s cash flow and what’s coming up.',
@@ -183,6 +187,10 @@ export const settingsMessages = defineMessages(
       lowBalance: {
         title: 'Предупреждения за нисък баланс',
         body: 'Когато прогнозният баланс падне под предпазния ви резерв.',
+      },
+      teamActivity: {
+        title: 'Действия на екипа',
+        body: 'Когато някой друг се присъедини към бизнеса, импортира файл или добави или редактира транзакции.',
       },
       weeklySummary: {
         title: 'Седмично обобщение',

@@ -32,11 +32,14 @@ export const memberMessages = defineMessages(
       email: 'Their email',
       emailHint: 'They sign in (or sign up) with this email to accept.',
       role: 'Role',
-      create: 'Create invitation link',
+      create: 'Send invitation',
       created: 'Invitation link ready',
+      emailed: (email: string) => `Invitation emailed to ${email}`,
       linkLabel: 'Invitation link',
       linkHint: (email: string, days: number) =>
         `Send this link to ${email}. It works for ${days} days, and only for that email.`,
+      linkHintEmailed: (email: string, days: number) =>
+        `We emailed this link to ${email}; you can also send it yourself. It works for ${days} days, and only for that email.`,
       copy: 'Copy link',
       copied: 'Link copied',
       pending: 'Waiting to accept',
@@ -134,11 +137,14 @@ export const memberMessages = defineMessages(
       email: 'Имейл',
       emailHint: 'Влиза (или се регистрира) с този имейл, за да приеме.',
       role: 'Роля',
-      create: 'Създай линк за покана',
+      create: 'Изпрати покана',
       created: 'Линкът за покана е готов',
+      emailed: (email: string) => `Поканата е изпратена на ${email}`,
       linkLabel: 'Линк за покана',
       linkHint: (email: string, days: number) =>
         `Изпратете този линк на ${email}. Важи ${days} дни и само за този имейл.`,
+      linkHintEmailed: (email: string, days: number) =>
+        `Изпратихме този линк на ${email}; можете да го изпратите и сами. Важи ${days} дни и само за този имейл.`,
       copy: 'Копирай линка',
       copied: 'Линкът е копиран',
       pending: 'Чака приемане',

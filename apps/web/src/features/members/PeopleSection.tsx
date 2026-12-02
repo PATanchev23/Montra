@@ -24,7 +24,7 @@ import { Field, Input } from '../../components/ui/Input';
 import { Select } from '../../components/ui/Select';
 import { ErrorState, Skeleton } from '../../components/ui/States';
 import { fieldErrorId, fieldHintId } from '../../components/ui/fieldIds';
-import { useMessages } from '../../i18n';
+import { useLanguage, useMessages } from '../../i18n';
 import { formatDate } from '../../lib/format';
 import { showToast } from '../../stores/toasts';
 import { memberMessages } from './messages';
@@ -41,8 +41,8 @@ type Confirming =
   | { kind: 'withdraw'; invitation: Invitation }
   | null;
 
-/** A link in a read-only field, with a button to copy it. */
-function LinkBox({ link, email }: { link: string; email: string }) {
+/** A link in a read-only field, with a button to copy it; also when it went out by email. */
+function LinkBox({ link, email, emailed }: { link: string; email: string; emailed: boolean }) {
   const m = useMessages(memberMessages).invite;
   const id = useId();
   const [copied, setCopied] = useState(false);
@@ -58,7 +58,11 @@ function LinkBox({ link, email }: { link: string; email: string }) {
   };
   return (
     <div className="rounded-field border border-line bg-sunken/50 p-3.5">
-      <Field htmlFor={id} label={m.linkLabel} hint={m.linkHint(email, INVITATION_DAYS)}>
+      <Field
+        htmlFor={id}
+        label={m.linkLabel}
+        hint={(emailed ? m.linkHintEmailed : m.linkHint)(email, INVITATION_DAYS)}
+      >
         <div className="flex gap-2">
           <Input
             id={id}
@@ -80,7 +84,7 @@ function LinkBox({ link, email }: { link: string; email: string }) {
 
 /**
  * Who can open the business, and what each may do. The owner invites an
- * accountant or a viewer (Montra gives a link to send), renews or withdraws
+ * accountant or a viewer (Montra emails the link, and shows it to send on), renews or withdraws
  * pending invitations and removes people; anyone else can leave.
  */
 export function PeopleSection({
@@ -96,6 +100,7 @@ export function PeopleSection({
   const m = t.people;
   const i = t.invite;
   const navigate = useNavigate();
+  const language = useLanguage();
   const members = useMembers(businessId);
   const invite = useInvite(businessId);
   const remove = useRemoveMember(businessId);
@@ -103,15 +108,20 @@ export function PeopleSection({
   const [email, setEmail] = useState('');
   const [inviteRole, setInviteRole] = useState<InvitableRole>('ACCOUNTANT');
   const [emailError, setEmailError] = useState<string | null>(null);
-  const [created, setCreated] = useState<{ link: string; email: string } | null>(null);
+  const [created, setCreated] = useState<{
+    link: string;
+    email: string;
+    emailed: boolean;
+  } | null>(null);
   const [confirming, setConfirming] = useState<Confirming>(null);
   const id = useId();
   const owner = role === 'OWNER';
 
   const send = async (address: string, as: InvitableRole) => {
-    const result = await invite.mutateAsync({ email: address, role: as });
-    setCreated({ link: invitationLink(result.token), email: result.invitation.email });
-    showToast({ tone: 'positive', title: i.created });
+    const result = await invite.mutateAsync({ email: address, role: as, language });
+    const to = result.invitation.email;
+    setCreated({ link: invitationLink(result.token), email: to, emailed: result.emailed });
+    showToast({ tone: 'positive', title: result.emailed ? i.emailed(to) : i.created });
   };
 
   const submit = async (event: FormEvent) => {
@@ -314,7 +324,7 @@ export function PeopleSection({
               {errorMessage(invite.error)}
             </p>
           )}
-          {created && <LinkBox link={created.link} email={created.email} />}
+          {created && <LinkBox {...created} />}
         </section>
       )}
 

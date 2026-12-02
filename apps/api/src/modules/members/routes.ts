@@ -1,5 +1,6 @@
 import {
   acceptInvitationResponseSchema,
+  activityResponseSchema,
   apiErrorSchema,
   clientsResponseSchema,
   createInvitationRequestSchema,
@@ -13,9 +14,12 @@ import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import type { Env } from '../../config/env';
 import { AppError } from '../../lib/app-error';
+import type { Mailer } from '../../lib/email';
 import { authOf } from '../../plugins/auth';
 import { ownerOnly, requireMembership } from '../businesses/access';
+import { teamActivity } from './activity';
 import { clientOverviews } from './clients';
+import { invitationEmail } from './invitationEmail';
 import {
   acceptInvitation,
   acceptReceivedInvitation,
@@ -40,6 +44,8 @@ const tags = ['members'];
 
 export interface MemberRoutesOptions {
   env: Env;
+  /** Emails invitation links; without one the owner passes the link on. */
+  mailer: Mailer | null;
 }
 
 /**
@@ -47,9 +53,13 @@ export interface MemberRoutesOptions {
  * business. Any member may see who else has; only the owner invites or
  * removes people, and anyone but the owner may leave.
  */
-export const memberRoutes: FastifyPluginAsyncZod<MemberRoutesOptions> = async (app, { env }) => {
+export const memberRoutes: FastifyPluginAsyncZod<MemberRoutesOptions> = async (
+  app,
+  { env, mailer },
+) => {
   app.addHook('onRequest', app.authenticate);
   const owner = ownerOnly(app.db);
+  const webAppUrl = env.WEB_APP_URL.replace(/\/+$/, '');
 
   app.get(
     '/members',
@@ -120,7 +130,7 @@ export const memberRoutes: FastifyPluginAsyncZod<MemberRoutesOptions> = async (a
         tags,
         summary: 'Invite an accountant or a viewer by email (OWNER); returns the link token once',
         description:
-          'Montra sends no email: the owner passes the link (/invite/<token>) on. Inviting an email again gives a new link and retires the old one. Links last 7 days.',
+          'The link (/invite/<token>) is emailed to the address when email is set up (`emailed`); otherwise, or if sending fails, the owner passes it on. Inviting an email again gives a new link and retires the old one. Links last 7 days.',
         security,
         params: businessParams,
         body: createInvitationRequestSchema,
@@ -128,13 +138,57 @@ export const memberRoutes: FastifyPluginAsyncZod<MemberRoutesOptions> = async (a
       },
     },
     async (request, reply) => {
-      const created = await createInvitation(
-        app.db,
-        request.params.businessId,
-        authOf(request).userId,
-        request.body,
-      );
-      return reply.status(201).send(created);
+      const { businessId } = request.params;
+      const { userId } = authOf(request);
+      const created = await createInvitation(app.db, businessId, userId, request.body);
+      let emailed = false;
+      if (mailer) {
+        try {
+          const [inviter, business] = await Promise.all([
+            app.db.user.findUniqueOrThrow({ where: { id: userId }, select: { name: true } }),
+            app.db.business.findUniqueOrThrow({
+              where: { id: businessId },
+              select: { name: true },
+            }),
+          ]);
+          await mailer({
+            ...invitationEmail({
+              to: created.invitation.email,
+              inviter: inviter.name,
+              businessName: business.name,
+              role: created.invitation.role,
+              link: `${webAppUrl}/invite/${created.token}`,
+              language: request.body.language,
+            }),
+            // A double click or a retried request sends one email for one link.
+            idempotencyKey: `invitation/${created.invitation.id}/${created.invitation.createdAt}`,
+          });
+          emailed = true;
+        } catch (error) {
+          // The invitation stands: the owner still gets the link to send on.
+          request.log.warn({ err: error }, 'invitation email not sent');
+        }
+      }
+      return reply.status(201).send({ ...created, emailed });
+    },
+  );
+
+  app.get(
+    '/activity',
+    {
+      schema: {
+        tags,
+        summary:
+          'What the other people in the business did this week: joined, imported, added or edited transactions',
+        security,
+        params: businessParams,
+        response: { 200: activityResponseSchema, ...errors },
+      },
+    },
+    async (request) => {
+      const { userId } = authOf(request);
+      await requireMembership(app.db, userId, request.params.businessId);
+      return { activity: await teamActivity(app.db, request.params.businessId, userId) };
     },
   );
 

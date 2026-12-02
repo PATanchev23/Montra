@@ -1,13 +1,18 @@
-import { parseISO } from 'date-fns';
+import { format, parseISO } from 'date-fns';
 import { useAlerts } from '../../api/finance';
+import { useActivity } from '../../api/members';
 import { useMessages } from '../../i18n';
 import { common } from '../../i18n/common';
 import { money, relativeDay } from '../../lib/format';
-import type { NotificationPrefs } from '../../stores/ui';
+import { useUiStore, type NotificationPrefs } from '../../stores/ui';
+import { memberMessages } from '../members/messages';
 import { useCurrentMembership } from '../auth/currentUser';
 
-/** What an alert is about, so a list can mark it: a payment close, or money over a line. */
-export type NoticeTone = 'warning' | 'negative';
+/**
+ * What an alert is about, so a list can mark it: a payment close, money over
+ * a line, or (info) something another person did.
+ */
+export type NoticeTone = 'warning' | 'negative' | 'info';
 
 export interface Notice {
   /** Stable for one occurrence, so the desktop shows it once. */
@@ -70,4 +75,52 @@ export function useNotices(): { notices: Notice[]; loading: boolean; failed: boo
     }
   });
   return { notices, loading: false, failed: false };
+}
+
+/**
+ * What the other people in the business did this week, in words: who joined,
+ * imported or changed transactions. Only in the bell (the dashboard keeps to
+ * what needs attention), and not at all with Settings' team activity off.
+ */
+export function useActivityNotices(): Notice[] {
+  const { business } = useCurrentMembership();
+  const on = useUiStore((s) => s.notifications.teamActivity);
+  const { data } = useActivity(business.id, on);
+  const m = useMessages(common).topBar.activity;
+  const roles = useMessages(memberMessages).people.roles;
+  if (!on || !data) return [];
+  const today = new Date();
+  return data.activity.map((a): Notice => {
+    const base = {
+      id: `activity:${a.id}`,
+      pref: 'teamActivity' as const,
+      time: relativeDay(format(parseISO(a.at), 'yyyy-MM-dd'), today, 'd MMM'),
+      tone: 'info' as const,
+    };
+    switch (a.kind) {
+      case 'joined':
+        return {
+          ...base,
+          title: m.joined(a.name),
+          body: m.joinedBody(roles[a.role]),
+          to: '/settings#people',
+        };
+      case 'imported':
+        return {
+          ...base,
+          title: m.imported(a.name, a.count),
+          body: m.importedBody(a.fileName),
+          to: '/transactions',
+        };
+      case 'added':
+        return { ...base, title: m.added(a.name, a.count), body: m.addedBody, to: '/transactions' };
+      case 'edited':
+        return {
+          ...base,
+          title: m.edited(a.name, a.count),
+          body: m.editedBody,
+          to: '/transactions',
+        };
+    }
+  });
 }

@@ -16,8 +16,8 @@ import { createRefreshToken, hashRefreshToken } from '../../lib/tokens';
  * Who has access to a business, and invitations to join it. The owner
  * invites an accountant or a viewer by email; the link carries a random
  * token (only its hash is stored), lasts a week, and only the account with
- * that email can accept it. Montra sends no email: the owner passes the
- * link on.
+ * that email can accept it. The routes email the link when email is set
+ * up; the owner can always pass it on too.
  */
 
 const DAY_MS = 86_400_000;

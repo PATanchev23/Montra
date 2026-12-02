@@ -73,6 +73,19 @@ const envSchema = z
     OPENAI_MODEL: z.string().trim().min(1).default('gpt-5.4-mini'),
     /** Questions per IP per minute to Ask Montra, which each cost a model call. */
     ASSISTANT_RATE_LIMIT_MAX: z.coerce.number().int().min(1).default(20),
+    /**
+     * Email through Resend: invitation links go to the invited address. Without
+     * a key nothing is emailed and the owner sends the link on, as before.
+     */
+    RESEND_API_KEY: z
+      .string()
+      .optional()
+      .transform((value) => value?.trim() || undefined)
+      .refine((value) => value === undefined || value.startsWith('re_'), {
+        message: 'must be a Resend API key (re_…)',
+      }),
+    /** The sender; its domain must be verified in Resend. */
+    EMAIL_FROM: z.string().trim().min(3).default('Montra <invitations@montra-finance.com>'),
   })
   .superRefine((env, ctx) => {
     // Real charges only from a production server: anywhere else, test keys only.

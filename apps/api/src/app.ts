@@ -17,6 +17,7 @@ import { randomUUID } from 'node:crypto';
 import Stripe from 'stripe';
 import type { Env } from './config/env';
 import { AppError } from './lib/app-error';
+import { resendMailer, type Mailer } from './lib/email';
 import { openAiModel, type AssistantModel } from './modules/assistant/model';
 import { assistantRoutes } from './modules/assistant/routes';
 import { clientRoutes, invitationRoutes, memberRoutes } from './modules/members/routes';
@@ -67,6 +68,8 @@ export interface AppDependencies {
   stripe?: Stripe | null;
   /** Replaces Ask Montra's model made from OPENAI_API_KEY (tests pass a scripted one). */
   assistantModel?: AssistantModel | null;
+  /** Replaces the Resend mailer made from RESEND_API_KEY (tests pass one that records). */
+  mailer?: Mailer | null;
 }
 
 /** Builds a fully configured app without listening, so tests can drive it via `app.inject`. */
@@ -82,6 +85,12 @@ export async function buildApp(env: Env, dependencies: AppDependencies = {}) {
       ? dependencies.assistantModel
       : env.OPENAI_API_KEY
         ? openAiModel(env.OPENAI_API_KEY, env.OPENAI_MODEL)
+        : null;
+  const mailer =
+    dependencies.mailer !== undefined
+      ? dependencies.mailer
+      : env.RESEND_API_KEY
+        ? resendMailer(env.RESEND_API_KEY, env.EMAIL_FROM)
         : null;
 
   const app = Fastify({
@@ -153,7 +162,11 @@ export async function buildApp(env: Env, dependencies: AppDependencies = {}) {
     prefix: `${API_PREFIX}/businesses/:businessId/dashboard`,
   });
   await app.register(financeRoutes, { prefix: `${API_PREFIX}/businesses/:businessId` });
-  await app.register(memberRoutes, { prefix: `${API_PREFIX}/businesses/:businessId`, env });
+  await app.register(memberRoutes, {
+    prefix: `${API_PREFIX}/businesses/:businessId`,
+    env,
+    mailer,
+  });
   await app.register(invitationRoutes, { prefix: `${API_PREFIX}/invitations` });
   await app.register(clientRoutes, { prefix: `${API_PREFIX}/clients` });
   await app.register(assistantRoutes, {

@@ -733,6 +733,59 @@ describe('the top bar', () => {
     expect(screen.getByText('€450 spent of €100')).toBeInTheDocument();
   });
 
+  it('tells what the other people did this week, unless switched off', async () => {
+    ledgerServer({
+      activity: [
+        {
+          kind: 'imported',
+          id: 'imported:batch-1:user-9',
+          at: '2026-11-08T15:00:00.000Z',
+          name: 'Anna Ivanova',
+          count: 42,
+          fileName: 'bank-november.csv',
+        },
+        {
+          kind: 'added',
+          id: 'added:user-9:2026-11-08',
+          at: '2026-11-08T11:00:00.000Z',
+          name: 'Anna Ivanova',
+          count: 1,
+        },
+        {
+          kind: 'joined',
+          id: 'joined:user-9:2026-11-07T09:00:00.000Z',
+          at: '2026-11-07T09:00:00.000Z',
+          name: 'Anna Ivanova',
+          role: 'ACCOUNTANT',
+        },
+      ],
+    });
+    const view = renderTransactions('/cash-flow', topBar);
+    const u = userEvent.setup();
+
+    await u.click(await screen.findByRole('button', { name: 'Notifications' }));
+    expect(await screen.findByText('Anna Ivanova imported 42 transactions')).toBeInTheDocument();
+    expect(screen.getByText('From bank-november.csv')).toBeInTheDocument();
+    expect(screen.getByText('Anna Ivanova added 1 transaction')).toBeInTheDocument();
+    expect(screen.getByText('Anna Ivanova joined the business')).toBeInTheDocument();
+    expect(screen.getByText('As accountant')).toBeInTheDocument();
+
+    // Picking one opens where it happened.
+    await u.click(screen.getByText('Anna Ivanova imported 42 transactions'));
+    await waitFor(() => expect(view.state.location.pathname).toBe('/transactions'));
+
+    // Settings → Notifications → Team activity off: the bell keeps to alerts.
+    const { notifications } = useUiStore.getState();
+    useUiStore.setState({ notifications: { ...notifications, teamActivity: false } });
+    try {
+      await u.click(screen.getByRole('button', { name: 'Notifications' }));
+      expect(await screen.findByText('No notifications yet')).toBeInTheDocument();
+      expect(screen.queryByText(/Anna Ivanova/)).not.toBeInTheDocument();
+    } finally {
+      useUiStore.setState({ notifications });
+    }
+  });
+
   it('offers the search on every page, account pages included', async () => {
     ledgerServer();
     renderTransactions('/settings', topBar);

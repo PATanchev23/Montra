@@ -87,6 +87,19 @@ export const common = defineMessages(
         lowBalanceBody: (balance: string, threshold: string) =>
           `Down to ${balance}, under the ${threshold} you set`,
       },
+      activity: {
+        joined: (name: string) => `${name} joined the business`,
+        joinedBody: (role: string) => `As ${role.toLowerCase()}`,
+        imported: (name: string, n: number) =>
+          `${name} imported ${n} ${n === 1 ? 'transaction' : 'transactions'}`,
+        importedBody: (file: string | null) => (file ? `From ${file}` : 'From a file'),
+        added: (name: string, n: number) =>
+          `${name} added ${n} ${n === 1 ? 'transaction' : 'transactions'}`,
+        addedBody: 'Entered by hand',
+        edited: (name: string, n: number) =>
+          `${name} edited ${n} ${n === 1 ? 'transaction' : 'transactions'}`,
+        editedBody: 'Changes to existing entries',
+      },
     },
     notFound: {
       title: 'Page not found',
@@ -226,6 +239,19 @@ export const common = defineMessages(
         lowBalance: 'Прогнозният баланс пада под нивото за предупреждение',
         lowBalanceBody: (balance: string, threshold: string) =>
           `До ${balance}, под зададените ${threshold}`,
+      },
+      activity: {
+        joined: (name: string) => `${name} се присъедини към бизнеса`,
+        joinedBody: (role: string) => `Като ${role.toLowerCase()}`,
+        imported: (name: string, n: number) =>
+          `${name} импортира ${n} ${n === 1 ? 'транзакция' : 'транзакции'}`,
+        importedBody: (file: string | null) => (file ? `От ${file}` : 'От файл'),
+        added: (name: string, n: number) =>
+          `${name} добави ${n} ${n === 1 ? 'транзакция' : 'транзакции'}`,
+        addedBody: 'Въведени ръчно',
+        edited: (name: string, n: number) =>
+          `${name} редактира ${n} ${n === 1 ? 'транзакция' : 'транзакции'}`,
+        editedBody: 'Промени в съществуващи записи',
       },
     },
     notFound: {

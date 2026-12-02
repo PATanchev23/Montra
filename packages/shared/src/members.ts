@@ -47,6 +47,8 @@ export type MembersResponse = z.infer<typeof membersResponseSchema>;
 export const createInvitationRequestSchema = z.object({
   email: emailSchema,
   role: invitableRoleSchema,
+  /** The language of the invitation email: the inviter's, as their reader will likely share it. */
+  language: z.enum(['en', 'bg']).default('en'),
 });
 export type CreateInvitationRequest = z.infer<typeof createInvitationRequestSchema>;
 
@@ -54,6 +56,8 @@ export const createInvitationResponseSchema = z.object({
   invitation: invitationSchema,
   /** Shown once: the link is /invite/<token>. Montra keeps only its hash. */
   token: z.string(),
+  /** Whether the link also went out by email; when not, the owner sends it on. */
+  emailed: z.boolean(),
 });
 export type CreateInvitationResponse = z.infer<typeof createInvitationResponseSchema>;
 
@@ -125,3 +129,44 @@ export const clientOverviewSchema = z.object({
 export type ClientOverview = z.infer<typeof clientOverviewSchema>;
 
 export const clientsResponseSchema = z.object({ clients: z.array(clientOverviewSchema) });
+
+// ── Team activity ───────────────────────────────────────────────────────
+
+/** How far back the activity in the notification bell goes. */
+export const ACTIVITY_DAYS = 7;
+
+/**
+ * What someone else did in the business lately, for the notification bell:
+ * joined it, imported a file, or added or edited transactions by hand (one
+ * entry per person and day). The reader's own actions are left out.
+ */
+export const activitySchema = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('joined'),
+    /** Stable for this occurrence, so a desktop notification is shown once. */
+    id: z.string(),
+    at: z.iso.datetime(),
+    name: z.string(),
+    role: invitableRoleSchema,
+  }),
+  z.object({
+    kind: z.literal('imported'),
+    id: z.string(),
+    at: z.iso.datetime(),
+    name: z.string(),
+    count: z.int().positive(),
+    fileName: z.string().nullable(),
+  }),
+  z.object({
+    kind: z.enum(['added', 'edited']),
+    id: z.string(),
+    at: z.iso.datetime(),
+    name: z.string(),
+    count: z.int().positive(),
+  }),
+]);
+export type Activity = z.infer<typeof activitySchema>;
+
+/** GET /businesses/:businessId/activity: newest first. */
+export const activityResponseSchema = z.object({ activity: z.array(activitySchema) });
+export type ActivityResponse = z.infer<typeof activityResponseSchema>;

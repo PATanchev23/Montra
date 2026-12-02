@@ -8,7 +8,7 @@ import { Menu, MenuContent, MenuLabel, MenuTrigger } from '../components/ui/Menu
 import { AssistantLauncher } from '../features/assistant/AssistantPanel';
 import { useCurrentMembership } from '../features/auth/currentUser';
 import { useDesktopNotifications } from '../features/notifications/desktop';
-import { useNotices } from '../features/notifications/notices';
+import { useActivityNotices, useNotices } from '../features/notifications/notices';
 import { useMessages } from '../i18n';
 import { common } from '../i18n/common';
 import { cn } from '../lib/cn';
@@ -48,12 +48,15 @@ function SearchDialog() {
   );
 }
 
-const toneDot = { warning: 'bg-warning', negative: 'bg-negative' } as const;
+const toneDot = { warning: 'bg-warning', negative: 'bg-negative', info: 'bg-info' } as const;
 
 function Notifications() {
   const navigate = useNavigate();
   const { business } = useCurrentMembership();
-  const { notices: data } = useNotices();
+  const { notices: alerts } = useNotices();
+  const activity = useActivityNotices();
+  // What needs attention first, then what other people did, newest first.
+  const data = [...alerts, ...activity];
   const m = useMessages(common).topBar;
   useDesktopNotifications(
     business.id,

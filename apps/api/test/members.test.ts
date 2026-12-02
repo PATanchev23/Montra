@@ -1,5 +1,6 @@
 import {
   acceptInvitationResponseSchema,
+  activityResponseSchema,
   authResponseSchema,
   createInvitationResponseSchema,
   invitationPreviewSchema,
@@ -10,7 +11,8 @@ import {
   transactionSchema,
 } from '@montra/shared';
 import { afterAll, describe, expect, it } from 'vitest';
-import type { App } from '../src/app';
+import type { App, AppDependencies } from '../src/app';
+import type { EmailMessage } from '../src/lib/email';
 import { fixtures, useTestDb } from './db';
 import { createTestApp } from './helpers';
 
@@ -40,8 +42,8 @@ describe('members and invitations', () => {
     return { userId: body.user.id, token: body.accessToken, email };
   }
 
-  async function setUp(env: Record<string, string> = {}) {
-    const app = await createTestApp({ AUTH_RATE_LIMIT_MAX: '1000', ...env });
+  async function setUp(env: Record<string, string> = {}, dependencies: AppDependencies = {}) {
+    const app = await createTestApp({ AUTH_RATE_LIMIT_MAX: '1000', ...env }, dependencies);
     opened.push(app);
     const business = await db.business.create({ data: fixtures.business({ name: 'Corner Shop' }) });
     const owner = await signUp(app, 'Olga Owner');
@@ -360,6 +362,173 @@ describe('members and invitations', () => {
         (await call(late.token, 'GET', '/invitations')).json(),
       ).invitations,
     ).toEqual([]);
+  });
+
+  it('emails the invitation link, in the inviter’s language, once per link', async () => {
+    const sent: (EmailMessage & { idempotencyKey?: string })[] = [];
+    const { business, owner, call, biz } = await setUp(
+      { WEB_APP_URL: 'https://app.montra.test/' },
+      { mailer: async (message) => void sent.push(message) },
+    );
+    await db.business.update({
+      where: { id: business.id },
+      data: { name: 'Corner <Shop>' },
+    });
+
+    const res = await call(owner.token, 'POST', `${biz}/invitations`, {
+      email: 'anna@books.example',
+      role: 'ACCOUNTANT',
+      language: 'bg',
+    });
+    expect(res.statusCode, res.body).toBe(201);
+    const created = createInvitationResponseSchema.parse(res.json());
+    expect(created.emailed).toBe(true);
+
+    expect(sent).toHaveLength(1);
+    const [email] = sent;
+    const link = `https://app.montra.test/invite/${created.token}`;
+    expect(email).toMatchObject({
+      to: 'anna@books.example',
+      subject: 'Olga Owner ви покани в Corner <Shop> в Montra',
+    });
+    expect(email!.text).toContain(`Приеми поканата: ${link}`);
+    expect(email!.html).toContain(`href="${link}"`);
+    // Names are shown as text in the HTML, never as markup.
+    expect(email!.html).toContain('Corner &lt;Shop&gt;');
+    expect(email!.html).not.toContain('<Shop>');
+
+    // A new link is a new email; the key keeps a retried request to one.
+    await call(owner.token, 'POST', `${biz}/invitations`, {
+      email: 'anna@books.example',
+      role: 'VIEWER',
+    });
+    expect(sent).toHaveLength(2);
+    expect(sent[1]!.subject).toBe('Olga Owner invited you to Corner <Shop> on Montra');
+    expect(sent[1]!.text).toContain('as viewer');
+    expect(sent[1]!.idempotencyKey).toMatch(/^invitation\//);
+    expect(sent[1]!.idempotencyKey).not.toBe(sent[0]!.idempotencyKey);
+  });
+
+  it('still gives the owner the link when the email cannot be sent, or email is off', async () => {
+    const failing = await setUp(
+      {},
+      {
+        mailer: async () => {
+          throw new Error('Email not sent: validation_error: domain is not verified');
+        },
+      },
+    );
+    const res = await failing.call(failing.owner.token, 'POST', `${failing.biz}/invitations`, {
+      email: 'anna@books.example',
+      role: 'ACCOUNTANT',
+    });
+    expect(res.statusCode, res.body).toBe(201);
+    expect(createInvitationResponseSchema.parse(res.json())).toMatchObject({
+      emailed: false,
+      invitation: { email: 'anna@books.example' },
+    });
+
+    const off = await setUp({}, { mailer: null });
+    const plain = await off.call(off.owner.token, 'POST', `${off.biz}/invitations`, {
+      email: 'sam@books.example',
+      role: 'VIEWER',
+    });
+    expect(createInvitationResponseSchema.parse(plain.json()).emailed).toBe(false);
+  });
+
+  it('tells each person what the others did this week, and never what they did themselves', async () => {
+    const { app, business, owner, call, biz, invite } = await setUp();
+    const anna = await signUp(app, 'Anna Accountant');
+    await call(anna.token, 'POST', `/invitations/${await invite(anna.email)}/accept`);
+    const activityOf = async (token: string) =>
+      activityResponseSchema.parse((await call(token, 'GET', `${biz}/activity`)).json()).activity;
+
+    const add = (token: string, description: string) =>
+      call(token, 'POST', `${biz}/transactions`, {
+        type: 'EXPENSE',
+        amountCents: 1_000,
+        description,
+        category: 'Office',
+        date: '2026-11-20',
+      });
+    const first = transactionSchema.parse((await add(anna.token, 'Paper')).json());
+    await add(anna.token, 'Toner');
+    await add(owner.token, 'Coffee');
+    // The owner's edit of Anna's entry is the owner's, not Anna's.
+    await call(owner.token, 'PATCH', `${biz}/transactions/${first.id}`, { amountCents: 1_200 });
+
+    // An import Anna confirmed: three transactions from one file.
+    const batch = await db.importBatch.create({
+      data: {
+        businessId: business.id,
+        createdById: anna.userId,
+        source: 'GENERIC_CSV',
+        fileFormat: 'CSV',
+        fileName: 'bank-november.csv',
+        fileSize: 120,
+        fileSha256: 'a'.repeat(64),
+        status: 'COMPLETED',
+        totalRecords: 3,
+        importedRecords: 3,
+        expiresAt: new Date(Date.now() + 86_400_000),
+        completedAt: new Date(),
+      },
+    });
+    await db.transaction.createMany({
+      data: [1, 2, 3].map((n) => ({
+        businessId: business.id,
+        type: 'INCOME' as const,
+        amountCents: n * 100,
+        description: `Sale ${n}`,
+        category: 'Sales',
+        date: new Date('2026-11-21'),
+        importSource: 'GENERIC_CSV' as const,
+        importBatchId: batch.id,
+        createdById: anna.userId,
+      })),
+    });
+    // Older than a week: left out.
+    await db.transaction.create({
+      data: {
+        businessId: business.id,
+        type: 'EXPENSE',
+        amountCents: 500,
+        description: 'Old',
+        category: 'Office',
+        date: new Date('2026-10-01'),
+        createdById: anna.userId,
+        createdAt: new Date(Date.now() - 8 * 86_400_000),
+      },
+    });
+
+    const forOwner = await activityOf(owner.token);
+    expect(forOwner.map((a) => a.kind).sort()).toEqual(['added', 'imported', 'joined']);
+    expect(forOwner.find((a) => a.kind === 'joined')).toMatchObject({
+      name: 'Anna Accountant',
+      role: 'ACCOUNTANT',
+    });
+    expect(forOwner.find((a) => a.kind === 'added')).toMatchObject({
+      name: 'Anna Accountant',
+      count: 2,
+    });
+    expect(forOwner.find((a) => a.kind === 'imported')).toMatchObject({
+      name: 'Anna Accountant',
+      count: 3,
+      fileName: 'bank-november.csv',
+    });
+
+    const forAnna = await activityOf(anna.token);
+    expect(forAnna).toMatchObject([
+      { kind: 'edited', name: 'Olga Owner', count: 1 },
+      { kind: 'added', name: 'Olga Owner', count: 1 },
+    ]);
+    // Newest first, with ids that stay the same as the day goes on.
+    expect(forAnna[0]!.at >= forAnna[1]!.at).toBe(true);
+    expect((await activityOf(anna.token)).map((a) => a.id)).toEqual(forAnna.map((a) => a.id));
+
+    // Outsiders get nothing.
+    const stranger = await signUp(app, 'Sam Stranger');
+    expect((await call(stranger.token, 'GET', `${biz}/activity`)).statusCode).toBe(404);
   });
 
   it('records who added and who last edited each transaction', async () => {

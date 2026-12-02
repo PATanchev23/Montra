@@ -259,9 +259,14 @@ A business can have more people than its owner. Each has a role:
   to ask clients to invite their email. Accountants reach the page again from the business
   switcher (**All clients**).
 - **Inviting.** In **Settings → People**, the owner enters someone's email and picks Accountant or
-  Viewer. Montra sends no email: it gives a link (`/invite/<token>`) to send on. The link works
-  for 7 days and only for the account with that email; inviting the same email again gives a new
-  link and retires the old one. Only a hash of the token is stored.
+  Viewer. Montra emails them the link (`/invite/<token>`), in the owner's language, and also shows
+  it to copy. Without email set up (no `RESEND_API_KEY`), or if sending fails, the owner sends the
+  link on. The link works for 7 days and only for the account with that email; inviting the same
+  email again gives a new link (and a new email) and retires the old one. Only a hash of the token
+  is stored.
+- **Email.** Invitations go out through [Resend](https://resend.com). Set `RESEND_API_KEY` and
+  `EMAIL_FROM` (an address on a domain verified in Resend) in `apps/api/.env` or the host's
+  environment.
 - **Accepting.** Opening the link asks the person to sign in or sign up (with that email), then
   shows who invited them, to which business and as what. Accepting adds the business to their
   business switcher.
@@ -272,20 +277,26 @@ A business can have more people than its owner. Each has a role:
 - **Who changed what.** Every transaction records who recorded it (by hand, or by confirming its
   import) and who last edited it. The transactions list shows the first name next to the source;
   the transaction's details show both names with the times.
+- **Team activity.** The notification bell also says what the other people in the business did
+  this week: who joined, who imported a file (and how many transactions), and who added or edited
+  transactions by hand (one line per person and day). Nobody is told about their own actions.
+  With desktop notifications on, these appear there too. **Settings → Notifications → Team
+  activity** turns them off.
 - **Several clients.** An accountant switches between client firms with the business switcher.
   Client firms do not count towards the accountant's own plan: only businesses they own do.
 - **Removing and leaving.** The owner removes accountants and viewers; anyone but the owner can
   leave. The shared demo accounts cannot leave the demo business.
 - **Ask Montra** offers changes to the owner and the accountant, not to viewers.
 
-| Endpoint                                | What it does                                                                   |
-| --------------------------------------- | ------------------------------------------------------------------------------ |
-| `GET businesses/:id/members`            | Who has access (and, for the owner, pending invitations)                       |
-| `DELETE businesses/:id/members/:userId` | Remove someone (owner), or leave                                               |
-| `POST businesses/:id/invitations`       | Invite by email as accountant or viewer (owner); returns the link's token once |
-| `DELETE businesses/:id/invitations/:id` | Withdraw an invitation (owner)                                                 |
-| `GET clients`                           | Each business you can open at a glance: cash, this month, last change, alerts  |
-| `GET invitations`                       | Invitations waiting for the signed-in account's email                          |
-| `POST invitations/received/:id/accept`  | Accept one of them without its link (that email only)                          |
-| `GET invitations/:token`                | What an invitation offers, for the person holding the link                     |
-| `POST invitations/:token/accept`        | Join with the invitation's role (the invited account only)                     |
+| Endpoint                                | What it does                                                                             |
+| --------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `GET businesses/:id/members`            | Who has access (and, for the owner, pending invitations)                                 |
+| `DELETE businesses/:id/members/:userId` | Remove someone (owner), or leave                                                         |
+| `POST businesses/:id/invitations`       | Invite by email as accountant or viewer (owner); emails the link, returns its token once |
+| `GET businesses/:id/activity`           | What the other people did this week: joined, imported, added or edited transactions      |
+| `DELETE businesses/:id/invitations/:id` | Withdraw an invitation (owner)                                                           |
+| `GET clients`                           | Each business you can open at a glance: cash, this month, last change, alerts            |
+| `GET invitations`                       | Invitations waiting for the signed-in account's email                                    |
+| `POST invitations/received/:id/accept`  | Accept one of them without its link (that email only)                                    |
+| `GET invitations/:token`                | What an invitation offers, for the person holding the link                               |
+| `POST invitations/:token/accept`        | Join with the invitation's role (the invited account only)                               |

@@ -1,5 +1,6 @@
 import {
   acceptInvitationResponseSchema,
+  activityResponseSchema,
   API_PREFIX,
   clientsResponseSchema,
   createInvitationResponseSchema,
@@ -23,9 +24,25 @@ export const memberKeys = {
   invitation: (token: string) => ['invitation', token] as const,
   received: ['invitations', 'received'] as const,
   clients: ['clients'] as const,
+  activity: (businessId: string) => ['activity', businessId] as const,
 };
 
+/** Like the alerts: checked again every few minutes, also in a background tab, for desktop notifications. */
+const ACTIVITY_REFRESH_MS = 5 * 60_000;
+
 const base = (businessId: string) => `${API_PREFIX}/businesses/${encodeURIComponent(businessId)}`;
+
+/** What the other people in the business did this week, for the notification bell. */
+export function useActivity(businessId: string, enabled = true) {
+  return useQuery({
+    queryKey: memberKeys.activity(businessId),
+    queryFn: ({ signal }) =>
+      authorizedRequest(`${base(businessId)}/activity`, { schema: activityResponseSchema, signal }),
+    enabled,
+    refetchInterval: ACTIVITY_REFRESH_MS,
+    refetchIntervalInBackground: true,
+  });
+}
 
 export function useMembers(businessId: string) {
   return useQuery({

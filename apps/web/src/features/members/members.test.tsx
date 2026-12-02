@@ -50,6 +50,8 @@ function membersApi(role: MembershipRole = 'OWNER') {
     invitations: [] as Invitation[],
     invited: [] as unknown[],
     removed: [] as string[],
+    /** Whether the API emails the link (email set up and sent). */
+    emailed: false,
   };
   api.state.override = (method, url, init) => {
     const path = url.pathname.replace('/api/v1/businesses/biz-1', '');
@@ -75,7 +77,7 @@ function membersApi(role: MembershipRole = 'OWNER') {
         expired: false,
       };
       store.invitations = [...store.invitations.filter((i) => i.email !== body.email), invitation];
-      return jsonResponse({ invitation, token: TOKEN }, 201);
+      return jsonResponse({ invitation, token: TOKEN, emailed: store.emailed }, 201);
     }
     const removeMatch = /^\/members\/(.+)$/.exec(path);
     if (method === 'DELETE' && removeMatch) {
@@ -101,6 +103,30 @@ beforeEach(() => {
 afterEach(resetSessionForTests);
 
 describe('people with access, for the owner', () => {
+  it('says when the link went out by email, in the reader’s language', async () => {
+    const { store } = membersApi();
+    store.emailed = true;
+    useUiStore.setState({ language: 'bg' });
+    try {
+      renderTransactions('/settings', <People />);
+      const u = userEvent.setup();
+
+      await u.type(await screen.findByLabelText('Имейл'), 'mila@books.example');
+      await u.click(screen.getByRole('button', { name: 'Изпрати покана' }));
+
+      expect(await screen.findByText('Поканата е изпратена на mila@books.example')).toBeVisible();
+      // The link is still there, to send another way too.
+      expect(await screen.findByLabelText('Линк за покана')).toHaveAccessibleDescription(
+        'Изпратихме този линк на mila@books.example; можете да го изпратите и сами. Важи 7 дни и само за този имейл.',
+      );
+      expect(store.invited).toEqual([
+        { email: 'mila@books.example', role: 'ACCOUNTANT', language: 'bg' },
+      ]);
+    } finally {
+      useUiStore.setState({ language: 'en' });
+    }
+  });
+
   it('invites an accountant and gives a link to send', async () => {
     const { store } = membersApi();
     renderTransactions('/settings', <People />);
@@ -111,21 +137,23 @@ describe('people with access, for the owner', () => {
     expect(within(list).getByText('Accountant')).toBeInTheDocument();
 
     await u.type(screen.getByLabelText('Their email'), 'not an email');
-    await u.click(screen.getByRole('button', { name: 'Create invitation link' }));
+    await u.click(screen.getByRole('button', { name: 'Send invitation' }));
     expect(screen.getByLabelText('Their email')).toHaveAccessibleDescription(
       'Enter a valid email address.',
     );
 
     await u.clear(screen.getByLabelText('Their email'));
     await u.type(screen.getByLabelText('Their email'), 'Mila@Books.Example');
-    await u.click(screen.getByRole('button', { name: 'Create invitation link' }));
+    await u.click(screen.getByRole('button', { name: 'Send invitation' }));
 
     const link = await screen.findByLabelText('Invitation link');
     expect(link).toHaveValue(`${window.location.origin}/invite/${TOKEN}`);
     expect(link).toHaveAccessibleDescription(
       'Send this link to mila@books.example. It works for 7 days, and only for that email.',
     );
-    expect(store.invited).toEqual([{ email: 'mila@books.example', role: 'ACCOUNTANT' }]);
+    expect(store.invited).toEqual([
+      { email: 'mila@books.example', role: 'ACCOUNTANT', language: 'en' },
+    ]);
     const pending = await screen.findByRole('region', { name: 'Waiting to accept' });
     expect(within(pending).getByText('mila@books.example')).toBeInTheDocument();
     expect(

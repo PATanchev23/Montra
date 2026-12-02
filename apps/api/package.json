@@ -33,6 +33,7 @@
     "fastify-type-provider-zod": "^7.0.0",
     "openai": "^7.65.0",
     "pg": "^8.23.1",
+    "resend": "^6.39.0",
     "stripe": "^23.2.0",
     "zod": "^4.6.7"
   },

@@ -96,6 +96,7 @@ const NOTIFICATIONS: (keyof NotificationPrefs)[] = [
   'dueReminders',
   'budgetAlerts',
   'lowBalance',
+  'teamActivity',
   'weeklySummary',
 ];
 

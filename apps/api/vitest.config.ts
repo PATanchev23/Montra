@@ -14,6 +14,8 @@ export default defineConfig({
       NODE_ENV: 'test',
       DATABASE_URL: TEST_DATABASE_URL,
       CORS_ORIGINS: 'http://localhost:5173',
+      // Never real email from a test, whatever the shell has set; tests pass a fake mailer.
+      RESEND_API_KEY: '',
     },
   },
 });

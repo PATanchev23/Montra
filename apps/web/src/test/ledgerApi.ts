@@ -15,6 +15,7 @@ import {
   scenarioQuerySchema,
   simulate,
   updateBudgetsRequestSchema,
+  type Activity,
   type BudgetLimit,
   type CashSettings,
   columnMappingSchema,
@@ -80,6 +81,8 @@ const ME = { id: 'user-1', name: 'Ana Petrova' };
 
 export interface LedgerOptions {
   role?: MembershipRole;
+  /** What other people did lately, for the notification bell. */
+  activity?: Activity[];
   currency?: CurrentUserResponse['memberships'][number]['business']['currency'];
   transactions?: Transaction[];
   imports?: ImportDetail[];
@@ -127,6 +130,7 @@ export function ledgerServer(options: LedgerOptions = {}) {
     /** Answers a request instead of the fake when it returns a response. */
     override: null as
       ((method: string, url: URL, init: RequestInit) => Response | undefined) | null,
+    activity: options.activity ?? [],
     cashSettings: options.cashSettings ?? {
       balanceCents: null,
       balanceDate: null,
@@ -502,6 +506,7 @@ export function ledgerServer(options: LedgerOptions = {}) {
       new RegExp(`^${BASE}/alerts$`),
       () => jsonResponse({ today: FAKE_TODAY, alerts: buildAlerts(ledger(), state.budgets) }),
     ],
+    ['GET', new RegExp(`^${BASE}/activity$`), () => jsonResponse({ activity: state.activity })],
     [
       'POST',
       new RegExp(`^${BASE}/transactions$`),
