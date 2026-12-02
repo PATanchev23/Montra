@@ -12,6 +12,7 @@ import {
   Settings,
   Sparkles,
   Sun,
+  Users,
 } from 'lucide-react';
 import type { MembershipRole } from '@montra/shared';
 import { useState } from 'react';
@@ -98,10 +99,11 @@ const themes: { value: ThemePreference; label: 'light' | 'dark' | 'system'; icon
   { value: 'system', label: 'system', icon: Monitor },
 ];
 
-const roleLabels = { OWNER: 'owner', VIEWER: 'viewer' } as const satisfies Record<
-  MembershipRole,
-  string
->;
+const roleLabels = {
+  OWNER: 'owner',
+  ACCOUNTANT: 'accountant',
+  VIEWER: 'viewer',
+} as const satisfies Record<MembershipRole, string>;
 
 function AccountMenu({ collapsed }: { collapsed: boolean }) {
   const navigate = useNavigate();
@@ -192,7 +194,10 @@ function BusinessSwitcher({
   onNavigate?: () => void;
 }) {
   const navigate = useNavigate();
-  const { memberships } = useSignedInUser();
+  const { user, memberships } = useSignedInUser();
+  // Accountants have a page of their client firms (and invitations waiting for them).
+  const accountant =
+    user.accountType === 'ACCOUNTANT' || memberships.some((m) => m.role === 'ACCOUNTANT');
   const current = useCurrentMembership();
   const setBusinessId = useUiStore((s) => s.setBusinessId);
   const allowance = useBusinessAllowance();
@@ -257,7 +262,7 @@ function BusinessSwitcher({
               key={business.id}
               value={business.id}
               className="h-auto py-2"
-              hint={`${role === 'OWNER' ? s.owner : s.viewer} · ${business.currency}`}
+              hint={`${s[roleLabels[role]]} · ${business.currency}`}
             >
               {business.name}
             </MenuRadioItem>
@@ -285,6 +290,12 @@ function BusinessSwitcher({
               </span>
             </MenuItem>
           )
+        )}
+        {accountant && (
+          <MenuItem onSelect={() => go('/clients')}>
+            <Users />
+            {s.allClients}
+          </MenuItem>
         )}
         <MenuItem onSelect={() => go('/settings#business')}>
           <Settings />

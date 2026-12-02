@@ -117,7 +117,7 @@ export const transactionMessages = defineMessages(
       edit: 'Edit',
       delete: 'Delete',
       viewOnly:
-        'You have view-only access. Only the business owner can change or delete transactions.',
+        'You have view-only access. Only the owner or the accountant can change or delete transactions.',
       newTitle: 'New transaction',
       editTitle: 'Edit transaction',
       detailsTitle: 'Transaction details',
@@ -247,7 +247,7 @@ export const transactionMessages = defineMessages(
       edit: 'Редактирай',
       delete: 'Изтрий',
       viewOnly:
-        'Имате достъп само за преглед. Само собственикът на бизнеса може да променя или изтрива транзакции.',
+        'Имате достъп само за преглед. Само собственикът или счетоводителят може да променя или изтрива транзакции.',
       newTitle: 'Нова транзакция',
       editTitle: 'Редактиране на транзакция',
       detailsTitle: 'Данни за транзакцията',

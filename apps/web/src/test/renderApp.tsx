@@ -11,6 +11,7 @@ import { useSignedInUser } from '../features/auth/currentUser';
 import { GuestOnly, RequireAuth, RequireBusiness } from '../features/auth/guards';
 import { LoginPage } from '../features/auth/LoginPage';
 import { RegisterPage } from '../features/auth/RegisterPage';
+import { ClientsPage } from '../features/members/ClientsPage';
 import { OnboardingPage } from '../features/onboarding/OnboardingPage';
 
 /** Stands in for the financial app: shows where we are and who is signed in. */
@@ -49,6 +50,7 @@ export function renderApp(path: string, page: ReactElement = <AppPage />) {
             element: <RequireAuth />,
             children: [
               { path: 'onboarding', element: <OnboardingPage /> },
+              { path: 'clients', element: <ClientsPage /> },
               {
                 element: <RequireBusiness />,
                 children: [{ element: <Outlet />, children: [{ path: '*', element: page }] }],

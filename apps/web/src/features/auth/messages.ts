@@ -46,6 +46,19 @@ export const authMessages = defineMessages(
       submit: 'Create account',
       haveAccount: 'Already have an account?',
       signIn: 'Sign in',
+      accountType: 'I am signing up as',
+      types: {
+        BUSINESS: {
+          title: 'I run a business',
+          body: 'Set up your business next and see where its money goes.',
+        },
+        ACCOUNTANT: {
+          title: 'I’m an accountant',
+          body: 'Keep the books for the firms that invite you.',
+        },
+      },
+      descriptionAccountant:
+        'Start with your sign-in details. Your clients invite you to their firms.',
     },
     guards: {
       sessionTitle: 'Montra can’t check your session',
@@ -98,6 +111,18 @@ export const authMessages = defineMessages(
       submitting: 'Създаване на профил…',
       submit: 'Създай профил',
       haveAccount: 'Вече имате профил?',
+      accountType: 'Регистрирам се като',
+      types: {
+        BUSINESS: {
+          title: 'Имам бизнес',
+          body: 'След това настройвате бизнеса си и виждате накъде отиват парите.',
+        },
+        ACCOUNTANT: {
+          title: 'Счетоводител съм',
+          body: 'Водите счетоводството на фирмите, които ви поканят.',
+        },
+      },
+      descriptionAccountant: 'Започнете с данните си за вход. Клиентите ви канят във фирмите си.',
       signIn: 'Влезте',
     },
     guards: {

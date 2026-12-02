@@ -19,7 +19,7 @@ import {
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { authOf } from '../../plugins/auth';
-import { ownerOnly, requireMembership } from '../businesses/access';
+import { editorOnly, requireMembership } from '../businesses/access';
 import {
   getAlerts,
   getBudgetRecommendation,
@@ -40,11 +40,11 @@ const writeErrors = { ...readErrors, 403: apiErrorSchema };
 /**
  * Everything under /businesses/:businessId that is computed from the ledger:
  * cash flow, budgets, simulations, reports and alerts. Any member may read;
- * only an OWNER may change the cash settings or the budgets.
+ * only the OWNER or the ACCOUNTANT may change the cash settings or the budgets.
  */
 export const financeRoutes: FastifyPluginAsyncZod = async (app) => {
   app.addHook('onRequest', app.authenticate);
-  const owner = ownerOnly(app.db);
+  const owner = editorOnly(app.db);
   const member = async (businessId: string, userId: string) =>
     requireMembership(app.db, userId, businessId);
 
@@ -73,7 +73,7 @@ export const financeRoutes: FastifyPluginAsyncZod = async (app) => {
       onRequest: owner,
       schema: {
         tags: ['finance'],
-        summary: 'Set the bank balance today and the low-balance warning (OWNER)',
+        summary: 'Set the bank balance today and the low-balance warning (OWNER or ACCOUNTANT)',
         security: [{ bearerAuth: [] }],
         params: businessParamsSchema,
         body: cashSettingsRequestSchema,
@@ -127,7 +127,7 @@ export const financeRoutes: FastifyPluginAsyncZod = async (app) => {
       onRequest: owner,
       schema: {
         tags: ['finance'],
-        summary: 'Replace every monthly budget (OWNER)',
+        summary: 'Replace every monthly budget (OWNER or ACCOUNTANT)',
         security: [{ bearerAuth: [] }],
         params: businessParamsSchema,
         body: updateBudgetsRequestSchema,

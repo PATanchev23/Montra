@@ -24,14 +24,16 @@ datasource db {
 // ── Identity ─────────────────────────────────────────────────────────────
 
 model User {
-  id           String   @id @default(cuid())
+  id           String      @id @default(cuid())
   /// Stored trimmed and lower-cased (CHECK constraint), so uniqueness is case-insensitive.
-  email        String   @unique
+  email        String      @unique
   name         String
+  /// What they signed up as: running a business, or an accountant for other firms.
+  accountType  AccountType @default(BUSINESS)
   /// argon2id hash. Never selected into API responses.
   passwordHash String
-  createdAt    DateTime @default(now()) @db.Timestamptz(3)
-  updatedAt    DateTime @updatedAt @db.Timestamptz(3)
+  createdAt    DateTime    @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime    @updatedAt @db.Timestamptz(3)
 
   // ── Billing (Stripe). The plan belongs to the account, not to a business.
   /// Kept in step with Stripe by the billing webhook; FREE without a live subscription.
@@ -47,6 +49,7 @@ model User {
   sessions    Session[]
   onboarding  OnboardingProgress?
   imports     ImportBatch[]
+  invitations Invitation[]
 }
 
 enum Plan {
@@ -74,9 +77,19 @@ model Session {
 
 // ── Tenancy ──────────────────────────────────────────────────────────────
 
+enum AccountType {
+  /// Runs a business: set up next, as its owner.
+  BUSINESS
+  /// Keeps the books for the firms that invite them.
+  ACCOUNTANT
+}
+
 enum MembershipRole {
   /// Full access to the business, including changes.
   OWNER
+  /// Keeps the books for the owner: transactions, imports, budgets, the bank
+  /// balance. Not the business itself, billing or who has access.
+  ACCOUNTANT
   /// Read-only access (e.g. the competition judges' demo account).
   VIEWER
 }
@@ -107,6 +120,7 @@ model Business {
   transactions Transaction[]
   imports      ImportBatch[]
   budgets      Budget[]
+  invitations  Invitation[]
 }
 
 /// Grants a user access to a business. Every business-scoped API request is
@@ -125,6 +139,28 @@ model Membership {
 }
 
 // ── Onboarding ───────────────────────────────────────────────────────────
+
+/// An owner's invitation for someone to join a business as its accountant or
+/// a viewer. The link carries a random token; only its SHA-256 is stored. One
+/// pending invitation per email and business; accepting or revoking deletes it.
+model Invitation {
+  id          String         @id @default(cuid())
+  businessId  String
+  /// Normalised like User.email; only that account can accept.
+  email       String
+  /// ACCOUNTANT or VIEWER, never OWNER (CHECK constraint).
+  role        MembershipRole
+  tokenHash   String         @unique
+  /// Null once that account is deleted.
+  invitedById String?
+  createdAt   DateTime       @default(now()) @db.Timestamptz(3)
+  expiresAt   DateTime       @db.Timestamptz(3)
+
+  business  Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  invitedBy User?    @relation(fields: [invitedById], references: [id], onDelete: SetNull)
+
+  @@unique([businessId, email])
+}
 
 enum OnboardingStep {
   BUSINESS_DETAILS

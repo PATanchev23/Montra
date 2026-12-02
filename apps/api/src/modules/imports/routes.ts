@@ -15,7 +15,7 @@ import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { AppError } from '../../lib/app-error';
 import { authOf } from '../../plugins/auth';
-import { ownerOnly as ownerOnlyHook, requireMembership } from '../businesses/access';
+import { editorOnly, requireMembership } from '../businesses/access';
 import {
   cancelImport,
   removeImport,
@@ -35,7 +35,7 @@ const MAX_MEGABYTES = IMPORT_MAX_FILE_BYTES / 1024 / 1024;
 
 /**
  * /businesses/:businessId/imports. Members may look at imports; only an
- * OWNER may upload, map, confirm or cancel.
+ * OWNER or the ACCOUNTANT may upload, map, confirm or cancel.
  */
 export const importRoutes: FastifyPluginAsyncZod = async (app) => {
   app.addHook('onRequest', app.authenticate);
@@ -66,7 +66,7 @@ export const importRoutes: FastifyPluginAsyncZod = async (app) => {
   const errors = { 401: apiErrorSchema, 404: apiErrorSchema };
   const writeErrors = { ...errors, 400: apiErrorSchema, 403: apiErrorSchema, 409: apiErrorSchema };
 
-  const ownerOnly = ownerOnlyHook(app.db);
+  const ownerOnly = editorOnly(app.db);
 
   app.post(
     '/',
@@ -75,7 +75,7 @@ export const importRoutes: FastifyPluginAsyncZod = async (app) => {
       bodyLimit: IMPORT_MAX_FILE_BYTES,
       schema: {
         tags,
-        summary: 'Upload a CSV or XLSX file for preview (OWNER)',
+        summary: 'Upload a CSV or XLSX file for preview (OWNER or ACCOUNTANT)',
         description: `The request body is the file itself (at most ${MAX_MEGABYTES} MB), not a form. Nothing is imported until the import is confirmed.`,
         security,
         params: businessParamsSchema,
@@ -154,7 +154,8 @@ export const importRoutes: FastifyPluginAsyncZod = async (app) => {
       onRequest: ownerOnly,
       schema: {
         tags,
-        summary: 'Map a template or generic file’s columns to transaction fields (OWNER)',
+        summary:
+          'Map a template or generic file’s columns to transaction fields (OWNER or ACCOUNTANT)',
         security,
         params: importParamsSchema,
         body: updateImportMappingRequestSchema,
@@ -173,7 +174,7 @@ export const importRoutes: FastifyPluginAsyncZod = async (app) => {
       onRequest: ownerOnly,
       schema: {
         tags,
-        summary: 'Import the previewed records (OWNER)',
+        summary: 'Import the previewed records (OWNER or ACCOUNTANT)',
         description:
           'Saves every valid record, plus the possible duplicates listed, in one database transaction. Duplicates by external id are never imported.',
         security,
@@ -199,7 +200,7 @@ export const importRoutes: FastifyPluginAsyncZod = async (app) => {
       onRequest: ownerOnly,
       schema: {
         tags,
-        summary: 'Cancel an unconfirmed import and discard its data (OWNER)',
+        summary: 'Cancel an unconfirmed import and discard its data (OWNER or ACCOUNTANT)',
         security,
         params: importParamsSchema,
         response: { 200: importDetailSchema, ...writeErrors },
@@ -217,7 +218,7 @@ export const importRoutes: FastifyPluginAsyncZod = async (app) => {
       onRequest: ownerOnly,
       schema: {
         tags,
-        summary: 'Remove an import and every transaction it created (OWNER)',
+        summary: 'Remove an import and every transaction it created (OWNER or ACCOUNTANT)',
         description:
           'Deletes the transactions that came from this file, including any edited since, then the import record itself. Transactions entered by hand or from other files are untouched. Works for an import in any state; an unconfirmed one has no transactions yet.',
         security,

@@ -102,6 +102,8 @@ describe('auth API', () => {
         id: expect.any(String),
         email: 'ana@example.com',
         name: 'Ana Petrova',
+        // Signing up without saying is running a business.
+        accountType: 'BUSINESS',
       });
       expect(body.memberships).toEqual([]);
       expect(body.onboarding).toEqual({ status: 'NOT_STARTED', currentStep: 'BUSINESS_DETAILS' });

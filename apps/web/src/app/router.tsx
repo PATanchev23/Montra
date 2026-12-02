@@ -101,6 +101,20 @@ export const router = createBrowserRouter([
             }),
           },
           {
+            // An accountant's firms and invitations; with no business yet, their home.
+            path: 'clients',
+            lazy: async () => ({
+              Component: (await import('../features/members/ClientsPage')).ClientsPage,
+            }),
+          },
+          {
+            // An invitation link: signed in, but not yet (or not only) in that business.
+            path: 'invite/:token',
+            lazy: async () => ({
+              Component: (await import('../features/members/InvitePage')).InvitePage,
+            }),
+          },
+          {
             element: <RequireBusiness />,
             children: [{ element: <AppShell />, children: appRoutes }],
           },

@@ -10,7 +10,7 @@ import {
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { authOf } from '../../plugins/auth';
-import { ownerOnly, requireMembership } from '../businesses/access';
+import { editorOnly, requireMembership } from '../businesses/access';
 import {
   createTransaction,
   deleteTransaction,
@@ -25,7 +25,7 @@ const businessParamsSchema = z.object({ businessId: id });
 const transactionParamsSchema = z.object({ businessId: id, transactionId: id });
 
 /**
- * /businesses/:businessId/transactions. Members may read; only an OWNER may
+ * /businesses/:businessId/transactions. Members may read; only the OWNER or the ACCOUNTANT may
  * create, change or delete. Non-members get a 404 for every route.
  */
 export const transactionRoutes: FastifyPluginAsyncZod = async (app) => {
@@ -36,7 +36,7 @@ export const transactionRoutes: FastifyPluginAsyncZod = async (app) => {
   const errors = { 401: apiErrorSchema, 404: apiErrorSchema };
   const writeErrors = { ...errors, 400: apiErrorSchema, 403: apiErrorSchema };
   // Writes check the role before the body is read; reads check membership in the handler.
-  const onRequest = ownerOnly(app.db);
+  const onRequest = editorOnly(app.db);
 
   app.get(
     '/',
@@ -63,7 +63,7 @@ export const transactionRoutes: FastifyPluginAsyncZod = async (app) => {
       onRequest,
       schema: {
         tags,
-        summary: 'Record income or an expense (OWNER)',
+        summary: 'Record income or an expense (OWNER or ACCOUNTANT)',
         security,
         params: businessParamsSchema,
         body: createTransactionRequestSchema,
@@ -120,7 +120,7 @@ export const transactionRoutes: FastifyPluginAsyncZod = async (app) => {
       onRequest,
       schema: {
         tags,
-        summary: 'Change a transaction (OWNER)',
+        summary: 'Change a transaction (OWNER or ACCOUNTANT)',
         security,
         params: transactionParamsSchema,
         body: updateTransactionRequestSchema,
@@ -139,7 +139,7 @@ export const transactionRoutes: FastifyPluginAsyncZod = async (app) => {
       onRequest,
       schema: {
         tags,
-        summary: 'Delete a transaction (OWNER)',
+        summary: 'Delete a transaction (OWNER or ACCOUNTANT)',
         security,
         params: transactionParamsSchema,
         response: { 204: z.null(), ...writeErrors },

@@ -1,4 +1,4 @@
-import type { Transaction } from '@montra/shared';
+import { canEditBooks, type Transaction } from '@montra/shared';
 import {
   BadgeEuro,
   Building2,
@@ -161,28 +161,25 @@ function useResults(query: string, open: boolean) {
       .filter((p) => matches(p.words))
       .slice(0, q ? PAGE_LIMIT : undefined);
 
-    const actions: Result[] =
-      role !== 'OWNER'
-        ? []
-        : (
-            [
-              ['addTransaction', Plus, '/transactions?new=1'],
-              ['importTransactions', Upload, '/transactions?import=new'],
-              ...(allowance.canAdd ? [['addBusiness', Building2, '/businesses/new'] as const] : []),
-            ] as const
+    const actions: Result[] = !canEditBooks(role)
+      ? []
+      : (
+          [
+            ['addTransaction', Plus, '/transactions?new=1'],
+            ['importTransactions', Upload, '/transactions?import=new'],
+            ...(allowance.canAdd ? [['addBusiness', Building2, '/businesses/new'] as const] : []),
+          ] as const
+        )
+          .filter(([key]) =>
+            matches(words(`${common.en.topBar.search[key]} ${common.bg.topBar.search[key]}`, key)),
           )
-            .filter(([key]) =>
-              matches(
-                words(`${common.en.topBar.search[key]} ${common.bg.topBar.search[key]}`, key),
-              ),
-            )
-            .map(([key, icon, to]) => ({
-              id: `action-${key}`,
-              group: 'actions' as const,
-              title: s[key],
-              icon: <IconTile icon={icon} />,
-              to,
-            }));
+          .map(([key, icon, to]) => ({
+            id: `action-${key}`,
+            group: 'actions' as const,
+            title: s[key],
+            icon: <IconTile icon={icon} />,
+            to,
+          }));
 
     const budgetResults: Result[] = !q
       ? []

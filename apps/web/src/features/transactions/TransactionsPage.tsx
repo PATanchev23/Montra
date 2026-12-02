@@ -2,6 +2,7 @@ import {
   MONTRA_TEMPLATE_COLUMNS,
   TRANSACTION_PAGE_SIZE_MAX,
   type Transaction,
+  canEditBooks,
 } from '@montra/shared';
 import {
   ChevronLeft,
@@ -84,7 +85,7 @@ type ImportSheetState = { importId: string | null } | null;
 
 export function TransactionsPage() {
   const { business, role } = useCurrentMembership();
-  const canEdit = role === 'OWNER';
+  const canEdit = canEditBooks(role);
   const { currency } = business;
   const t = useMessages(transactionMessages);
   const m = t.page;

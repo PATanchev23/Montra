@@ -306,7 +306,7 @@ export async function runTool(
 ): Promise<ToolOutcome> {
   try {
     if (name.startsWith('propose_') && !canAct) {
-      return { output: problem('Only the business owner can make changes.') };
+      return { output: problem('You can view this business but not change it.') };
     }
     switch (name) {
       case 'search_transactions': {

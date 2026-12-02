@@ -126,12 +126,15 @@ describe('finance API', () => {
       expect(flow.transactionCount).toBe(4 + 18);
       expect(flow.months).toHaveLength(15);
       expect(flow.stats.incomeCents).toBeGreaterThan(0);
-      expect(flow.upcoming.find((u) => u.description === 'Office rent')).toMatchObject({
-        dueDate: isoShiftMonth(today, 1),
-        type: 'EXPENSE',
-        amountCents: 100_000,
-        certainty: 'scheduled',
-      });
+      // The list covers the next 30 days: in a 31-day month, next month's rent on
+      // the same day is 31 days away and not on it yet.
+      const nextRent = isoShiftMonth(today, 1);
+      const due = nextRent <= isoAddDays(today, 30);
+      expect(flow.upcoming.filter((u) => u.description === 'Office rent')).toMatchObject(
+        due
+          ? [{ dueDate: nextRent, type: 'EXPENSE', amountCents: 100_000, certainty: 'scheduled' }]
+          : [],
+      );
       // Without a bank balance, the ledger starts at zero.
       expect(flow.settings.balanceCents).toBeNull();
     });

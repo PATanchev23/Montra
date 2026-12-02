@@ -1,4 +1,4 @@
-import { isoDaysBetween } from '@montra/shared';
+import { isoDaysBetween, canEditBooks } from '@montra/shared';
 import { parseISO } from 'date-fns';
 import { ArrowRight } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
@@ -157,7 +157,7 @@ export function BudgetRingPanel({ className }: { className?: string }) {
             <p className="text-body font-medium text-ink">{m.none}</p>
             <p className="mt-1 text-body-sm text-muted">{m.noneBody}</p>
           </div>
-          {role === 'OWNER' && (
+          {canEditBooks(role) && (
             <Link
               to="/budgets"
               className="text-body-sm font-medium text-ink underline decoration-line-strong underline-offset-4 hover:decoration-ink"

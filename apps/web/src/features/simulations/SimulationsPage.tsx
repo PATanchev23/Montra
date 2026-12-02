@@ -5,6 +5,7 @@ import {
   type ScenarioPresetId,
   type ScenarioRule,
   type SimulationResponse,
+  canEditBooks,
 } from '@montra/shared';
 import { Equal, FlaskConical, Minus, Plus, X } from 'lucide-react';
 import { AnimatePresence, motion, useIsPresent } from 'motion/react';
@@ -695,7 +696,9 @@ function ScenarioDetail({
                 }}
               />
             </div>
-            {noData && <EmptyChartNote canEdit={role === 'OWNER'} ownerText={t.page.chartOwner} />}
+            {noData && (
+              <EmptyChartNote canEdit={canEditBooks(role)} ownerText={t.page.chartOwner} />
+            )}
           </div>
           <div className="mt-5 border-t border-line pt-4">
             <Legend

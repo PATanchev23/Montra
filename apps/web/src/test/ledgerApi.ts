@@ -1,4 +1,5 @@
 import {
+  canEditBooks,
   budgetQuerySchema,
   budgetRecommendationQuerySchema,
   recommendBudget,
@@ -119,7 +120,8 @@ export function ledgerServer(options: LedgerOptions = {}) {
     /** Set to make every write fail as if the role had changed on the server. */
     refuseWrites: false,
     /** Answers a request instead of the fake when it returns a response. */
-    override: null as ((method: string, url: URL) => Response | undefined) | null,
+    override: null as
+      ((method: string, url: URL, init: RequestInit) => Response | undefined) | null,
     cashSettings: options.cashSettings ?? {
       balanceCents: null,
       balanceDate: null,
@@ -160,7 +162,7 @@ export function ledgerServer(options: LedgerOptions = {}) {
   });
   const plan = options.plan ?? 'free';
 
-  const canWrite = () => role === 'OWNER' && !state.refuseWrites;
+  const canWrite = () => canEditBooks(role) && !state.refuseWrites;
   const bodyOf = (init: RequestInit) => JSON.parse((init.body as string | undefined) ?? 'null');
 
   function list(url: URL) {
@@ -392,7 +394,7 @@ export function ledgerServer(options: LedgerOptions = {}) {
     [
       'GET',
       new RegExp(`^${BASE}/assistant$`),
-      () => jsonResponse({ enabled: options.assistant !== undefined, canAct: role === 'OWNER' }),
+      () => jsonResponse({ enabled: options.assistant !== undefined, canAct: canEditBooks(role) }),
     ],
     [
       'POST',
@@ -652,7 +654,7 @@ export function ledgerServer(options: LedgerOptions = {}) {
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init: RequestInit = {}) => {
     const url = new URL(String(input), 'http://montra.test');
     const method = init.method ?? 'GET';
-    const overridden = state.override?.(method, url);
+    const overridden = state.override?.(method, url, init);
     if (overridden) return overridden;
     const route = routes.find(([m, pattern]) => m === method && pattern.test(url.pathname));
     if (!route) throw new Error(`Unexpected request: ${method} ${url.pathname}${url.search}`);

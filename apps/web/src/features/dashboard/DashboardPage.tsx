@@ -1,3 +1,4 @@
+import { canEditBooks } from '@montra/shared';
 import { CalendarRange } from 'lucide-react';
 import { errorMessage } from '../../api/client';
 import { useDashboardSummary } from '../../api/dashboard';
@@ -50,7 +51,7 @@ export function DashboardPage() {
   const shown = rangeProblem ? undefined : data;
   const text = shown && describePeriod(shown.period.period, shown.period);
 
-  const canEdit = role === 'OWNER';
+  const canEdit = canEditBooks(role);
   const noData = shown !== undefined && shown.overview.totalTransactionCount === 0;
 
   return (

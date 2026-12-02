@@ -1,9 +1,16 @@
 import { z } from 'zod';
 import { DEFAULT_CURRENCY } from './money';
 
-/** Mirrors the database's MembershipRole enum. */
-export const membershipRoleSchema = z.enum(['OWNER', 'VIEWER']);
+/**
+ * Mirrors the database's MembershipRole enum. An OWNER runs the business; an
+ * ACCOUNTANT keeps its books (transactions, imports, budgets, the bank
+ * balance) for it; a VIEWER only reads.
+ */
+export const membershipRoleSchema = z.enum(['OWNER', 'ACCOUNTANT', 'VIEWER']);
 export type MembershipRole = z.infer<typeof membershipRoleSchema>;
+
+/** Whether a role may change the books: everything but the business itself, billing and its people. */
+export const canEditBooks = (role: MembershipRole) => role === 'OWNER' || role === 'ACCOUNTANT';
 
 export const BUSINESS_NAME_MAX_LENGTH = 100;
 export const INDUSTRY_MAX_LENGTH = 80;

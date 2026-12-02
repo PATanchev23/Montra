@@ -1,3 +1,4 @@
+import { canEditBooks } from '@montra/shared';
 import { AlertTriangle, ArrowUpRight, Check, CircleCheck, Clock, Plus, Upload } from 'lucide-react';
 import { Link } from 'react-router';
 import { useBudgets, useCashFlow } from '../../api/finance';
@@ -23,7 +24,7 @@ const ROWS = 5;
  */
 export function AttentionPanel({ noData, className }: { noData: boolean; className?: string }) {
   const { role } = useCurrentMembership();
-  const canEdit = role === 'OWNER';
+  const canEdit = canEditBooks(role);
   const m = useMessages(dashboardMessages).attention;
 
   return (

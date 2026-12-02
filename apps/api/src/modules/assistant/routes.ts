@@ -4,6 +4,7 @@ import {
   ASSISTANT_HISTORY_MAX,
   assistantChatRequestSchema,
   assistantStatusSchema,
+  canEditBooks,
   type AssistantEvent,
 } from '@montra/shared';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
@@ -58,7 +59,7 @@ export const assistantRoutes: FastifyPluginAsyncZod<AssistantRoutesOptions> = as
         authOf(request).userId,
         request.params.businessId,
       );
-      return { enabled: model !== null, canAct: role === 'OWNER' };
+      return { enabled: model !== null, canAct: canEditBooks(role) };
     },
   );
 
@@ -93,7 +94,7 @@ export const assistantRoutes: FastifyPluginAsyncZod<AssistantRoutesOptions> = as
           'Ask Montra is not switched on for this server.',
         );
       }
-      const canAct = role === 'OWNER';
+      const canAct = canEditBooks(role);
       const now = new Date();
       const { messages, language, page } = request.body;
       const snapshot = await businessSnapshot(app.db, businessId, role, now);

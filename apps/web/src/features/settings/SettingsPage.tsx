@@ -26,11 +26,14 @@ import { plansMessages } from '../plans/messages';
 import { subscriptionLine } from '../plans/subscription';
 import { deriveStatus } from '../status/deriveStatus';
 import { DeleteAccountDialog } from './DeleteAccountDialog';
+import { memberMessages } from '../members/messages';
+import { PeopleSection } from '../members/PeopleSection';
 import { settingsMessages } from './messages';
 
 const SECTIONS = [
   'profile',
   'business',
+  'people',
   'plan',
   'appearance',
   'language',
@@ -142,6 +145,8 @@ function DesktopSwitch() {
   );
 }
 
+const ROLE_KEYS = { OWNER: 'owner', ACCOUNTANT: 'accountant', VIEWER: 'viewer' } as const;
+
 export function SettingsPage() {
   const location = useLocation();
   const theme = useUiStore((s) => s.theme);
@@ -153,6 +158,7 @@ export function SettingsPage() {
   const { user, memberships } = useSignedInUser();
   const membership = useCurrentMembership();
   const m = useMessages(settingsMessages);
+  const people = useMessages(memberMessages).people;
   const plans = useMessages(plansMessages);
   const billing = useBilling().data;
   const planLine = billing && subscriptionLine(billing, plans);
@@ -210,8 +216,7 @@ export function SettingsPage() {
                 <p className="font-medium text-ink">{user.name}</p>
                 {membership && (
                   <p className="text-[13px] text-muted">
-                    {membership.role === 'OWNER' ? m.profile.owner : m.profile.viewer} ·{' '}
-                    {membership.business.name}
+                    {m.profile[ROLE_KEYS[membership.role]]} · {membership.business.name}
                   </p>
                 )}
               </div>
@@ -252,6 +257,16 @@ export function SettingsPage() {
               </Field>
             </div>
           </Section>
+
+          {membership && (
+            <Section id="people" title={m.sections.people} description={people.description}>
+              <PeopleSection
+                businessId={membership.business.id}
+                businessName={membership.business.name}
+                role={membership.role}
+              />
+            </Section>
+          )}
 
           <Section id="plan" title={m.sections.plan} description={m.plan.description}>
             <div className="flex flex-wrap items-center justify-between gap-4">

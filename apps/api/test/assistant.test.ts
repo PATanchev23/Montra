@@ -286,7 +286,7 @@ describe('assistant API', () => {
     expect(requests[0]!.instructions).toContain('only the owner can make it');
     expect(actions).toEqual([]);
     expect(outputOf(requests[1]!, 'call_1_0')).toEqual({
-      error: 'Only the business owner can make changes.',
+      error: 'You can view this business but not change it.',
     });
   });
 
@@ -657,6 +657,19 @@ describe('assistant API', () => {
           limitCents: 10_000,
         },
       });
+      // Spent this month: today's, and the search ads three days ago when that is still this month.
+      await db.transaction.create({
+        data: {
+          businessId: business.id,
+          type: 'EXPENSE',
+          amountCents: 2_000,
+          category: 'Marketing',
+          description: 'Flyers',
+          date: new Date(`${today}T00:00:00.000Z`),
+        },
+      });
+      const adsDay = isoAddDays(today, -3);
+      const spent = 2_000 + (adsDay.slice(0, 7) === today.slice(0, 7) ? 12_550 : 0);
       rounds.push({ calls: [chart({ kind: 'budgets', title: 'This month' })] }, { text: 'Over.' });
       const some = await ask(app, owner.token, 'Chart my budgets');
       expect(chartsOf(some.events)).toEqual([
@@ -668,7 +681,7 @@ describe('assistant API', () => {
           lines: [
             {
               category: 'Marketing',
-              spentCents: 12_550,
+              spentCents: spent,
               limitCents: 10_000,
               paceCents: expect.any(Number),
             },

@@ -34,6 +34,7 @@ export const common = defineMessages(
       language: 'Language',
       signOut: 'Sign out',
       owner: 'Owner',
+      accountant: 'Accountant',
       viewer: 'Viewer',
     },
     topBar: {
@@ -174,6 +175,7 @@ export const common = defineMessages(
       language: 'Език',
       signOut: 'Изход',
       owner: 'Собственик',
+      accountant: 'Счетоводител',
       viewer: 'Наблюдател',
     },
     topBar: {

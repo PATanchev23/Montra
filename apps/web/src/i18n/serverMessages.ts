@@ -28,6 +28,23 @@ const EXACT: Record<string, string> = {
     'Само собственикът на бизнеса може да прави промени.',
   'The request is invalid.': 'Заявката е невалидна.',
 
+  // People and invitations
+  'You can view this business but not change it.':
+    'Можете да разглеждате този бизнес, но не и да го променяте.',
+  'Only the business owner can remove people.': 'Само собственикът може да премахва хора.',
+  'Demo accounts cannot leave a business.': 'Демо профилите не могат да напускат бизнес.',
+  'This person already has access to the business.': 'Този човек вече има достъп до бизнеса.',
+  'Invitation not found.': 'Поканата не е намерена.',
+  'Member not found.': 'Членът не е намерен.',
+  'The owner cannot be removed from the business.':
+    'Собственикът не може да бъде премахнат от бизнеса.',
+  'This invitation link is not valid any more.': 'Този линк за покана вече не е валиден.',
+  'This invitation is for another email address. Sign in with that account to accept it.':
+    'Поканата е за друг имейл адрес. Влезте с този профил, за да я приемете.',
+  'This invitation has expired. Ask the owner for a new link.':
+    'Поканата е изтекла. Помолете собственика за нов линк.',
+  'Not an invitation link.': 'Това не е линк за покана.',
+
   // Billing
   'Billing is not set up yet.': 'Плащанията все още не са настроени.',
   'Only business owners can choose a paid plan.':
@@ -243,6 +260,12 @@ const BY_CODE: Record<string, string> = {
   VALIDATION_ERROR: 'Някои данни не са верни. Проверете ги и опитайте отново.',
   NOT_FOUND: 'Не е намерено.',
   FORBIDDEN: 'Нямате права за това действие.',
+  ALREADY_MEMBER: 'Този човек вече има достъп до бизнеса.',
+  INVITATION_NOT_FOUND: 'Този линк за покана вече не е валиден.',
+  INVITATION_EXPIRED: 'Поканата е изтекла. Помолете собственика за нов линк.',
+  INVITATION_FOR_SOMEONE_ELSE: 'Поканата е за друг имейл адрес.',
+  OWNER_CANNOT_LEAVE: 'Собственикът не може да бъде премахнат от бизнеса.',
+  PROTECTED_ACCOUNT: 'Демо профилите не могат да правят това.',
   TOO_MANY_REQUESTS: 'Твърде много опити. Опитайте отново малко по-късно.',
   INVALID_CREDENTIALS: 'Грешен имейл или парола.',
   EMAIL_TAKEN: 'Вече има профил с този имейл.',

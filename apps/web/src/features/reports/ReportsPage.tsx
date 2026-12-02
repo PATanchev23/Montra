@@ -3,6 +3,7 @@ import {
   type ReportResponse,
   type Transaction,
   type TransactionType,
+  canEditBooks,
 } from '@montra/shared';
 import { Download, FileSpreadsheet, Printer, Receipt, TrendingUp } from 'lucide-react';
 import { useState } from 'react';
@@ -107,7 +108,7 @@ export function ReportsPage() {
   const [year, setYear] = useState<number | undefined>(undefined);
   const { data, isError, isPlaceholderData, refetch } = useReport(business.id, year);
   const noData = data !== undefined && data.rows.length === 0 && data.years.length <= 1;
-  const empty = { noData, canEdit: role === 'OWNER' };
+  const empty = { noData, canEdit: canEditBooks(role) };
   const m = useMessages(reportMessages).page;
   const thisYear = data ? Number(data.today.slice(0, 4)) : undefined;
 

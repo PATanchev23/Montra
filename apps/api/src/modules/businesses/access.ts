@@ -1,4 +1,4 @@
-import type { MembershipRole } from '@montra/shared';
+import { canEditBooks, type MembershipRole } from '@montra/shared';
 import type { FastifyRequest } from 'fastify';
 import type { Db } from '../../db';
 import { AppError } from '../../lib/app-error';
@@ -43,5 +43,33 @@ export function ownerOnly(db: Db) {
   return async (request: FastifyRequest) => {
     const { businessId } = request.params as { businessId: string };
     await requireOwner(db, authOf(request).userId, businessId);
+  };
+}
+
+/**
+ * Like requireMembership, but only someone who keeps the books may continue:
+ * the OWNER or the business's ACCOUNTANT. Viewers get a 403.
+ */
+export async function requireEditor(
+  db: Db,
+  userId: string,
+  businessId: string,
+): Promise<MembershipRole> {
+  const role = await requireMembership(db, userId, businessId);
+  if (!canEditBooks(role)) {
+    throw new AppError(403, 'FORBIDDEN', 'You can view this business but not change it.');
+  }
+  return role;
+}
+
+/**
+ * onRequest hook for routes that change the books (transactions, imports,
+ * budgets, the bank balance): the owner or the accountant may. As with
+ * ownerOnly, it runs before the body is read.
+ */
+export function editorOnly(db: Db) {
+  return async (request: FastifyRequest) => {
+    const { businessId } = request.params as { businessId: string };
+    await requireEditor(db, authOf(request).userId, businessId);
   };
 }

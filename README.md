@@ -241,3 +241,43 @@ The assistant in the top bar answers questions about the business and can prepar
 | ------------------------------ | ----------------------------------------------------------------------- |
 | `GET assistant`                | Whether the model is on, and whether this reader may be offered changes |
 | `POST assistant/chat`          | Streams an answer as newline-delimited JSON events (rate-limited)       |
+
+## Accountants and shared access
+
+A business can have more people than its owner. Each has a role:
+
+| Role           | Can do                                                                              |
+| -------------- | ----------------------------------------------------------------------------------- |
+| **Owner**      | Everything, including the business's details, billing, and who has access           |
+| **Accountant** | Keep the books: add, edit and import transactions, set budgets and the bank balance |
+| **Viewer**     | See everything, change nothing                                                      |
+
+- **Signing up as an accountant.** Sign-up asks whether you run a business or are an accountant.
+  Someone running a business sets it up next, as its owner. An accountant goes to **Clients**
+  (`/clients`) instead: their client firms with a button to open each, and the invitations sent to
+  their email, which they accept there without needing the link. With no clients yet, it tells them
+  to ask clients to invite their email. Accountants reach the page again from the business
+  switcher (**All clients**).
+- **Inviting.** In **Settings → People**, the owner enters someone's email and picks Accountant or
+  Viewer. Montra sends no email: it gives a link (`/invite/<token>`) to send on. The link works
+  for 7 days and only for the account with that email; inviting the same email again gives a new
+  link and retires the old one. Only a hash of the token is stored.
+- **Accepting.** Opening the link asks the person to sign in or sign up (with that email), then
+  shows who invited them, to which business and as what. Accepting adds the business to their
+  business switcher.
+- **Several clients.** An accountant switches between client firms with the business switcher.
+  Client firms do not count towards the accountant's own plan: only businesses they own do.
+- **Removing and leaving.** The owner removes accountants and viewers; anyone but the owner can
+  leave. The shared demo accounts cannot leave the demo business.
+- **Ask Montra** offers changes to the owner and the accountant, not to viewers.
+
+| Endpoint                                | What it does                                                                   |
+| --------------------------------------- | ------------------------------------------------------------------------------ |
+| `GET businesses/:id/members`            | Who has access (and, for the owner, pending invitations)                       |
+| `DELETE businesses/:id/members/:userId` | Remove someone (owner), or leave                                               |
+| `POST businesses/:id/invitations`       | Invite by email as accountant or viewer (owner); returns the link's token once |
+| `DELETE businesses/:id/invitations/:id` | Withdraw an invitation (owner)                                                 |
+| `GET invitations`                       | Invitations waiting for the signed-in account's email                          |
+| `POST invitations/received/:id/accept`  | Accept one of them without its link (that email only)                          |
+| `GET invitations/:token`                | What an invitation offers, for the person holding the link                     |
+| `POST invitations/:token/accept`        | Join with the invitation's role (the invited account only)                     |

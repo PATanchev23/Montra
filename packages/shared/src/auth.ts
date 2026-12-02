@@ -37,10 +37,18 @@ export const userNameSchema = z
   .max(USER_NAME_MAX_LENGTH, `Use at most ${USER_NAME_MAX_LENGTH} characters.`);
 
 /** Creates the account only; the business is set up afterwards in onboarding. */
+/**
+ * What someone signs up as: running a business (set up next, as its owner),
+ * or an accountant (who works in the firms that invite them).
+ */
+export const accountTypeSchema = z.enum(['BUSINESS', 'ACCOUNTANT']);
+export type AccountType = z.infer<typeof accountTypeSchema>;
+
 export const registerRequestSchema = z.object({
   name: userNameSchema,
   email: emailSchema,
   password: newPasswordSchema,
+  accountType: accountTypeSchema.default('BUSINESS'),
 });
 export type RegisterRequest = z.infer<typeof registerRequestSchema>;
 
@@ -84,6 +92,7 @@ export const authUserSchema = z.object({
   id: z.string(),
   email: z.string(),
   name: z.string(),
+  accountType: accountTypeSchema,
 });
 export type AuthUser = z.infer<typeof authUserSchema>;
 

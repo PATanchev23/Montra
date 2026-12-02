@@ -15,7 +15,7 @@ export function apiError(status: number, code: string, message: string) {
 }
 
 export const profile = (overrides: Partial<CurrentUserResponse> = {}): CurrentUserResponse => ({
-  user: { id: 'user-1', email: 'ana@example.com', name: 'Ana Petrova' },
+  user: { id: 'user-1', email: 'ana@example.com', name: 'Ana Petrova', accountType: 'BUSINESS' },
   memberships: [
     {
       role: 'OWNER',

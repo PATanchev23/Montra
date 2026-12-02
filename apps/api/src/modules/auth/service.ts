@@ -43,6 +43,7 @@ export async function registerUser(db: Db, input: RegisterRequest): Promise<stri
       data: {
         email: input.email,
         name: input.name,
+        accountType: input.accountType,
         passwordHash,
         onboarding: { create: {} },
       },
@@ -186,6 +187,7 @@ export async function loadCurrentUser(db: Db, userId: string): Promise<CurrentUs
       id: true,
       email: true,
       name: true,
+      accountType: true,
       onboarding: { select: { currentStep: true, draft: true, completedAt: true } },
       memberships: {
         orderBy: { createdAt: 'asc' },
@@ -199,7 +201,7 @@ export async function loadCurrentUser(db: Db, userId: string): Promise<CurrentUs
     },
   });
   return {
-    user: { id: user.id, email: user.email, name: user.name },
+    user: { id: user.id, email: user.email, name: user.name, accountType: user.accountType },
     memberships: user.memberships.map(({ role, business }) => ({
       role,
       business: { ...business, currency: currencySchema.parse(business.currency) },

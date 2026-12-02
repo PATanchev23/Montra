@@ -31,6 +31,18 @@ const SERVER_MESSAGES = [
   'There is no billing to manage yet.',
   'This plan is not available to buy yet.',
   'The payment provider could not be reached. Try again in a moment.',
+  // apps/api: people and invitations
+  'You can view this business but not change it.',
+  'Only the business owner can remove people.',
+  'Demo accounts cannot leave a business.',
+  'This person already has access to the business.',
+  'Invitation not found.',
+  'Member not found.',
+  'The owner cannot be removed from the business.',
+  'This invitation link is not valid any more.',
+  'This invitation is for another email address. Sign in with that account to accept it.',
+  'This invitation has expired. Ask the owner for a new link.',
+  'Not an invitation link.',
   // apps/web: the API client
   'Could not reach the Montra API.',
   'The API returned an unexpected response.',

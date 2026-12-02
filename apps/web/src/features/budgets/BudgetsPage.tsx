@@ -1,4 +1,9 @@
-import { isoShiftMonth, type BudgetLine, type BudgetMonthResponse } from '@montra/shared';
+import {
+  isoShiftMonth,
+  type BudgetLine,
+  type BudgetMonthResponse,
+  canEditBooks,
+} from '@montra/shared';
 import { ChevronLeft, ChevronRight, PencilLine } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useBudgets } from '../../api/finance';
@@ -54,7 +59,7 @@ export function BudgetsPage() {
   const editorMounted = useStayMounted(editing);
   const editorKey = useOpenCount(editing);
   const { data, isError, isPlaceholderData, refetch } = useBudgets(business.id, month);
-  const canEdit = role === 'OWNER';
+  const canEdit = canEditBooks(role);
   const m = useMessages(budgetMessages).page;
 
   const current = data?.today.slice(0, 7);

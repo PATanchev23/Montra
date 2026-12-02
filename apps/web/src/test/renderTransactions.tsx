@@ -6,6 +6,7 @@ import { restoreSession } from '../api/session';
 import { Providers } from '../app/Providers';
 import { RequireAuth, RequireBusiness } from '../features/auth/guards';
 import { BudgetsPage } from '../features/budgets/BudgetsPage';
+import { InvitePage } from '../features/members/InvitePage';
 import { CashFlowPage } from '../features/cashflow/CashFlowPage';
 import { NewBusinessPage } from '../features/businesses/NewBusinessPage';
 import { DashboardPage } from '../features/dashboard/DashboardPage';
@@ -25,6 +26,7 @@ export function renderTransactions(url = '/transactions', chrome?: ReactNode) {
       {
         element: <RequireAuth />,
         children: [
+          { path: 'invite/:token', element: <InvitePage /> },
           {
             element: <RequireBusiness />,
             children: [

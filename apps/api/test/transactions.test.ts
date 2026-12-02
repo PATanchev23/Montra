@@ -355,7 +355,7 @@ describe('transactions API', () => {
         expect(res.statusCode).toBe(403);
         expect(errorOf(res)).toMatchObject({
           code: 'FORBIDDEN',
-          message: 'Only the business owner can make changes.',
+          message: 'You can view this business but not change it.',
         });
       }
       expect(await db.transaction.findMany()).toEqual([

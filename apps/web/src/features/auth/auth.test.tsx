@@ -20,6 +20,7 @@ const REGISTER = 'POST /api/v1/auth/register';
 const LOGOUT = 'POST /api/v1/auth/logout';
 const ME = 'GET /api/v1/auth/me';
 const ONBOARDING = 'GET /api/v1/onboarding';
+const INVITATIONS = 'GET /api/v1/invitations';
 
 const noSession = () =>
   apiError(401, 'INVALID_REFRESH_TOKEN', 'Your session has ended. Sign in again.');
@@ -103,7 +104,12 @@ describe('protected navigation', () => {
 
   it('signs a viewer in straight to the dashboard, never to business setup', async () => {
     const viewer = profile({
-      user: { id: 'user-2', email: 'judge@example.com', name: 'Competition Judge' },
+      user: {
+        id: 'user-2',
+        email: 'judge@example.com',
+        name: 'Competition Judge',
+        accountType: 'BUSINESS',
+      },
       memberships: [{ ...profile().memberships[0]!, role: 'VIEWER' }],
       onboarding: { status: 'NOT_STARTED', currentStep: 'BUSINESS_DETAILS' },
     });
@@ -298,7 +304,93 @@ describe('registration form', () => {
       name: 'Ana Petrova',
       email: 'ana@example.com',
       password: 'correct horse battery',
+      accountType: 'BUSINESS',
     });
+  });
+
+  it('signs an accountant up to their clients page, not to business setup', async () => {
+    const created = profile({
+      ...noBusiness(),
+      user: {
+        id: 'user-3',
+        email: 'anna@books.example',
+        name: 'Anna Ivanova',
+        accountType: 'ACCOUNTANT',
+      },
+    });
+    const api = mockApi({
+      [REFRESH]: noSession,
+      [REGISTER]: () => jsonResponse(authBody(created), 201),
+      [ME]: () => jsonResponse(created),
+      [INVITATIONS]: () => jsonResponse({ invitations: [] }),
+    });
+    const router = renderApp('/register');
+
+    await user().click(await screen.findByRole('radio', { name: /I’m an accountant/ }));
+    expect(
+      screen.getByText('Start with your sign-in details. Your clients invite you to their firms.'),
+    ).toBeInTheDocument();
+    await fillRegistration();
+
+    expect(await screen.findByRole('heading', { name: 'Hello, Anna' })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/clients');
+    expect(
+      await screen.findByText(
+        'Ask your clients to invite anna@books.example from Settings → People in Montra. Their invitations appear here.',
+      ),
+    ).toBeInTheDocument();
+    expect(JSON.parse(api.calls(REGISTER)[0]![1]!.body as string)).toMatchObject({
+      accountType: 'ACCOUNTANT',
+    });
+  });
+
+  it('accepts an invitation from the clients page and opens the firm', async () => {
+    let joined = false;
+    const firm = profile().memberships[0]!;
+    const me = () =>
+      profile({
+        ...noBusiness(),
+        user: {
+          id: 'user-3',
+          email: 'anna@books.example',
+          name: 'Anna Ivanova',
+          accountType: 'ACCOUNTANT',
+        },
+        memberships: joined ? [{ ...firm, role: 'ACCOUNTANT' }] : [],
+      });
+    const api = mockApi({
+      [REFRESH]: () => jsonResponse(authBody(me())),
+      [ME]: () => jsonResponse(me()),
+      [INVITATIONS]: () =>
+        jsonResponse({
+          invitations: joined
+            ? []
+            : [
+                {
+                  id: 'inv-1',
+                  businessName: 'TechStore',
+                  role: 'ACCOUNTANT',
+                  invitedBy: 'Olga Owner',
+                  expiresAt: '2026-11-16T08:00:00.000Z',
+                },
+              ],
+        }),
+      ['POST /api/v1/invitations/received/inv-1/accept']: () => {
+        joined = true;
+        return jsonResponse({ membership: { ...firm, role: 'ACCOUNTANT' } });
+      },
+    });
+    const router = renderApp('/');
+
+    // No firm yet: the accountant waits on the clients page, where the invitation is.
+    expect(
+      await screen.findByText('From Olga Owner, as accountant · Valid until 16 Nov 2026'),
+    ).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/clients');
+    await user().click(screen.getByRole('button', { name: 'Accept the invitation to TechStore' }));
+
+    expect(await screen.findByRole('heading', { name: 'App /' })).toBeInTheDocument();
+    expect(api.calls('POST /api/v1/invitations/received/inv-1/accept')).toHaveLength(1);
   });
 
   it('flags a taken email on the field until it is changed', async () => {

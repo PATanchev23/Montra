@@ -5,6 +5,7 @@ export const settingsMessages = defineMessages(
     sections: {
       profile: 'Profile',
       business: 'Business',
+      people: 'People',
       plan: 'Plan',
       appearance: 'Appearance',
       language: 'Language',
@@ -23,6 +24,7 @@ export const settingsMessages = defineMessages(
       description: 'How you appear across Montra.',
       pending: 'Editing your profile arrives in a later release.',
       owner: 'Owner',
+      accountant: 'Accountant',
       viewer: 'Viewer',
       fullName: 'Full name',
       email: 'Email',
@@ -108,6 +110,7 @@ export const settingsMessages = defineMessages(
     sections: {
       profile: 'Профил',
       business: 'Бизнес',
+      people: 'Хора',
       plan: 'План',
       appearance: 'Външен вид',
       language: 'Език',
@@ -126,6 +129,7 @@ export const settingsMessages = defineMessages(
       description: 'Как се показвате в Montra.',
       pending: 'Редактирането на профила идва в следваща версия.',
       owner: 'Собственик',
+      accountant: 'Счетоводител',
       viewer: 'Наблюдател',
       fullName: 'Име и фамилия',
       email: 'Имейл',

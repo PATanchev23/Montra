@@ -1,4 +1,4 @@
-import type { CashFlowResponse } from '@montra/shared';
+import { canEditBooks, type CashFlowResponse } from '@montra/shared';
 import {
   ArrowDownRight,
   ArrowRight,
@@ -60,7 +60,7 @@ export function CashFlowPage() {
   const [editing, setEditing] = useState(false);
   const settingsMounted = useStayMounted(editing);
   const settingsKey = useOpenCount(editing);
-  const canEdit = role === 'OWNER';
+  const canEdit = canEditBooks(role);
   const noData = data?.transactionCount === 0;
   const empty: Empty = { noData, canEdit };
   const m = useMessages(cashFlowMessages).page;

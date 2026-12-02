@@ -77,10 +77,16 @@ export function RequireAuth() {
   return <AppLoading />;
 }
 
-/** The financial app needs a business; users without one wait at /onboarding. */
+/**
+ * The financial app needs a business. Without one, someone running a business
+ * sets theirs up at /onboarding; an accountant waits for clients at /clients.
+ */
 export function RequireBusiness() {
   const me = useSignedInUser();
-  return hasBusinessAccess(me) ? <Outlet /> : <Navigate to="/onboarding" replace />;
+  if (hasBusinessAccess(me)) return <Outlet />;
+  return (
+    <Navigate to={me.user.accountType === 'ACCOUNTANT' ? '/clients' : '/onboarding'} replace />
+  );
 }
 
 /** Sign-in and registration: signed-in users are sent on to where they were going. */

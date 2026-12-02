@@ -3,13 +3,16 @@ import {
   emailSchema,
   PASSWORD_MIN_LENGTH,
   registerRequestSchema,
+  type AccountType,
 } from '@montra/shared';
-import { Loader2 } from 'lucide-react';
+import { Briefcase, Calculator, Loader2 } from 'lucide-react';
+import { useState } from 'react';
 import { Link, useLocation } from 'react-router';
 import { ApiError, errorMessage } from '../../api/client';
 import { useRegister } from '../../api/auth';
 import { Button } from '../../components/ui/Button';
 import { useMessages } from '../../i18n';
+import { cn } from '../../lib/cn';
 import { showToast } from '../../stores/toasts';
 import { firstName } from './access';
 import { FormNotice, PasswordField, TextField } from './AuthFields';
@@ -17,12 +20,16 @@ import { AuthHeading, AuthSwitch } from './AuthLayout';
 import { authMessages } from './messages';
 import { useSchemaForm } from './useSchemaForm';
 
+/** The fields typed in; the account type is chosen above them. */
+const accountFields = registerRequestSchema.omit({ accountType: true });
+
 export function RegisterPage() {
   const location = useLocation();
   const register = useRegister();
   const t = useMessages(authMessages);
   const m = t.register;
-  const form = useSchemaForm(registerRequestSchema, { name: '', email: '', password: '' });
+  const form = useSchemaForm(accountFields, { name: '', email: '', password: '' });
+  const [accountType, setAccountType] = useState<AccountType>('BUSINESS');
 
   // "Email taken" belongs to the email field, and only while it still holds that address.
   const emailTaken =
@@ -34,7 +41,7 @@ export function RegisterPage() {
   const submit = form.handleSubmit((account) => {
     // GuestOnly moves on to business setup once the session and profile are loaded.
     register
-      .mutateAsync(account)
+      .mutateAsync({ ...account, accountType })
       .then((me) =>
         showToast({
           tone: 'positive',
@@ -51,7 +58,10 @@ export function RegisterPage() {
 
   return (
     <>
-      <AuthHeading title={m.title} description={m.description} />
+      <AuthHeading
+        title={m.title}
+        description={accountType === 'ACCOUNTANT' ? m.descriptionAccountant : m.description}
+      />
 
       <form
         noValidate
@@ -60,6 +70,39 @@ export function RegisterPage() {
         aria-busy={register.isPending}
       >
         {formError && <FormNotice tone="negative">{formError}</FormNotice>}
+
+        <fieldset className="grid gap-2.5 sm:grid-cols-2">
+          <legend className="mb-2 text-body-sm font-medium text-ink-2">{m.accountType}</legend>
+          {(['BUSINESS', 'ACCOUNTANT'] as const).map((type) => {
+            const Icon = type === 'BUSINESS' ? Briefcase : Calculator;
+            const chosen = accountType === type;
+            return (
+              <label
+                key={type}
+                className={cn(
+                  'flex cursor-pointer gap-3 rounded-field border p-3.5 transition-colors duration-150 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent',
+                  chosen ? 'border-ink bg-raised' : 'border-line hover:border-ink-2',
+                )}
+              >
+                <input
+                  type="radio"
+                  name="accountType"
+                  value={type}
+                  checked={chosen}
+                  onChange={() => setAccountType(type)}
+                  className="sr-only"
+                />
+                <Icon aria-hidden className="mt-0.5 size-4 shrink-0 text-ink" strokeWidth={1.75} />
+                <span className="min-w-0">
+                  <span className="block text-body-sm font-medium text-ink">
+                    {m.types[type].title}
+                  </span>
+                  <span className="mt-0.5 block text-caption text-muted">{m.types[type].body}</span>
+                </span>
+              </label>
+            );
+          })}
+        </fieldset>
 
         <TextField
           label={m.fullName}
