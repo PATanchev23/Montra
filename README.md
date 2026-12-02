@@ -166,6 +166,27 @@ template is at `/api/v1/imports/template?format=xlsx` (or `csv`).
 Open http://localhost:5173/status to see the web app, API, and database talking to each other.
 The interactive API reference is at http://localhost:5173/api/docs.
 
+## Mobile app
+
+`apps/mobile` is Montra on the phone (Expo SDK 58, iOS and Android): Home with the balance, the
+90-day outlook and what is due this week under a sheet of recent activity; Transactions with
+search, a type filter, details and adding one; Budgets with the cash flow; and Settings. It signs in
+with the same accounts as the web app against the live API, in English and Bulgarian, light and
+dark. Account creation, password resets, imports and reports stay on the web.
+
+It is its own npm project, outside the workspaces, so React Native never shares the web app's
+React and Vercel never installs it. It reuses `packages/shared` (the API contract) through Metro.
+
+```bash
+cd apps/mobile
+npm install
+npx expo start          # scan the QR code with Expo Go on your phone
+npm run typecheck
+```
+
+The API address comes from `extra.apiUrl` in `app.json` (`https://www.montra-finance.com`);
+`EXPO_PUBLIC_API_URL` overrides it, e.g. `http://<your-computer's-LAN-IP>:4000` for a local API.
+
 ## Scripts
 
 | Command              | What it does                                      |

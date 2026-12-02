@@ -10,6 +10,8 @@ export default tseslint.config(
       '**/dist/**',
       '**/coverage/**',
       'apps/api/src/generated/**',
+      // The Expo app has its own packages and checks (apps/mobile: npm run typecheck).
+      'apps/mobile/**',
       // Bundled, minified scripts shipped by Impeccable (a design tool), not project code.
       '.claude/skills/impeccable/scripts/**',
       '.github/skills/impeccable/scripts/**',

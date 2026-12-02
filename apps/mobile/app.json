@@ -1,0 +1,32 @@
+{
+  "expo": {
+    "name": "Montra",
+    "slug": "montra",
+    "scheme": "montra",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.montrafinance.app"
+    },
+    "android": {
+      "package": "com.montrafinance.app"
+    },
+    "extra": {
+      "apiUrl": "https://www.montra-finance.com"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-status-bar",
+      "expo-localization",
+      "expo-secure-store",
+      "expo-font",
+      [
+        "expo-splash-screen",
+        { "backgroundColor": "#f5f5f7", "dark": { "backgroundColor": "#0b0b0c" } }
+      ],
+      "@react-native-community/datetimepicker"
+    ]
+  }
+}
