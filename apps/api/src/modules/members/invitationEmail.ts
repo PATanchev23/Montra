@@ -1,5 +1,5 @@
 import { INVITATION_DAYS, type InvitableRole } from '@montra/shared';
-import { escapeHtml, type EmailMessage } from '../../lib/email';
+import { emailHtml, type EmailMessage } from '../../lib/email';
 
 /*
  * The email that carries an invitation link: who invites, to which business,
@@ -59,21 +59,13 @@ export function invitationEmail({
   const t = copy[language];
   const lead = t.lead(inviter, businessName, t.roles[role]);
   const validity = t.validity(to, INVITATION_DAYS);
-  const h = escapeHtml;
-  const html = `<!doctype html>
-<html lang="${language}">
-<body style="margin:0;padding:32px 16px;background:#f4f6f7;font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#171717">
-  <div style="max-width:480px;margin:0 auto;background:#ffffff;border-radius:12px;padding:32px">
-    <p style="margin:0 0 24px;font-size:15px;font-weight:600">Montra</p>
-    <p style="margin:0 0 12px;font-size:17px;line-height:1.45">${h(lead)}</p>
-    <p style="margin:0 0 24px;font-size:14px;line-height:1.5;color:#525252">${h(t.roleHint[role])}</p>
-    <a href="${h(link)}" style="display:inline-block;background:#171717;color:#ffffff;text-decoration:none;font-size:14px;font-weight:500;padding:11px 18px;border-radius:8px">${h(t.button)}</a>
-    <p style="margin:24px 0 0;font-size:13px;line-height:1.5;color:#737373">${h(validity)}</p>
-    <p style="margin:12px 0 0;font-size:12px;line-height:1.5;color:#a3a3a3;word-break:break-all">${h(link)}</p>
-    <p style="margin:12px 0 0;font-size:12px;line-height:1.5;color:#a3a3a3">${h(t.ignore)}</p>
-  </div>
-</body>
-</html>`;
+  const html = emailHtml({
+    language,
+    lead,
+    detail: t.roleHint[role],
+    button: { label: t.button, href: link },
+    notes: [validity, t.ignore],
+  });
   const text = [
     lead,
     '',

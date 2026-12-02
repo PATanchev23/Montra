@@ -23,6 +23,9 @@ const EXACT: Record<string, string> = {
   'Requests from this origin are not allowed.': 'Заявки от този адрес не са разрешени.',
   'Incorrect password.': 'Грешна парола.',
   'Demo accounts cannot be deleted.': 'Демо профилите не могат да бъдат изтрити.',
+  'Demo accounts cannot be changed.': 'Демо профилите не могат да бъдат променяни.',
+  'This reset link is not valid any more. Ask for a new one.':
+    'Тази връзка за нова парола вече не е валидна. Поискайте нова.',
   'Business not found.': 'Бизнесът не е намерен.',
   'Only the business owner can make changes.':
     'Само собственикът на бизнеса може да прави промени.',
@@ -272,7 +275,8 @@ const BY_CODE: Record<string, string> = {
   INVALID_ACCESS_TOKEN: 'Влезте, за да продължите.',
   INVALID_REFRESH_TOKEN: 'Сесията ви изтече. Влезте отново.',
   INVALID_PASSWORD: 'Грешна парола.',
-  ACCOUNT_PROTECTED: 'Демо профилите не могат да бъдат изтрити.',
+  ACCOUNT_PROTECTED: 'Демо профилите не могат да бъдат променяни или изтривани.',
+  RESET_LINK_INVALID: 'Тази връзка за нова парола вече не е валидна. Поискайте нова.',
   CURRENCY_MISMATCH: 'Валутата не съвпада с валутата на бизнеса.',
   IMPORT_FILE_EMPTY: 'Файлът е празен.',
   IMPORT_FILE_TOO_LARGE: 'Файлът е твърде голям.',

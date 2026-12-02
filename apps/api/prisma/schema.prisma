@@ -45,11 +45,13 @@ model User {
   cancelAtPeriodEnd    Boolean   @default(false)
   currentPeriodEnd     DateTime? @db.Timestamptz(3)
 
-  memberships Membership[]
-  sessions    Session[]
-  onboarding  OnboardingProgress?
-  imports     ImportBatch[]
-  invitations Invitation[]
+  memberships    Membership[]
+  sessions       Session[]
+  /// Pending "forgot password" links; each works once, for an hour.
+  passwordResets PasswordReset[]
+  onboarding     OnboardingProgress?
+  imports        ImportBatch[]
+  invitations    Invitation[]
 
   transactionsCreated Transaction[] @relation("TransactionCreatedBy")
   transactionsUpdated Transaction[] @relation("TransactionUpdatedBy")
@@ -71,6 +73,21 @@ model Session {
   expiresAt DateTime  @db.Timestamptz(3)
   /// Set on logout and on rotation; a revoked token presented again signals theft.
   revokedAt DateTime? @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+/// A "forgot password" link. Only the token's SHA-256 is stored; the link
+/// works once (usedAt) and until expiresAt.
+model PasswordReset {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime  @db.Timestamptz(3)
+  usedAt    DateTime? @db.Timestamptz(3)
   createdAt DateTime  @default(now()) @db.Timestamptz(3)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)

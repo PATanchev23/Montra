@@ -87,7 +87,26 @@ export const router = createBrowserRouter([
             children: [
               { path: 'login', element: <LoginPage /> },
               { path: 'register', element: <RegisterPage /> },
+              {
+                path: 'forgot-password',
+                lazy: async () => ({
+                  Component: (await import('../features/auth/ForgotPasswordPage'))
+                    .ForgotPasswordPage,
+                }),
+              },
             ],
+          },
+        ],
+      },
+      {
+        // A reset link works signed in or not: it ends every session either way.
+        element: <AuthLayout />,
+        children: [
+          {
+            path: 'reset-password/:token',
+            lazy: async () => ({
+              Component: (await import('../features/auth/ResetPasswordPage')).ResetPasswordPage,
+            }),
           },
         ],
       },

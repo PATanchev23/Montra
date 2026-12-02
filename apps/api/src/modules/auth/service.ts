@@ -1,10 +1,14 @@
 import {
   AUTH_ERROR_CODES,
   currencySchema,
+  PASSWORD_RESET_MINUTES,
+  type ChangePasswordRequest,
   type CurrentUserResponse,
   type DeleteAccountRequest,
   type LoginRequest,
   type RegisterRequest,
+  type ResetPasswordRequest,
+  type UpdateProfileRequest,
 } from '@montra/shared';
 import type { Db } from '../../db';
 import { Prisma } from '../../generated/prisma/client';
@@ -237,5 +241,145 @@ async function revokeAllSessions(db: Db, userId: string): Promise<void> {
   await db.session.updateMany({
     where: { userId, revokedAt: null },
     data: { revokedAt: new Date() },
+  });
+}
+
+// ── Profile and password ─────────────────────────────────────────────────
+
+const protectedAccount = () =>
+  new AppError(403, AUTH_ERROR_CODES.ACCOUNT_PROTECTED, 'Demo accounts cannot be changed.');
+const wrongPassword = () =>
+  new AppError(403, AUTH_ERROR_CODES.INVALID_PASSWORD, 'Incorrect password.');
+
+/**
+ * Saves the name and email. A different email needs the current password and
+ * must not belong to another account. The demo accounts stay as they are.
+ */
+export async function updateProfile(
+  db: Db,
+  userId: string,
+  { name, email, currentPassword }: UpdateProfileRequest,
+  protectedEmails: readonly string[],
+): Promise<void> {
+  const user = await db.user.findUniqueOrThrow({
+    where: { id: userId },
+    select: { email: true, name: true, passwordHash: true },
+  });
+  if (name === user.name && email === user.email) return;
+  if (protectedEmails.includes(user.email)) throw protectedAccount();
+  if (email !== user.email) {
+    if (!currentPassword || !(await verifyPassword(user.passwordHash, currentPassword))) {
+      throw wrongPassword();
+    }
+  }
+  try {
+    await db.user.update({ where: { id: userId }, data: { name, email } });
+  } catch (err) {
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+      throw new AppError(
+        409,
+        AUTH_ERROR_CODES.EMAIL_TAKEN,
+        'An account with this email already exists.',
+      );
+    }
+    throw err;
+  }
+}
+
+/**
+ * Sets a new password once the current one checks out. Every other session
+ * ends (a stolen one included); this one carries on. Pending reset links stop working.
+ */
+export async function changePassword(
+  db: Db,
+  { userId, sessionId }: AuthContext,
+  { currentPassword, newPassword }: ChangePasswordRequest,
+  protectedEmails: readonly string[],
+): Promise<void> {
+  const user = await db.user.findUniqueOrThrow({
+    where: { id: userId },
+    select: { email: true, passwordHash: true },
+  });
+  if (!(await verifyPassword(user.passwordHash, currentPassword))) throw wrongPassword();
+  if (protectedEmails.includes(user.email)) throw protectedAccount();
+  const passwordHash = await hashPassword(newPassword);
+  await db.$transaction([
+    db.user.update({ where: { id: userId }, data: { passwordHash } }),
+    // Deleted, not revoked: a revoked token coming back reads as theft and would
+    // end this session too, while a deleted one is simply no longer valid.
+    db.session.deleteMany({ where: { userId, id: { not: sessionId } } }),
+    db.passwordReset.deleteMany({ where: { userId } }),
+  ]);
+}
+
+// ── Forgotten password ───────────────────────────────────────────────────
+
+const MINUTE_MS = 60_000;
+
+/**
+ * A new reset link for the account with this email, or null when there is no
+ * such account (or it is a demo account): the caller answers the same either
+ * way. An earlier link for the account stops working.
+ */
+export async function requestPasswordReset(
+  db: Db,
+  email: string,
+  protectedEmails: readonly string[],
+  now = new Date(),
+): Promise<{ token: string; user: { name: string; email: string } } | null> {
+  const user = await db.user.findUnique({
+    where: { email },
+    select: { id: true, name: true, email: true },
+  });
+  if (!user || protectedEmails.includes(user.email)) return null;
+  const { token, tokenHash } = createRefreshToken();
+  await db.$transaction([
+    db.passwordReset.deleteMany({ where: { userId: user.id, usedAt: null } }),
+    db.passwordReset.create({
+      data: {
+        userId: user.id,
+        tokenHash,
+        expiresAt: new Date(now.getTime() + PASSWORD_RESET_MINUTES * MINUTE_MS),
+        createdAt: now,
+      },
+    }),
+  ]);
+  return { token, user: { name: user.name, email: user.email } };
+}
+
+/**
+ * Sets the password from a reset link. The link works once and until it
+ * expires; afterwards every session ends, so whoever knew the old password
+ * is signed out too.
+ */
+export async function resetPassword(
+  db: Db,
+  { token, password }: ResetPasswordRequest,
+  now = new Date(),
+): Promise<void> {
+  const invalid = () =>
+    new AppError(
+      400,
+      AUTH_ERROR_CODES.RESET_LINK_INVALID,
+      'This reset link is not valid any more. Ask for a new one.',
+    );
+  const reset = await db.passwordReset.findUnique({
+    where: { tokenHash: hashRefreshToken(token) },
+    select: { id: true, userId: true, usedAt: true, expiresAt: true },
+  });
+  if (!reset || reset.usedAt || reset.expiresAt <= now) throw invalid();
+  const passwordHash = await hashPassword(password);
+  await db.$transaction(async (tx) => {
+    // Conditional, so of two submissions with the same link exactly one wins.
+    const { count } = await tx.passwordReset.updateMany({
+      where: { id: reset.id, usedAt: null },
+      data: { usedAt: now },
+    });
+    if (count !== 1) throw invalid();
+    await tx.user.update({ where: { id: reset.userId }, data: { passwordHash } });
+    await tx.passwordReset.deleteMany({ where: { userId: reset.userId, id: { not: reset.id } } });
+    // Deleted rather than revoked, so the old devices are simply signed out
+    // instead of setting off the stolen-token alarm.
+    await tx.session.deleteMany({ where: { userId: reset.userId } });
   });
 }

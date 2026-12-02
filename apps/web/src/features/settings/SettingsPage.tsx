@@ -26,6 +26,7 @@ import { plansMessages } from '../plans/messages';
 import { subscriptionLine } from '../plans/subscription';
 import { deriveStatus } from '../status/deriveStatus';
 import { DeleteAccountDialog } from './DeleteAccountDialog';
+import { PasswordForm, ProfileForm } from './ProfileForms';
 import { memberMessages } from '../members/messages';
 import { PeopleSection } from '../members/PeopleSection';
 import { settingsMessages } from './messages';
@@ -203,12 +204,7 @@ export function SettingsPage() {
         </nav>
 
         <div className="flex min-w-0 flex-col gap-6">
-          <Section
-            id="profile"
-            title={m.sections.profile}
-            description={m.profile.description}
-            footer={<PendingFooter note={m.profile.pending} />}
-          >
+          <Section id="profile" title={m.sections.profile} description={m.profile.description}>
             <div className="flex items-center gap-4">
               <span className="flex size-14 items-center justify-center rounded-full border border-line-strong bg-raised text-[20px] font-medium text-ink-2">
                 {user.name[0]}
@@ -222,14 +218,8 @@ export function SettingsPage() {
                 )}
               </div>
             </div>
-            <div className="mt-6 grid gap-4 sm:grid-cols-2">
-              <Field label={m.profile.fullName} htmlFor="name">
-                <Input id="name" defaultValue={user.name} />
-              </Field>
-              <Field label={m.profile.email} htmlFor="email">
-                <Input id="email" type="email" defaultValue={user.email} />
-              </Field>
-            </div>
+            <ProfileForm user={user} />
+            <PasswordForm />
           </Section>
 
           <Section

@@ -69,6 +69,52 @@ export const deleteAccountRequestSchema = z.object({
 });
 export type DeleteAccountRequest = z.infer<typeof deleteAccountRequestSchema>;
 
+// ── Profile and password ─────────────────────────────────────────────────
+
+/** The current password, to confirm a sensitive change; any length, like signing in. */
+const currentPasswordSchema = loginRequestSchema.shape.password;
+
+/**
+ * PATCH /auth/me: name and email. A new email also needs the current
+ * password, so an unattended signed-in tab cannot take the account over.
+ */
+export const updateProfileRequestSchema = z.object({
+  name: userNameSchema,
+  email: emailSchema,
+  currentPassword: currentPasswordSchema.optional(),
+});
+export type UpdateProfileRequest = z.infer<typeof updateProfileRequestSchema>;
+
+/** PUT /auth/password: signs out every other session. */
+export const changePasswordRequestSchema = z.object({
+  currentPassword: currentPasswordSchema,
+  newPassword: newPasswordSchema,
+});
+export type ChangePasswordRequest = z.infer<typeof changePasswordRequestSchema>;
+
+// ── Forgotten password ───────────────────────────────────────────────────
+
+/** How long a password reset link works. */
+export const PASSWORD_RESET_MINUTES = 60;
+
+/** POST /auth/forgot-password: always answers the same, whether or not the email has an account. */
+export const forgotPasswordRequestSchema = z.object({
+  email: emailSchema,
+  /** The language of the email: the reader's, as they asked in it. */
+  language: z.enum(['en', 'bg']).default('en'),
+});
+export type ForgotPasswordRequest = z.infer<typeof forgotPasswordRequestSchema>;
+
+/** The token in a reset link: 32 random bytes, base64url. */
+export const passwordResetTokenSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
+
+/** POST /auth/reset-password: a new password for the link's account; ends every session. */
+export const resetPasswordRequestSchema = z.object({
+  token: passwordResetTokenSchema,
+  password: newPasswordSchema,
+});
+export type ResetPasswordRequest = z.infer<typeof resetPasswordRequestSchema>;
+
 /**
  * `error.code` values the auth endpoints add to the standard error envelope.
  * INVALID_ACCESS_TOKEN means "refresh and retry"; INVALID_REFRESH_TOKEN means
@@ -82,8 +128,10 @@ export const AUTH_ERROR_CODES = {
   INVALID_REFRESH_TOKEN: 'INVALID_REFRESH_TOKEN',
   /** The password given to confirm a sensitive action (deleting the account) is wrong. */
   INVALID_PASSWORD: 'INVALID_PASSWORD',
-  /** The shared demo accounts cannot be deleted, so every judge finds them intact. */
+  /** The shared demo accounts cannot be changed or deleted, so every judge finds them intact. */
   ACCOUNT_PROTECTED: 'ACCOUNT_PROTECTED',
+  /** A password reset link that is unknown, already used or expired. */
+  RESET_LINK_INVALID: 'RESET_LINK_INVALID',
 } as const;
 export type AuthErrorCode = (typeof AUTH_ERROR_CODES)[keyof typeof AUTH_ERROR_CODES];
 

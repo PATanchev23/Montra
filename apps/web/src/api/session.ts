@@ -31,7 +31,7 @@ const EXPIRY_MARGIN_MS = 30_000;
 
 export type SessionStatus = 'loading' | 'authenticated' | 'anonymous' | 'unavailable';
 /** Why this tab was signed out, so the login page can say so. */
-export type SignOutReason = 'signed-out' | 'expired' | 'deleted';
+export type SignOutReason = 'signed-out' | 'expired' | 'deleted' | 'password-reset';
 
 export interface SessionState {
   status: SessionStatus;
@@ -206,6 +206,16 @@ export async function signOut(): Promise<void> {
  */
 export function endDeletedSession(): void {
   endSession('deleted', { broadcast: true });
+}
+
+/**
+ * After a new password from a reset link: the server has ended every session,
+ * so this tab and the others sign out, and sign-in says what happened. A
+ * reader who was not signed in still gets that message.
+ */
+export function endSessionAfterPasswordReset(): void {
+  if (state.status === 'anonymous') setState({ signOutReason: 'password-reset' });
+  else endSession('password-reset', { broadcast: true });
 }
 
 async function getAccessToken(): Promise<string> {

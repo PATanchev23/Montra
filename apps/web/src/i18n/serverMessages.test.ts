@@ -18,6 +18,8 @@ const SERVER_MESSAGES = [
   'Requests from this origin are not allowed.',
   'Incorrect password.',
   'Demo accounts cannot be deleted.',
+  'Demo accounts cannot be changed.',
+  'This reset link is not valid any more. Ask for a new one.',
   'Business not found.',
   'Only the business owner can make changes.',
   'The request is invalid.',

@@ -3,10 +3,14 @@ import {
   apiErrorSchema,
   AUTH_ERROR_CODES,
   authResponseSchema,
+  changePasswordRequestSchema,
   currentUserResponseSchema,
   deleteAccountRequestSchema,
+  forgotPasswordRequestSchema,
   loginRequestSchema,
   registerRequestSchema,
+  resetPasswordRequestSchema,
+  updateProfileRequestSchema,
   type AuthResponse,
   type CurrentUserResponse,
 } from '@montra/shared';
@@ -17,14 +21,20 @@ import { z } from 'zod';
 import type { Env } from '../../config/env';
 import { AppError } from '../../lib/app-error';
 import { hashPassword } from '../../lib/credentials';
+import type { Mailer } from '../../lib/email';
 import { authOf } from '../../plugins/auth';
+import { passwordResetEmail } from './resetEmail';
 import {
+  changePassword,
   deleteAccount,
   loadCurrentUser,
   registerUser,
+  requestPasswordReset,
+  resetPassword,
   revokeSession,
   rotateSession,
   startSession,
+  updateProfile,
   verifyCredentials,
   type IssuedSession,
 } from './service';
@@ -35,9 +45,15 @@ const REFRESH_COOKIE_PATH = `${API_PREFIX}/auth`;
 
 export interface AuthRoutesOptions {
   env: Env;
+  /** Sends "forgot password" links; without one, nobody can reset by email. */
+  mailer: Mailer | null;
 }
 
-export const authRoutes: FastifyPluginAsyncZod<AuthRoutesOptions> = async (app, { env }) => {
+export const authRoutes: FastifyPluginAsyncZod<AuthRoutesOptions> = async (
+  app,
+  { env, mailer },
+) => {
+  const webAppUrl = env.WEB_APP_URL.replace(/\/+$/, '');
   const cookieBase = {
     httpOnly: true,
     secure: env.NODE_ENV === 'production',
@@ -220,6 +236,111 @@ export const authRoutes: FastifyPluginAsyncZod<AuthRoutesOptions> = async (app, 
         env.PROTECTED_ACCOUNT_EMAILS,
       );
       request.log.info({ userId, deletedBusinessIds }, 'Account deleted');
+      clearRefreshCookie(reply);
+      return reply.status(204).send(null);
+    },
+  );
+
+  app.patch(
+    '/me',
+    {
+      // Rate limited like login: a new email needs the password, which can be guessed.
+      config: authLimit,
+      preHandler: app.authenticate,
+      schema: {
+        tags: ['auth'],
+        summary: 'Change the signed-in user’s name or email',
+        description:
+          'A new email needs the current password and must not belong to another account. Demo accounts cannot be changed.',
+        security: [{ bearerAuth: [] }],
+        body: updateProfileRequestSchema,
+        response: { 200: currentUserResponseSchema, 409: apiErrorSchema, ...errorResponses },
+      },
+    },
+    async (request): Promise<CurrentUserResponse> => {
+      const { userId } = authOf(request);
+      await updateProfile(app.db, userId, request.body, env.PROTECTED_ACCOUNT_EMAILS);
+      return loadCurrentUser(app.db, userId);
+    },
+  );
+
+  app.put(
+    '/password',
+    {
+      config: authLimit,
+      preHandler: app.authenticate,
+      schema: {
+        tags: ['auth'],
+        summary: 'Change the password',
+        description:
+          'Requires the current password. Every other session ends; this one carries on. Demo accounts cannot be changed.',
+        security: [{ bearerAuth: [] }],
+        body: changePasswordRequestSchema,
+        response: { 204: z.null(), ...errorResponses },
+      },
+    },
+    async (request, reply) => {
+      await changePassword(app.db, authOf(request), request.body, env.PROTECTED_ACCOUNT_EMAILS);
+      request.log.info({ userId: authOf(request).userId }, 'Password changed');
+      return reply.status(204).send(null);
+    },
+  );
+
+  app.post(
+    '/forgot-password',
+    {
+      config: authLimit,
+      schema: {
+        tags: ['auth'],
+        summary: 'Email a link to choose a new password',
+        description:
+          'Always answers 204, whether or not the email has an account, so it cannot be used to find out who has one. The link works once, for an hour.',
+        body: forgotPasswordRequestSchema,
+        response: { 204: z.null(), ...errorResponses },
+      },
+    },
+    async (request, reply) => {
+      const reset = await requestPasswordReset(
+        app.db,
+        request.body.email,
+        env.PROTECTED_ACCOUNT_EMAILS,
+      );
+      if (reset && !mailer) {
+        request.log.warn('Password reset requested, but email is not set up (RESEND_API_KEY)');
+      } else if (reset && mailer) {
+        try {
+          await mailer(
+            passwordResetEmail({
+              to: reset.user.email,
+              name: reset.user.name,
+              link: `${webAppUrl}/reset-password/${reset.token}`,
+              language: request.body.language,
+            }),
+          );
+        } catch (error) {
+          // The same answer as ever: the reader can ask again.
+          request.log.warn({ err: error }, 'password reset email not sent');
+        }
+      }
+      return reply.status(204).send(null);
+    },
+  );
+
+  app.post(
+    '/reset-password',
+    {
+      config: authLimit,
+      schema: {
+        tags: ['auth'],
+        summary: 'Choose a new password with a reset link',
+        description:
+          'The link works once and for an hour. Every session of the account ends; the reader signs in with the new password.',
+        body: resetPasswordRequestSchema,
+        response: { 204: z.null(), ...errorResponses },
+      },
+    },
+    async (request, reply) => {
+      await resetPassword(app.db, request.body);
       clearRefreshCookie(reply);
       return reply.status(204).send(null);
     },

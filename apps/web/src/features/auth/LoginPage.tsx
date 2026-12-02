@@ -17,6 +17,7 @@ const signOutNotices = {
   expired: { tone: 'warning', text: 'expired' },
   'signed-out': { tone: 'neutral', text: 'signedOut' },
   deleted: { tone: 'neutral', text: 'accountDeleted' },
+  'password-reset': { tone: 'neutral', text: 'passwordReset' },
 } as const;
 
 export function LoginPage() {
@@ -72,6 +73,12 @@ export function LoginPage() {
           error={form.errors.password}
           {...form.register('password')}
         />
+        <Link
+          to="/forgot-password"
+          className="-mt-2 self-end text-body-sm text-muted underline decoration-1 underline-offset-4 hover:text-ink"
+        >
+          {m.forgot}
+        </Link>
 
         <Button
           type="submit"

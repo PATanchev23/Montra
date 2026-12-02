@@ -7,6 +7,8 @@ import { useLogout } from '../api/auth';
 import { restoreSession } from '../api/session';
 import { Providers } from '../app/Providers';
 import { AuthLayout } from '../features/auth/AuthLayout';
+import { ForgotPasswordPage } from '../features/auth/ForgotPasswordPage';
+import { ResetPasswordPage } from '../features/auth/ResetPasswordPage';
 import { useSignedInUser } from '../features/auth/currentUser';
 import { GuestOnly, RequireAuth, RequireBusiness } from '../features/auth/guards';
 import { LoginPage } from '../features/auth/LoginPage';
@@ -42,9 +44,14 @@ export function renderApp(path: string, page: ReactElement = <AppPage />) {
                 children: [
                   { path: 'login', element: <LoginPage /> },
                   { path: 'register', element: <RegisterPage /> },
+                  { path: 'forgot-password', element: <ForgotPasswordPage /> },
                 ],
               },
             ],
+          },
+          {
+            element: <AuthLayout />,
+            children: [{ path: 'reset-password/:token', element: <ResetPasswordPage /> }],
           },
           {
             element: <RequireAuth />,

@@ -3,15 +3,26 @@ import {
   authResponseSchema,
   currentUserResponseSchema,
   type AuthResponse,
+  type ChangePasswordRequest,
   type CurrentUserResponse,
   type DeleteAccountRequest,
+  type ForgotPasswordRequest,
   type LoginRequest,
   type RegisterRequest,
+  type ResetPasswordRequest,
+  type UpdateProfileRequest,
 } from '@montra/shared';
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
 import { apiRequest } from './client';
-import { authorizedRequest, endDeletedSession, signIn, signOut, useSession } from './session';
+import {
+  authorizedRequest,
+  endDeletedSession,
+  endSessionAfterPasswordReset,
+  signIn,
+  signOut,
+  useSession,
+} from './session';
 
 const AUTH = `${API_PREFIX}/auth`;
 
@@ -78,6 +89,50 @@ export function useDeleteAccount() {
     mutationFn: async (input: DeleteAccountRequest) => {
       await authorizedRequest(`${AUTH}/me`, { method: 'DELETE', body: input, schema: z.unknown() });
       endDeletedSession();
+    },
+  });
+}
+
+/** Saves the name and email; the profile everywhere updates from the answer. */
+export function useUpdateProfile() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: UpdateProfileRequest) =>
+      authorizedRequest(`${AUTH}/me`, {
+        method: 'PATCH',
+        body: input,
+        schema: currentUserResponseSchema,
+      }),
+    onSuccess: (me) => queryClient.setQueryData(authKeys.me, me),
+  });
+}
+
+/** A new password; the server signs out every other device, this one stays. */
+export function useChangePassword() {
+  return useMutation({
+    mutationFn: (input: ChangePasswordRequest) =>
+      authorizedRequest(`${AUTH}/password`, { method: 'PUT', body: input, schema: z.unknown() }),
+  });
+}
+
+/** Asks for a reset link by email. Answers the same whether or not the email has an account. */
+export function useForgotPassword() {
+  return useMutation({
+    mutationFn: (input: ForgotPasswordRequest) =>
+      apiRequest(`${AUTH}/forgot-password`, { method: 'POST', body: input, schema: z.unknown() }),
+  });
+}
+
+/** Sets the password from a reset link, then signs out everywhere: sign-in comes next. */
+export function useResetPassword() {
+  return useMutation({
+    mutationFn: async (input: ResetPasswordRequest) => {
+      await apiRequest(`${AUTH}/reset-password`, {
+        method: 'POST',
+        body: input,
+        schema: z.unknown(),
+      });
+      endSessionAfterPasswordReset();
     },
   });
 }

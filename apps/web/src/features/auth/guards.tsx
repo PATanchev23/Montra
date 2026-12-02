@@ -55,7 +55,9 @@ export function RequireAuth() {
     // After an explicit sign-out (or deleting the account) the next sign-in
     // starts fresh on the dashboard.
     const startFresh =
-      session.signOutReason === 'signed-out' || session.signOutReason === 'deleted';
+      session.signOutReason === 'signed-out' ||
+      session.signOutReason === 'deleted' ||
+      session.signOutReason === 'password-reset';
     const state = startFresh ? undefined : { from: location };
     return <Navigate to="/login" replace state={state} />;
   }

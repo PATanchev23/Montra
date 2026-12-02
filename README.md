@@ -52,8 +52,8 @@ credentials are set in `apps/api/.env`. Nothing is hard-coded or committed.
 
 Passwords must be 10–128 characters. Re-running the seed is safe: it updates names and roles and
 re-hashes a password only when its configured value changes.
-The API reads the two emails as well and refuses to delete either account, so every judge finds
-the demo intact.
+The API reads the two emails as well and refuses to change or delete either account (name, email,
+password, password reset), so every judge finds the demo intact.
 
 ### Authentication
 
@@ -67,6 +67,18 @@ when onboarding completes.
 limited like login). It ends every session and deletes each business the user owns alone, with all
 of its transactions and imports; a business with another owner is kept. Users reach it from
 Settings → Delete account.
+
+**Profile and password (Settings → Profile).** `PATCH /auth/me` saves the name and email; a new
+email also needs the current password and must not belong to another account. `PUT /auth/password`
+changes the password with the current one, keeps this session and signs out every other device.
+
+**Forgotten password.** "Forgot password?" on the sign-in page asks `POST /auth/forgot-password`,
+which emails a link (`/reset-password/<token>`, in the reader's language) through Resend when
+`RESEND_API_KEY` is set. It answers the same whether or not the email has an account. The link
+works once, for 60 minutes, and only its hash is stored; asking again retires the earlier link.
+`POST /auth/reset-password` sets the new password and ends every session, and sign-in says the
+password has changed. Ended sessions are deleted rather than revoked, so an old device is simply
+signed out instead of setting off the stolen-token check.
 
 | Variable                                        | Default    | Notes                                                  |
 | ----------------------------------------------- | ---------- | ------------------------------------------------------ |
