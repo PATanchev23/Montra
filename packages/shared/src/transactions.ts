@@ -107,6 +107,10 @@ export const transactionSchema = z.object({
   externalId: z.string().nullable(),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
+  /** Who recorded it, by hand or by confirming its import; null when not known. */
+  createdBy: z.object({ id: z.string(), name: z.string() }).nullable(),
+  /** Who last edited it; null when nobody has (or it is not known). */
+  updatedBy: z.object({ id: z.string(), name: z.string() }).nullable(),
 });
 export type Transaction = z.infer<typeof transactionSchema>;
 

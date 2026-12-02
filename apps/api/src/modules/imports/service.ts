@@ -382,6 +382,8 @@ export async function confirmImport(
   businessId: string,
   importId: string,
   includePossibleDuplicates: number[],
+  /** Who confirms it: the imported transactions are recorded by them. */
+  actorId: string,
 ): Promise<ImportDetail> {
   const row = await withImportLock(db, businessId, async (tx) => {
     await expireStale(tx, businessId);
@@ -427,6 +429,7 @@ export async function confirmImport(
         externalId: transaction!.externalId,
         importSource: batch.source,
         importBatchId: batch.id,
+        createdById: actorId,
       })),
       // Only external ids can conflict; such a record was imported meanwhile.
       skipDuplicates: true,

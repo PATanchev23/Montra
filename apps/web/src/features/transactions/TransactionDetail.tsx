@@ -77,8 +77,16 @@ function Details({
             <span className="font-mono text-[12px] text-ink-2">{t.externalId}</span>
           </Row>
         )}
-        <Row label={m.recorded}>{timestamp(t.createdAt)}</Row>
-        {t.updatedAt !== t.createdAt && <Row label={m.lastChanged}>{timestamp(t.updatedAt)}</Row>}
+        <Row label={m.recorded}>
+          {timestamp(t.createdAt)}
+          {t.createdBy && <span className="text-muted"> · {m.by(t.createdBy.name)}</span>}
+        </Row>
+        {(t.updatedBy || t.updatedAt !== t.createdAt) && (
+          <Row label={m.lastChanged}>
+            {timestamp(t.updatedAt)}
+            {t.updatedBy && <span className="text-muted"> · {m.by(t.updatedBy.name)}</span>}
+          </Row>
+        )}
       </dl>
 
       {canEdit ? (

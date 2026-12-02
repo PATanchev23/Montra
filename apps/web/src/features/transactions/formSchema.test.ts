@@ -21,6 +21,8 @@ const saved: Transaction = {
   externalId: null,
   createdAt: '2026-10-02T09:00:00.000Z',
   updatedAt: '2026-10-02T09:00:00.000Z',
+  createdBy: null,
+  updatedBy: null,
 };
 
 const messageOf = (text: string) => amountTextSchema.safeParse(text).error?.issues[0]?.message;

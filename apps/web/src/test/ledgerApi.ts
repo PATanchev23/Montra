@@ -69,9 +69,14 @@ export function transaction(overrides: Partial<Transaction> & { id: string }): T
     externalId: null,
     createdAt: '2026-10-01T08:00:00.000Z',
     updatedAt: '2026-10-01T08:00:00.000Z',
+    createdBy: null,
+    updatedBy: null,
     ...overrides,
   };
 }
+
+/** The signed-in fake user, as the API names who recorded or edited a transaction. */
+const ME = { id: 'user-1', name: 'Ana Petrova' };
 
 export interface LedgerOptions {
   role?: MembershipRole;
@@ -512,7 +517,7 @@ export function ledgerServer(options: LedgerOptions = {}) {
           );
         }
         const { currency: _currency, ...fields } = body.data;
-        const created = transaction({ id: `new-${nextId++}`, ...fields });
+        const created = transaction({ id: `new-${nextId++}`, ...fields, createdBy: ME });
         state.transactions.push(created);
         return jsonResponse(created, 201);
       },
@@ -532,6 +537,7 @@ export function ledgerServer(options: LedgerOptions = {}) {
           ...state.transactions[index]!,
           ...Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined)),
           updatedAt: '2026-11-09T10:00:00.000Z',
+          updatedBy: ME,
         };
         state.transactions[index] = updated;
         return jsonResponse(updated);

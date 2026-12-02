@@ -93,3 +93,35 @@ export const receivedInvitationsResponseSchema = z.object({
 export const invitationTokenSchema = z
   .string()
   .regex(/^[A-Za-z0-9_-]{43}$/, 'Not an invitation link.');
+
+/**
+ * One client firm at a glance, for an accountant's Clients page: its cash,
+ * this month so far, the last change to its books, and what needs looking at.
+ */
+export const clientOverviewSchema = z.object({
+  business: membershipSummarySchema.shape.business,
+  role: membershipRoleSchema,
+  /** The bank balance today, as the cash flow page shows it. */
+  balanceCents: z.int(),
+  /** This month so far. */
+  monthIncomeCents: z.int(),
+  monthExpenseCents: z.int(),
+  transactionCount: z.int(),
+  /** The latest transaction recorded or edited, and by whom (null when not known). */
+  lastActivity: z
+    .object({
+      at: z.iso.datetime(),
+      by: z.string().nullable(),
+      kind: z.enum(['ADDED', 'EDITED']),
+    })
+    .nullable(),
+  alerts: z.object({
+    /** The lowest projected balance in the next 90 days, when it falls under the warning level (or below zero without one). */
+    lowBalance: z.object({ cents: z.int(), date: z.iso.date() }).nullable(),
+    /** Budgets already over their limit this month. */
+    overBudget: z.int().min(0),
+  }),
+});
+export type ClientOverview = z.infer<typeof clientOverviewSchema>;
+
+export const clientsResponseSchema = z.object({ clients: z.array(clientOverviewSchema) });

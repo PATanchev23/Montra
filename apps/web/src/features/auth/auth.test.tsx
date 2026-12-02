@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { resetSessionForTests } from '../../api/session';
@@ -21,6 +21,7 @@ const LOGOUT = 'POST /api/v1/auth/logout';
 const ME = 'GET /api/v1/auth/me';
 const ONBOARDING = 'GET /api/v1/onboarding';
 const INVITATIONS = 'GET /api/v1/invitations';
+const CLIENTS = 'GET /api/v1/clients';
 
 const noSession = () =>
   apiError(401, 'INVALID_REFRESH_TOKEN', 'Your session has ended. Sign in again.');
@@ -323,6 +324,7 @@ describe('registration form', () => {
       [REGISTER]: () => jsonResponse(authBody(created), 201),
       [ME]: () => jsonResponse(created),
       [INVITATIONS]: () => jsonResponse({ invitations: [] }),
+      [CLIENTS]: () => jsonResponse({ clients: [] }),
     });
     const router = renderApp('/register');
 
@@ -344,6 +346,69 @@ describe('registration form', () => {
     });
   });
 
+  it('shows each client at a glance, the ones needing attention first', async () => {
+    const firm = profile().memberships[0]!;
+    const quiet = {
+      role: 'ACCOUNTANT' as const,
+      business: { ...firm.business, id: 'biz-quiet', slug: 'quiet', name: 'Quiet Bakery' },
+    };
+    const busy = { ...firm, role: 'ACCOUNTANT' as const };
+    const me = profile({
+      user: {
+        id: 'user-3',
+        email: 'anna@books.example',
+        name: 'Anna Ivanova',
+        accountType: 'ACCOUNTANT',
+      },
+      memberships: [quiet, busy],
+    });
+    mockApi({
+      [REFRESH]: () => jsonResponse(authBody(me)),
+      [ME]: () => jsonResponse(me),
+      [INVITATIONS]: () => jsonResponse({ invitations: [] }),
+      [CLIENTS]: () =>
+        jsonResponse({
+          clients: [
+            {
+              business: quiet.business,
+              role: 'ACCOUNTANT',
+              balanceCents: 250_000,
+              monthIncomeCents: 90_000,
+              monthExpenseCents: 40_000,
+              transactionCount: 12,
+              lastActivity: { at: '2026-11-08T10:00:00.000Z', by: 'Anna Ivanova', kind: 'ADDED' },
+              alerts: { lowBalance: null, overBudget: 0 },
+            },
+            {
+              business: busy.business,
+              role: 'ACCOUNTANT',
+              balanceCents: 120_000,
+              monthIncomeCents: 50_000,
+              monthExpenseCents: 80_000,
+              transactionCount: 40,
+              lastActivity: { at: '2026-11-07T10:00:00.000Z', by: 'Olga Owner', kind: 'EDITED' },
+              alerts: { lowBalance: { cents: -30_000, date: '2026-11-25' }, overBudget: 2 },
+            },
+          ],
+        }),
+    });
+    renderApp('/clients');
+
+    expect(await screen.findByText('1 client needs attention')).toBeInTheDocument();
+    const rows = within(screen.getByRole('region', { name: 'Your clients' })).getAllByRole(
+      'listitem',
+    );
+    // TechStore needs attention, so it comes first.
+    expect(rows[0]).toHaveTextContent('TechStore');
+    expect(rows[0]).toHaveTextContent('Balance today€1,200');
+    expect(rows[0]).toHaveTextContent('Last edit 7 Nov by Olga Owner');
+    expect(within(rows[0]!).getByText('Balance falls to −€300 on 25 Nov')).toBeInTheDocument();
+    expect(within(rows[0]!).getByText('2 budgets over their limits')).toBeInTheDocument();
+    expect(rows.at(-1)).toHaveTextContent('Quiet Bakery');
+    expect(rows.at(-1)).toHaveTextContent('Last entry 8 Nov by Anna Ivanova');
+    expect(rows.at(-1)).toHaveTextContent('Nothing needs attention');
+  });
+
   it('accepts an invitation from the clients page and opens the firm', async () => {
     let joined = false;
     const firm = profile().memberships[0]!;
@@ -361,6 +426,7 @@ describe('registration form', () => {
     const api = mockApi({
       [REFRESH]: () => jsonResponse(authBody(me())),
       [ME]: () => jsonResponse(me()),
+      [CLIENTS]: () => jsonResponse({ clients: [] }),
       [INVITATIONS]: () =>
         jsonResponse({
           invitations: joined

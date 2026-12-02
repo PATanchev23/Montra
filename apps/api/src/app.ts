@@ -19,7 +19,7 @@ import type { Env } from './config/env';
 import { AppError } from './lib/app-error';
 import { openAiModel, type AssistantModel } from './modules/assistant/model';
 import { assistantRoutes } from './modules/assistant/routes';
-import { invitationRoutes, memberRoutes } from './modules/members/routes';
+import { clientRoutes, invitationRoutes, memberRoutes } from './modules/members/routes';
 import { authRoutes } from './modules/auth/routes';
 import { billingRoutes } from './modules/billing/routes';
 import { businessRoutes } from './modules/businesses/routes';
@@ -155,6 +155,7 @@ export async function buildApp(env: Env, dependencies: AppDependencies = {}) {
   await app.register(financeRoutes, { prefix: `${API_PREFIX}/businesses/:businessId` });
   await app.register(memberRoutes, { prefix: `${API_PREFIX}/businesses/:businessId`, env });
   await app.register(invitationRoutes, { prefix: `${API_PREFIX}/invitations` });
+  await app.register(clientRoutes, { prefix: `${API_PREFIX}/clients` });
   await app.register(assistantRoutes, {
     prefix: `${API_PREFIX}/businesses/:businessId/assistant`,
     model: assistantModel,

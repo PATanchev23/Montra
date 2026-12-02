@@ -5,7 +5,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { resetSessionForTests } from '../../api/session';
 import { useUiStore } from '../../stores/ui';
 import { apiError, jsonResponse } from '../../test/authApi';
-import { ledgerServer } from '../../test/ledgerApi';
+import { ledgerServer, transaction } from '../../test/ledgerApi';
 import { polyfillRadix, renderTransactions } from '../../test/renderTransactions';
 import { useCurrentMembership } from '../auth/currentUser';
 import { PeopleSection } from './PeopleSection';
@@ -173,6 +173,35 @@ describe('people with access, for the accountant', () => {
     const dialog = await screen.findByRole('alertdialog', { name: 'Leave TechStore?' });
     await u.click(within(dialog).getByRole('button', { name: 'Leave this business' }));
     await waitFor(() => expect(store.removed).toEqual(['user-1']));
+  });
+
+  it('shows who recorded each transaction, and who last edited it', async () => {
+    ledgerServer({
+      role: 'ACCOUNTANT',
+      transactions: [
+        transaction({
+          id: 'tx-1',
+          description: 'Printer paper',
+          category: 'Office',
+          date: '2026-11-03',
+          createdAt: '2026-11-03T09:15:00.000Z',
+          updatedAt: '2026-11-04T16:40:00.000Z',
+          createdBy: { id: 'user-9', name: 'Anna Ivanova' },
+          updatedBy: { id: 'user-1', name: 'Ana Petrova' },
+        }),
+      ],
+    });
+    renderTransactions('/transactions?range=all');
+    const u = userEvent.setup();
+
+    // In the list, the first name of who recorded it, next to how.
+    const row = await screen.findByRole('row', { name: /Printer paper/ });
+    expect(row).toHaveTextContent('Manual · Anna');
+
+    await u.click(row);
+    const sheet = await screen.findByRole('dialog', { name: 'Transaction details' });
+    expect(within(sheet).getByText('· by Anna Ivanova')).toBeInTheDocument();
+    expect(within(sheet).getByText('· by Ana Petrova')).toBeInTheDocument();
   });
 
   it('can add transactions, as the owner can', async () => {

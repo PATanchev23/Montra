@@ -50,6 +50,9 @@ model User {
   onboarding  OnboardingProgress?
   imports     ImportBatch[]
   invitations Invitation[]
+
+  transactionsCreated Transaction[] @relation("TransactionCreatedBy")
+  transactionsUpdated Transaction[] @relation("TransactionUpdatedBy")
 }
 
 enum Plan {
@@ -227,10 +230,16 @@ model Transaction {
   /// The source system's own id (an External ID column in the file). Unique per
   /// business, so re-importing the same record is always recognised.
   externalId    String?
+  /// Who recorded it (by hand or by confirming an import), and who last edited
+  /// it. Null for records from before this was kept, and once that account is deleted.
+  createdById   String?
+  updatedById   String?
   createdAt     DateTime        @default(now()) @db.Timestamptz(3)
   updatedAt     DateTime        @updatedAt @db.Timestamptz(3)
 
   business    Business     @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  createdBy   User?        @relation("TransactionCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedBy   User?        @relation("TransactionUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
   /// Deleting an import's record keeps the transactions it created.
   importBatch ImportBatch? @relation(fields: [importBatchId], references: [id], onDelete: SetNull)
 

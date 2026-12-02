@@ -4,7 +4,10 @@ import {
   createInvitationResponseSchema,
   invitationPreviewSchema,
   membersResponseSchema,
+  clientsResponseSchema,
   receivedInvitationsResponseSchema,
+  todayIn,
+  transactionSchema,
 } from '@montra/shared';
 import { afterAll, describe, expect, it } from 'vitest';
 import type { App } from '../src/app';
@@ -47,7 +50,7 @@ describe('members and invitations', () => {
     });
     const call = (
       token: string,
-      method: 'GET' | 'POST' | 'PUT' | 'DELETE',
+      method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
       url: string,
       payload?: object,
     ) =>
@@ -357,5 +360,81 @@ describe('members and invitations', () => {
         (await call(late.token, 'GET', '/invitations')).json(),
       ).invitations,
     ).toEqual([]);
+  });
+
+  it('records who added and who last edited each transaction', async () => {
+    const { app, owner, call, biz, invite } = await setUp();
+    const anna = await signUp(app, 'Anna Accountant');
+    await call(anna.token, 'POST', `/invitations/${await invite(anna.email)}/accept`);
+
+    const added = transactionSchema.parse(
+      (
+        await call(anna.token, 'POST', `${biz}/transactions`, {
+          type: 'EXPENSE',
+          amountCents: 4_500,
+          description: 'Printer paper',
+          category: 'Office',
+          date: '2026-11-20',
+        })
+      ).json(),
+    );
+    expect(added).toMatchObject({
+      createdBy: { id: anna.userId, name: 'Anna Accountant' },
+      updatedBy: null,
+    });
+
+    const edited = transactionSchema.parse(
+      (
+        await call(owner.token, 'PATCH', `${biz}/transactions/${added.id}`, { amountCents: 5_000 })
+      ).json(),
+    );
+    expect(edited).toMatchObject({
+      createdBy: { name: 'Anna Accountant' },
+      updatedBy: { id: owner.userId, name: 'Olga Owner' },
+    });
+  });
+
+  it('shows each client firm at a glance: cash, this month, the last change and alerts', async () => {
+    const { app, business, call, biz, invite } = await setUp();
+    const anna = await signUp(app, 'Anna Accountant');
+    await call(anna.token, 'POST', `/invitations/${await invite(anna.email)}/accept`);
+    const today = todayIn('Europe/Sofia');
+    const add = (type: 'INCOME' | 'EXPENSE', amountCents: number, category: string, date = today) =>
+      call(anna.token, 'POST', `${biz}/transactions`, {
+        type,
+        amountCents,
+        description: `${category} ${amountCents}`,
+        category,
+        date,
+      });
+    // Income and spending today, a budget it already passes, and a warning level above the balance.
+    await add('INCOME', 100_000, 'Sales');
+    await add('EXPENSE', 30_000, 'Office');
+    await call(anna.token, 'PUT', `${biz}/budgets`, {
+      limits: [{ category: 'Office', limitCents: 20_000 }],
+    });
+    await call(anna.token, 'PUT', `${biz}/cash-settings`, {
+      balanceCents: null,
+      lowBalanceThresholdCents: 1_000_000,
+    });
+    // An outsider's firm never shows.
+    const other = await db.business.create({ data: fixtures.business({ name: 'Elsewhere' }) });
+
+    const res = await call(anna.token, 'GET', '/clients');
+    expect(res.statusCode, res.body).toBe(200);
+    const { clients } = clientsResponseSchema.parse(res.json());
+    expect(clients).toHaveLength(1);
+    expect(clients[0]).toMatchObject({
+      business: { id: business.id, name: 'Corner Shop' },
+      role: 'ACCOUNTANT',
+      balanceCents: 70_000,
+      monthIncomeCents: 100_000,
+      monthExpenseCents: 30_000,
+      transactionCount: 2,
+      lastActivity: { by: 'Anna Accountant', kind: 'ADDED' },
+      alerts: { overBudget: 1 },
+    });
+    expect(clients[0]!.alerts.lowBalance).not.toBeNull();
+    expect(clients.map((c) => c.business.id)).not.toContain(other.id);
   });
 });

@@ -265,6 +265,13 @@ A business can have more people than its owner. Each has a role:
 - **Accepting.** Opening the link asks the person to sign in or sign up (with that email), then
   shows who invited them, to which business and as what. Accepting adds the business to their
   business switcher.
+- **Each client at a glance.** The Clients page shows every firm with its balance today, money in
+  and out this month, the last entry or edit and who made it, and what needs looking at: a balance
+  falling under the warning level (or below zero) in the next 90 days, and budgets already over
+  their limit. Firms that need attention come first.
+- **Who changed what.** Every transaction records who recorded it (by hand, or by confirming its
+  import) and who last edited it. The transactions list shows the first name next to the source;
+  the transaction's details show both names with the times.
 - **Several clients.** An accountant switches between client firms with the business switcher.
   Client firms do not count towards the accountant's own plan: only businesses they own do.
 - **Removing and leaving.** The owner removes accountants and viewers; anyone but the owner can
@@ -277,6 +284,7 @@ A business can have more people than its owner. Each has a role:
 | `DELETE businesses/:id/members/:userId` | Remove someone (owner), or leave                                               |
 | `POST businesses/:id/invitations`       | Invite by email as accountant or viewer (owner); returns the link's token once |
 | `DELETE businesses/:id/invitations/:id` | Withdraw an invitation (owner)                                                 |
+| `GET clients`                           | Each business you can open at a glance: cash, this month, last change, alerts  |
 | `GET invitations`                       | Invitations waiting for the signed-in account's email                          |
 | `POST invitations/received/:id/accept`  | Accept one of them without its link (that email only)                          |
 | `GET invitations/:token`                | What an invitation offers, for the person holding the link                     |

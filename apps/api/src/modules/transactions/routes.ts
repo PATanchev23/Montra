@@ -72,7 +72,12 @@ export const transactionRoutes: FastifyPluginAsyncZod = async (app) => {
     },
     async (request, reply) => {
       const { businessId } = request.params;
-      const transaction = await createTransaction(app.db, businessId, request.body);
+      const transaction = await createTransaction(
+        app.db,
+        businessId,
+        request.body,
+        authOf(request).userId,
+      );
       reply.status(201);
       return transaction;
     },
@@ -129,7 +134,13 @@ export const transactionRoutes: FastifyPluginAsyncZod = async (app) => {
     },
     async (request) => {
       const { businessId, transactionId } = request.params;
-      return updateTransaction(app.db, businessId, transactionId, request.body);
+      return updateTransaction(
+        app.db,
+        businessId,
+        transactionId,
+        request.body,
+        authOf(request).userId,
+      );
     },
   );
 

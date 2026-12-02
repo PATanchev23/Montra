@@ -1,6 +1,7 @@
 import {
   acceptInvitationResponseSchema,
   API_PREFIX,
+  clientsResponseSchema,
   createInvitationResponseSchema,
   invitationPreviewSchema,
   membersResponseSchema,
@@ -21,6 +22,7 @@ export const memberKeys = {
   list: (businessId: string) => ['members', businessId] as const,
   invitation: (token: string) => ['invitation', token] as const,
   received: ['invitations', 'received'] as const,
+  clients: ['clients'] as const,
 };
 
 const base = (businessId: string) => `${API_PREFIX}/businesses/${encodeURIComponent(businessId)}`;
@@ -99,6 +101,15 @@ export function useAcceptInvitation(token: string) {
   });
 }
 
+/** Every business the account can open, at a glance (the Clients page). */
+export function useClients() {
+  return useQuery({
+    queryKey: memberKeys.clients,
+    queryFn: ({ signal }) =>
+      authorizedRequest(`${API_PREFIX}/clients`, { schema: clientsResponseSchema, signal }),
+  });
+}
+
 /** Invitations waiting for the signed-in account's email. */
 export function useReceivedInvitations() {
   return useQuery({
@@ -123,6 +134,7 @@ export function useAcceptReceivedInvitation() {
     onSuccess: () =>
       Promise.all([
         queryClient.invalidateQueries({ queryKey: memberKeys.received }),
+        queryClient.invalidateQueries({ queryKey: memberKeys.clients }),
         queryClient.invalidateQueries({ queryKey: authKeys.me }),
       ]),
   });

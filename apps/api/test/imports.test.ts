@@ -372,6 +372,13 @@ describe('imports API', () => {
       expect(
         saved.every((t) => t.importSource === 'GENERIC_CSV' && t.importBatchId === detail.batch.id),
       ).toBe(true);
+      // Recorded by whoever confirmed the import.
+      const owners = await db.membership.findMany({
+        where: { role: 'OWNER', businessId: saved[0]!.businessId },
+        select: { userId: true },
+      });
+      expect(owners).toHaveLength(1);
+      expect(new Set(saved.map((t) => t.createdById))).toEqual(new Set([owners[0]!.userId]));
     });
 
     it('asks for the date format when the dates could be read either way', async () => {

@@ -1,22 +1,116 @@
-import type { MembershipSummary } from '@montra/shared';
-import { ArrowRight, Copy, LogOut, MailOpen, Users } from 'lucide-react';
+import type { ClientOverview, MembershipSummary } from '@montra/shared';
+import { AlertTriangle, ArrowRight, Copy, LogOut, MailOpen, Users } from 'lucide-react';
 import { useId } from 'react';
 import { useNavigate } from 'react-router';
 import { useLogout } from '../../api/auth';
 import { errorMessage } from '../../api/client';
-import { useAcceptReceivedInvitation, useReceivedInvitations } from '../../api/members';
+import { useAcceptReceivedInvitation, useClients, useReceivedInvitations } from '../../api/members';
 import { Logo } from '../../components/Logo';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { Panel, PanelHeader } from '../../components/ui/Panel';
 import { EmptyState, ErrorState, Skeleton } from '../../components/ui/States';
-import { useMessages } from '../../i18n';
-import { formatDate } from '../../lib/format';
+import { useMessages, type Translation } from '../../i18n';
+import { formatDate, money } from '../../lib/format';
 import { showToast } from '../../stores/toasts';
 import { useUiStore } from '../../stores/ui';
 import { firstName } from '../auth/access';
 import { useSignedInUser } from '../auth/currentUser';
 import { memberMessages } from './messages';
+
+type M = Translation<(typeof memberMessages)['en']>;
+
+/** How many things about a client need looking at. */
+const attention = (c: ClientOverview) => (c.alerts.lowBalance ? 1 : 0) + c.alerts.overBudget;
+
+/**
+ * One client at a glance: its cash today, this month so far, the last
+ * change to its books and by whom, and anything that needs looking at.
+ * While the figures load, the firm is listed without them.
+ */
+function ClientRow({
+  membership,
+  overview,
+  m,
+  roles,
+  onOpen,
+}: {
+  membership: MembershipSummary;
+  overview: ClientOverview | undefined;
+  m: M['clients'];
+  roles: M['people']['roles'];
+  onOpen: () => void;
+}) {
+  const fmt = (cents: number) =>
+    money(cents, { decimals: 0, currency: membership.business.currency });
+  const last = overview?.lastActivity;
+  const low = overview?.alerts.lowBalance;
+  const over = overview?.alerts.overBudget ?? 0;
+  return (
+    <li className="flex flex-col gap-3 py-4 sm:flex-row sm:items-start sm:justify-between">
+      <div className="min-w-0 flex-1">
+        <p className="flex flex-wrap items-center gap-2">
+          <span className="truncate text-body font-medium text-ink">
+            {membership.business.name}
+          </span>
+          <Badge>{roles[membership.role]}</Badge>
+        </p>
+        {overview ? (
+          <>
+            <dl className="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-body-sm">
+              <div className="flex gap-1.5">
+                <dt className="text-muted">{m.balance}</dt>
+                <dd className="tabular font-medium text-ink">{fmt(overview.balanceCents)}</dd>
+              </div>
+              <div className="flex gap-1.5">
+                <dt className="text-muted">{m.thisMonth}</dt>
+                <dd className="tabular text-ink">
+                  <span className="sr-only">{m.moneyIn} </span>+{fmt(overview.monthIncomeCents)}
+                  <span className="text-muted"> / </span>
+                  <span className="sr-only">{m.moneyOut} </span>−{fmt(overview.monthExpenseCents)}
+                </dd>
+              </div>
+            </dl>
+            <p className="mt-1 text-caption text-muted">
+              {last
+                ? m.lastChange(
+                    formatDate(last.at.slice(0, 10), 'd MMM'),
+                    last.by,
+                    last.kind === 'EDITED',
+                  )
+                : m.noTransactions}
+            </p>
+            {low || over > 0 ? (
+              <ul className="mt-2 flex flex-wrap gap-1.5">
+                {low && (
+                  <li>
+                    <Badge tone="negative">
+                      <AlertTriangle aria-hidden className="size-3" />
+                      {m.lowBalance(fmt(low.cents), formatDate(low.date, 'd MMM'))}
+                    </Badge>
+                  </li>
+                )}
+                {over > 0 && (
+                  <li>
+                    <Badge tone="warning">{m.overBudget(over)}</Badge>
+                  </li>
+                )}
+              </ul>
+            ) : (
+              <p className="mt-2 text-caption text-muted">{m.allClear}</p>
+            )}
+          </>
+        ) : (
+          <Skeleton className="mt-2 h-10 max-w-sm" />
+        )}
+      </div>
+      <Button size="sm" aria-label={m.openFirm(membership.business.name)} onClick={onOpen}>
+        {m.open}
+        <ArrowRight />
+      </Button>
+    </li>
+  );
+}
 
 /**
  * An accountant's home: the firms they keep the books for, and the
@@ -30,6 +124,7 @@ export function ClientsPage() {
   const { user, memberships } = useSignedInUser();
   const setBusinessId = useUiStore((s) => s.setBusinessId);
   const received = useReceivedInvitations();
+  const clients = useClients();
   const accept = useAcceptReceivedInvitation();
   const logout = useLogout();
   const id = useId();
@@ -57,6 +152,14 @@ export function ClientsPage() {
   };
 
   const invitations = received.data?.invitations ?? [];
+  const byId = new Map(clients.data?.clients.map((c) => [c.business.id, c]));
+  // The clients that need looking at first; otherwise in the order they were joined.
+  const ordered = [...memberships].sort((a, b) => {
+    const x = byId.get(a.business.id);
+    const y = byId.get(b.business.id);
+    return (y ? attention(y) : 0) - (x ? attention(x) : 0);
+  });
+  const needing = [...byId.values()].filter((c) => attention(c) > 0).length;
 
   return (
     <div className="min-h-dvh bg-canvas">
@@ -141,7 +244,11 @@ export function ClientsPage() {
         )}
 
         <Panel className="p-5" aria-labelledby={`${id}-clients`}>
-          <PanelHeader id={`${id}-clients`} title={m.title} />
+          <PanelHeader
+            id={`${id}-clients`}
+            title={m.title}
+            description={needing > 0 ? m.needsAttention(needing) : undefined}
+          />
           {memberships.length === 0 ? (
             <EmptyState
               icon={Users}
@@ -156,34 +263,25 @@ export function ClientsPage() {
               className="py-10"
             />
           ) : (
-            <ul className="mt-3 divide-y divide-line-soft">
-              {memberships.map((membership) => (
-                <li
-                  key={membership.business.id}
-                  className="flex flex-wrap items-center justify-between gap-3 py-3"
-                >
-                  <div className="min-w-0">
-                    <p className="truncate text-body font-medium text-ink">
-                      {membership.business.name}
-                    </p>
-                    <p className="text-caption text-muted">
-                      {m.as(t.people.roles[membership.role])} · {membership.business.currency}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Badge>{t.people.roles[membership.role]}</Badge>
-                    <Button
-                      size="sm"
-                      aria-label={m.openFirm(membership.business.name)}
-                      onClick={() => open(membership)}
-                    >
-                      {m.open}
-                      <ArrowRight />
-                    </Button>
-                  </div>
-                </li>
-              ))}
-            </ul>
+            <>
+              {clients.isError && !clients.data && (
+                <p role="alert" className="mt-2 text-body-sm text-negative">
+                  {m.clientsError}
+                </p>
+              )}
+              <ul className="mt-1 divide-y divide-line-soft">
+                {ordered.map((membership) => (
+                  <ClientRow
+                    key={membership.business.id}
+                    membership={membership}
+                    overview={byId.get(membership.business.id)}
+                    m={m}
+                    roles={t.people.roles}
+                    onOpen={() => open(membership)}
+                  />
+                ))}
+              </ul>
+            </>
           )}
         </Panel>
       </main>

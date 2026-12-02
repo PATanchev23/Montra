@@ -129,7 +129,10 @@ describe('transactions API', () => {
         amountCents: 13_500,
         type: 'EXPENSE',
         updatedAt: expect.any(String),
+        // The owner recorded it and edited it: both are kept.
+        updatedBy: created.createdBy,
       });
+      expect(created.createdBy).toMatchObject({ id: expect.any(String), name: expect.any(String) });
 
       expect((await request('DELETE', url, ctx.owner.token)).statusCode).toBe(204);
       expect((await request('GET', url, ctx.owner.token)).statusCode).toBe(404);

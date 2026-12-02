@@ -1,6 +1,7 @@
 import {
   acceptInvitationResponseSchema,
   apiErrorSchema,
+  clientsResponseSchema,
   createInvitationRequestSchema,
   createInvitationResponseSchema,
   invitationPreviewSchema,
@@ -14,6 +15,7 @@ import type { Env } from '../../config/env';
 import { AppError } from '../../lib/app-error';
 import { authOf } from '../../plugins/auth';
 import { ownerOnly, requireMembership } from '../businesses/access';
+import { clientOverviews } from './clients';
 import {
   acceptInvitation,
   acceptReceivedInvitation,
@@ -224,5 +226,22 @@ export const invitationRoutes: FastifyPluginAsyncZod = async (app) => {
     },
     async (request) =>
       acceptInvitation(app.db, request.params.token, await signedIn(authOf(request).userId)),
+  );
+};
+
+/** /clients: every business the signed-in account can open, at a glance (an accountant's home). */
+export const clientRoutes: FastifyPluginAsyncZod = async (app) => {
+  app.addHook('onRequest', app.authenticate);
+  app.get(
+    '/',
+    {
+      schema: {
+        tags,
+        summary: 'Each business you can open: its cash, this month, the last change and its alerts',
+        security,
+        response: { 200: clientsResponseSchema, ...errors },
+      },
+    },
+    async (request) => ({ clients: await clientOverviews(app.db, authOf(request).userId) }),
   );
 };

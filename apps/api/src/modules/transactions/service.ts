@@ -32,6 +32,8 @@ export const transactionSelect = {
   externalId: true,
   createdAt: true,
   updatedAt: true,
+  createdBy: { select: { id: true, name: true } },
+  updatedBy: { select: { id: true, name: true } },
 } as const;
 
 type TransactionRow = TransactionGetPayload<{ select: typeof transactionSelect }>;
@@ -160,29 +162,33 @@ export async function getTransaction(
   return toTransaction(row);
 }
 
+/** Records a transaction, and who recorded it. */
 export async function createTransaction(
   db: Db,
   businessId: string,
   { currency, date, ...fields }: CreateTransactionRequest,
+  actorId: string,
 ): Promise<Transaction> {
   await assertBusinessCurrency(db, businessId, currency);
   const row = await db.transaction.create({
-    data: { ...fields, date: toDbDate(date), businessId },
+    data: { ...fields, date: toDbDate(date), businessId, createdById: actorId },
     select: transactionSelect,
   });
   return toTransaction(row);
 }
 
+/** Changes a transaction, and records who changed it last. */
 export async function updateTransaction(
   db: Db,
   businessId: string,
   transactionId: string,
   { currency, date, ...fields }: UpdateTransactionRequest,
+  actorId: string,
 ): Promise<Transaction> {
   await assertBusinessCurrency(db, businessId, currency);
   const { count } = await db.transaction.updateMany({
     where: { id: transactionId, businessId },
-    data: { ...fields, ...(date && { date: toDbDate(date) }) },
+    data: { ...fields, ...(date && { date: toDbDate(date) }), updatedById: actorId },
   });
   if (count === 0) throw notFound();
   return getTransaction(db, businessId, transactionId);

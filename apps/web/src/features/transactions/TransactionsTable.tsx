@@ -8,6 +8,7 @@ import { entryType, sourceName, typeLabel } from './display';
 import { transactionMessages } from './messages';
 import { TypeIcon } from './TypeIcon';
 import type { SortKey } from './useTransactionFilters';
+import { firstName } from '../auth/access';
 
 function SortButton({
   column,
@@ -115,6 +116,8 @@ export function TransactionsTable({
       </td>
       <td className={cn(cell, 'hidden text-[12px] whitespace-nowrap text-muted lg:table-cell')}>
         {t.importSource ? sourceName(t.importSource) : t$.manual}
+        {/* Who recorded it: with an accountant in the books, it is worth knowing. */}
+        {t.createdBy && <span> · {firstName(t.createdBy.name)}</span>}
       </td>
       <td className={cn(cell, 'text-right text-[14px]')}>
         <Amount cents={t.amountCents} type={entryType(t.type)} currency={currency} />

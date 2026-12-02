@@ -114,6 +114,7 @@ export const transactionMessages = defineMessages(
       externalId: 'External ID',
       recorded: 'Recorded',
       lastChanged: 'Last changed',
+      by: (name: string) => `by ${name}`,
       edit: 'Edit',
       delete: 'Delete',
       viewOnly:
@@ -244,6 +245,7 @@ export const transactionMessages = defineMessages(
       externalId: 'Външен идентификатор',
       recorded: 'Записана',
       lastChanged: 'Последна промяна',
+      by: (name: string) => `от ${name}`,
       edit: 'Редактирай',
       delete: 'Изтрий',
       viewOnly:

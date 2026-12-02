@@ -190,6 +190,7 @@ export const importRoutes: FastifyPluginAsyncZod = async (app) => {
         businessId,
         importId,
         request.body?.includePossibleDuplicates ?? [],
+        authOf(request).userId,
       );
     },
   );
