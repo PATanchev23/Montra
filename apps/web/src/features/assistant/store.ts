@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import type { AnswerData } from './steps';
 
 /** The questions Ask Montra can answer while it is in preview. */
 export type Intent = 'lowest' | 'due' | 'month' | 'budget';
@@ -12,8 +13,16 @@ export type ChatMessage =
       role: 'assistant';
       /** What it answers; `null` for a question it cannot answer yet. */
       intent: Intent | null;
-      /** `thinking` while the steps run; `stopped` when the reader cut it short. */
-      state: 'thinking' | 'done' | 'stopped';
+      /**
+       * `thinking` while the steps run; `stopped` when the reader cut it short;
+       * `failed` when the figures it needs could not be loaded.
+       */
+      state: 'thinking' | 'done' | 'stopped' | 'failed';
+      /**
+       * The figures it was answered from, kept once it is done, so a refetch
+       * never rewrites an answer already given.
+       */
+      data?: AnswerData;
       /** True until its words have streamed in once, so old answers never replay. */
       fresh: boolean;
     };
@@ -25,7 +34,8 @@ interface AssistantState {
   businessId: string | null;
   messages: ChatMessage[];
   ask: (businessId: string, text: string, intent: Intent | null) => string;
-  settle: (id: string, state: 'done' | 'stopped') => void;
+  /** Ends the thinking; `done` keeps the figures it was answered from. */
+  settle: (id: string, state: 'done' | 'stopped' | 'failed', data?: AnswerData) => void;
   markRead: (id: string) => void;
   reset: () => void;
 }
@@ -54,10 +64,12 @@ export const useAssistantStore = create<AssistantState>((set) => ({
     }));
     return answerId;
   },
-  settle: (messageId, next) =>
+  settle: (messageId, next, data) =>
     set((state) => ({
       messages: state.messages.map((m) =>
-        m.id === messageId && m.role === 'assistant' ? { ...m, state: next } : m,
+        m.id === messageId && m.role === 'assistant' && m.state === 'thinking'
+          ? { ...m, state: next, data: next === 'done' ? data : undefined }
+          : m,
       ),
     })),
   markRead: (messageId) =>

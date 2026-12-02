@@ -12,7 +12,7 @@ import { formatDate, money } from '../../lib/format';
 import { axisFormatter } from '../dashboard/axis';
 import { TypeIcon } from '../transactions/TypeIcon';
 import { assistantMessages } from './messages';
-import { closedMonths, dayMonth, monthName, type AnswerData } from './steps';
+import { closedMonths, dayMonth, duePayments, monthName, type AnswerData } from './steps';
 import type { Intent } from './store';
 
 type M = Translation<(typeof assistantMessages)['en']>;
@@ -92,17 +92,19 @@ function buildReply(intent: Intent, data: AnswerData, m: M): Reply {
     case 'due': {
       const items = cf.upcoming;
       if (items.length === 0) return { text: a.due.none };
-      const out = items.filter((u) => u.type === 'EXPENSE').reduce((s, u) => s + u.amountCents, 0);
-      const incoming = items
-        .filter((u) => u.type === 'INCOME')
-        .reduce((s, u) => s + u.amountCents, 0);
-      const largest = items.reduce((max, u) => (u.amountCents > max.amountCents ? u : max));
+      // Counted as the welcome counts it: payments going out, with money coming in beside them.
+      const { out, outCents, inCents } = duePayments(cf);
+      const largest = out.reduce<(typeof out)[number] | undefined>(
+        (max, u) => (!max || u.amountCents > max.amountCents ? u : max),
+        undefined,
+      );
       const shown = items.slice(0, 4);
       return {
-        text: `${a.due.summary(items.length, fmt(out), fmt(incoming))} ${a.due.largest(
-          largest.description,
-          dayMonth(largest.dueDate),
-        )}`,
+        text: [
+          out.length > 0 ? a.due.summary(out.length, fmt(outCents)) : a.due.nothingOut,
+          ...(largest ? [a.due.largest(largest.description, dayMonth(largest.dueDate))] : []),
+          ...(inCents > 0 ? [a.due.incoming(fmt(inCents))] : []),
+        ].join(' '),
         blocks: (
           <div>
             <ul className="divide-y divide-line-soft">

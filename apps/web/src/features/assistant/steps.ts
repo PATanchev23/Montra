@@ -50,3 +50,31 @@ export function isReady(intent: Intent | null, data: AnswerData) {
   if (!data.cashFlow) return false;
   return intent !== 'budget' || data.cashFlow.transactionCount === 0 || !!data.budgets;
 }
+
+/** Which requests have failed with nothing loaded to fall back on. */
+export interface Failures {
+  cashFlow: boolean;
+  budgets: boolean;
+}
+
+/**
+ * Whether the figures an answer needs could not be loaded, so it should offer
+ * to try again rather than wait for them.
+ */
+export function hasFailed(intent: Intent | null, data: AnswerData, failures: Failures) {
+  if (intent === null) return false;
+  if (failures.cashFlow) return true;
+  // An empty ledger answers a budget question without the budgets.
+  return intent === 'budget' && failures.budgets && data.cashFlow?.transactionCount !== 0;
+}
+
+/**
+ * What is due in the next 30 days, counted one way wherever it is told: the
+ * payments going out, and what is expected to come in beside them.
+ */
+export function duePayments(cashFlow: CashFlowResponse) {
+  const out = cashFlow.upcoming.filter((u) => u.type === 'EXPENSE');
+  const incoming = cashFlow.upcoming.filter((u) => u.type === 'INCOME');
+  const total = (items: typeof out) => items.reduce((sum, u) => sum + u.amountCents, 0);
+  return { out, outCents: total(out), inCents: total(incoming) };
+}

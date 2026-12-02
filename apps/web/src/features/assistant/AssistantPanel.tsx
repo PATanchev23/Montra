@@ -3,7 +3,6 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Dialog } from 'radix-ui';
 import {
   forwardRef,
-  useCallback,
   useEffect,
   useEffectEvent,
   useMemo,
@@ -22,11 +21,12 @@ import { cn } from '../../lib/cn';
 import { formatDate, greeting, money } from '../../lib/format';
 import { useMediaQuery } from '../../lib/useMediaQuery';
 import { primaryNav, secondaryNav } from '../../app/navigation';
+import { firstName } from '../auth/access';
 import { useCurrentMembership, useSignedInUser } from '../auth/currentUser';
 import { Answer } from './answers';
 import { assistantMessages } from './messages';
 import { PulseMark, type PulseMood } from './PulseMark';
-import { isReady, stepsFor, type AnswerData } from './steps';
+import { duePayments, hasFailed, isReady, stepsFor, type AnswerData, type Failures } from './steps';
 import { INTENTS, matchIntent, useAssistantStore, type ChatMessage, type Intent } from './store';
 
 const EASE = [0.22, 1, 0.36, 1] as const;
@@ -43,29 +43,29 @@ const ORDER: Record<string, Intent[]> = {
 /**
  * The top bar's way in: a capsule that breathes, so the assistant reads as
  * present on every page without asking for attention. On phones it is the
- * mark alone.
+ * mark alone, so only there does a tooltip name it.
  */
 const Launcher = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTMLButtonElement>>(
   function Launcher({ className, ...props }, ref) {
     const m = useMessages(assistantMessages);
-    return (
-      <Tooltip content={m.open}>
-        <button
-          ref={ref}
-          type="button"
-          aria-label={m.open}
-          className={cn(
-            'inline-flex h-10 shrink-0 cursor-pointer items-center justify-center gap-2.5 rounded-full text-body-sm font-medium text-ink transition-colors duration-150 select-none',
-            'w-10 bg-transparent hover:bg-hover data-[state=open]:bg-hover sm:w-auto sm:bg-hover sm:pr-4 sm:pl-3.5 sm:hover:bg-pressed sm:data-[state=open]:bg-pressed',
-            className,
-          )}
-          {...props}
-        >
-          <PulseMark size="sm" />
-          <span className="hidden sm:inline">{m.name}</span>
-        </button>
-      </Tooltip>
+    const labelled = useMediaQuery('(min-width: 640px)');
+    const button = (
+      <button
+        ref={ref}
+        type="button"
+        aria-label={m.open}
+        className={cn(
+          'inline-flex h-10 shrink-0 cursor-pointer items-center justify-center gap-2.5 rounded-full text-body-sm font-medium text-ink transition-colors duration-150 select-none',
+          'w-10 bg-transparent hover:bg-hover data-[state=open]:bg-hover sm:w-auto sm:bg-hover sm:pr-4 sm:pl-3.5 sm:hover:bg-pressed sm:data-[state=open]:bg-pressed',
+          className,
+        )}
+        {...props}
+      >
+        <PulseMark size="sm" />
+        <span className="hidden sm:inline">{m.name}</span>
+      </button>
     );
+    return labelled ? button : <Tooltip content={m.open}>{button}</Tooltip>;
   },
 );
 
@@ -112,7 +112,13 @@ function AssistantPanel({ beside, onClose }: { beside: boolean; onClose: () => v
     () => ({ cashFlow: cashFlow.data, budgets: budgets.data }),
     [cashFlow.data, budgets.data],
   );
-  const failed = cashFlow.isError && !cashFlow.data;
+  // A failure counts only with nothing loaded and nothing on the way: a failed refetch keeps
+  // the figures it had, and "Try again" waits for its refetch instead of failing at once.
+  const failures: Failures = {
+    cashFlow: cashFlow.isError && !cashFlow.data && !cashFlow.isFetching,
+    budgets: budgets.isError && !budgets.data && !budgets.isFetching,
+  };
+  const failed = failures.cashFlow;
 
   const all = useAssistantStore((s) => s.messages);
   const conversationOf = useAssistantStore((s) => s.businessId);
@@ -180,15 +186,12 @@ function AssistantPanel({ beside, onClose }: { beside: boolean; onClose: () => v
 
   const order = ORDER[location.pathname] ?? INTENTS;
 
-  const send = useCallback(
-    (text: string, intent: Intent | null) => {
-      if (busy) return;
-      ask(business.id, text, intent);
-      setDraft('');
-      if (input.current) input.current.style.height = '';
-    },
-    [ask, business.id, busy],
-  );
+  const send = (text: string, intent: Intent | null) => {
+    if (busy) return;
+    ask(business.id, text, intent);
+    setDraft('');
+    if (input.current) input.current.style.height = '';
+  };
 
   const submit = () => {
     const text = draft.trim();
@@ -219,7 +222,6 @@ function AssistantPanel({ beside, onClose }: { beside: boolean; onClose: () => v
     send(m.questions[intent], intent);
   };
 
-  const firstName = user.name.trim().split(/\s+/)[0] || user.name;
   const started = messages.length > 0;
 
   return (
@@ -305,7 +307,7 @@ function AssistantPanel({ beside, onClose }: { beside: boolean; onClose: () => v
       >
         {!started ? (
           <Welcome
-            name={firstName}
+            name={firstName(user.name)}
             data={data}
             mood={mood}
             beat={beat}
@@ -333,22 +335,31 @@ function AssistantPanel({ beside, onClose }: { beside: boolean; onClose: () => v
                   {message.state === 'thinking' ? (
                     <Thinking
                       steps={stepsFor(message.intent, data, m)}
-                      ready={failed || isReady(message.intent, data)}
-                      onDone={() => settle(message.id, 'done')}
+                      ready={
+                        hasFailed(message.intent, data, failures) || isReady(message.intent, data)
+                      }
+                      // Settles with the figures as they are now; the answer keeps them.
+                      onDone={() =>
+                        hasFailed(message.intent, data, failures)
+                          ? settle(message.id, 'failed')
+                          : settle(message.id, 'done', data)
+                      }
                     />
                   ) : message.state === 'stopped' ? (
                     <p className="text-body-sm text-muted">{m.stopped}</p>
-                  ) : failed && message.intent !== null ? (
+                  ) : message.state === 'failed' ? (
                     <div className="space-y-3">
                       <p className="text-body-lg text-ink">{m.answers.failed}</p>
-                      <SuggestionChip onClick={() => askAgain(message.intent!)}>
-                        {m.answers.retry}
-                      </SuggestionChip>
+                      {message.intent !== null && (
+                        <SuggestionChip disabled={busy} onClick={() => askAgain(message.intent!)}>
+                          {m.answers.retry}
+                        </SuggestionChip>
+                      )}
                     </div>
                   ) : (
                     <Answer
                       intent={message.intent}
-                      data={data}
+                      data={message.data ?? data}
                       fresh={message.fresh}
                       onRead={() => markRead(message.id)}
                       onClose={beside ? undefined : onClose}
@@ -533,10 +544,10 @@ function useNoticed(data: AnswerData): { text: string; intent: Intent } | null {
   if (threshold !== null && lowestCents < threshold) {
     return { text: m.noticedBelow(date, fmt(lowestCents), fmt(threshold)), intent: 'lowest' };
   }
-  const due = cf.upcoming.filter((u) => u.type === 'EXPENSE');
-  if (due.length > 0) {
-    const total = due.reduce((sum, u) => sum + u.amountCents, 0);
-    return { text: m.noticedDue(due.length, fmt(total)), intent: 'due' };
+  // Counted as the "due" answer counts it, so "Tell me more" repeats the same figure.
+  const { out, outCents } = duePayments(cf);
+  if (out.length > 0) {
+    return { text: m.noticedDue(out.length, fmt(outCents)), intent: 'due' };
   }
   return { text: m.noticedLow(date, fmt(lowestCents)), intent: 'lowest' };
 }

@@ -14,7 +14,7 @@ export const assistantMessages = defineMessages(
       offline: 'Can’t reach your figures',
     },
     welcome: {
-      title: (greeting: string, name: string) => `${greeting}, ${name}.`,
+      title: (greeting: string, name: string) => (name ? `${greeting}, ${name}.` : `${greeting}.`),
       lead: 'Ask about your cash in plain words. I read your own ledger and answer with the figures.',
       noticedLabel: 'Something I noticed',
       noticedLow: (date: string, amount: string) =>
@@ -61,10 +61,12 @@ export const assistantMessages = defineMessages(
         action: 'Open Cash flow',
       },
       due: {
-        summary: (count: number, out: string, incoming: string) =>
+        summary: (count: number, out: string) =>
           count === 1
-            ? `One payment is expected in the next 30 days: ${out} going out and ${incoming} coming in.`
-            : `${count} payments are expected in the next 30 days: ${out} going out and ${incoming} coming in.`,
+            ? `One payment of ${out} is expected in the next 30 days.`
+            : `${count} payments totalling ${out} are expected in the next 30 days.`,
+        nothingOut: 'No payments are expected to go out in the next 30 days.',
+        incoming: (amount: string) => `${amount} is expected to come in over the same time.`,
         largest: (description: string, date: string) => `The largest is ${description} on ${date}.`,
         none: 'Nothing that repeats is expected in the next 30 days. Payments show up here once they recur monthly in your ledger.',
         more: (n: number) => (n === 1 ? '1 more on Cash flow' : `${n} more on Cash flow`),
@@ -131,7 +133,7 @@ export const assistantMessages = defineMessages(
       offline: 'Не мога да достигна данните ви',
     },
     welcome: {
-      title: (greeting: string, name: string) => `${greeting}, ${name}.`,
+      title: (greeting: string, name: string) => (name ? `${greeting}, ${name}.` : `${greeting}.`),
       lead: 'Питайте за парите си с прости думи. Чета вашите собствени записи и отговарям с цифрите.',
       noticedLabel: 'Нещо, което забелязах',
       noticedLow: (date: string, amount: string) =>
@@ -178,10 +180,12 @@ export const assistantMessages = defineMessages(
         action: 'Отвори „Паричен поток“',
       },
       due: {
-        summary: (count: number, out: string, incoming: string) =>
+        summary: (count: number, out: string) =>
           count === 1
-            ? `През следващите 30 дни се очаква едно плащане: ${out} излизат и ${incoming} влизат.`
-            : `През следващите 30 дни се очакват ${count} плащания: ${out} излизат и ${incoming} влизат.`,
+            ? `През следващите 30 дни се очаква едно плащане от ${out}.`
+            : `През следващите 30 дни се очакват ${count} плащания на обща стойност ${out}.`,
+        nothingOut: 'През следващите 30 дни не се очакват плащания.',
+        incoming: (amount: string) => `За същия период се очаква да влязат ${amount}.`,
         largest: (description: string, date: string) => `Най-голямото е ${description} на ${date}.`,
         none: 'През следващите 30 дни не се очаква нищо повтарящо се. Плащанията се появяват тук, щом се повтарят всеки месец в записите ви.',
         more: (n: number) => (n === 1 ? 'Още 1 в „Паричен поток“' : `Още ${n} в „Паричен поток“`),

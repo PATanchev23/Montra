@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetSessionForTests } from '../api/session';
 import { useUiStore } from '../stores/ui';
 import { useToastStore } from '../stores/toasts';
@@ -132,6 +132,22 @@ describe('cash flow', () => {
     expect(within(rent).getByText('Scheduled')).toBeInTheDocument();
     expect(within(rent).getByText('−€1,200.00')).toBeInTheDocument();
     expect(screen.queryByText(SAMPLE_ONLY)).not.toBeInTheDocument();
+  });
+
+  it('scrolls to the upcoming payments from a link to them, on every visit', async () => {
+    const scroll = vi.spyOn(Element.prototype, 'scrollIntoView');
+    const toUpcoming = () =>
+      scroll.mock.contexts.filter((element) => element === document.getElementById('upcoming'))
+        .length;
+    ledgerServer({ transactions: shop() });
+    const router = renderTransactions('/cash-flow#upcoming');
+
+    await screen.findByRole('region', { name: 'Next 30 days' });
+    await waitFor(() => expect(toUpcoming()).toBe(1));
+
+    // Following the same link again, with the address already on it, scrolls again.
+    await router.navigate('/cash-flow#upcoming');
+    await waitFor(() => expect(toUpcoming()).toBe(2));
   });
 
   it('starts the balance from the bank balance the owner enters', async () => {

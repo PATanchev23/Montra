@@ -9,7 +9,8 @@ import {
   Minus,
   Plus,
 } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { useLocation } from 'react-router';
 import { useCashFlow } from '../../api/finance';
 import { CapsuleBarChart } from '../../components/charts/CapsuleBarChart';
 import { Legend, TooltipRow, TooltipTitle } from '../../components/charts/ChartTooltip';
@@ -63,6 +64,15 @@ export function CashFlowPage() {
   const noData = data?.transactionCount === 0;
   const empty: Empty = { noData, canEdit };
   const m = useMessages(cashFlowMessages).page;
+  const location = useLocation();
+  const loaded = !!data;
+
+  // A link to a section (#upcoming) scrolls to it once the figures above it have laid out,
+  // and again on every visit, even when the address already ends in it.
+  useEffect(() => {
+    if (!location.hash || !loaded) return;
+    document.getElementById(location.hash.slice(1))?.scrollIntoView({ behavior: 'smooth' });
+  }, [location.key, location.hash, loaded]);
 
   return (
     <div className="flex flex-col gap-6">
