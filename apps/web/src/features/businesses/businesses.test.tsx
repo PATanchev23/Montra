@@ -4,7 +4,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { resetSessionForTests } from '../../api/session';
 import { Sidebar } from '../../app/Sidebar';
 import { useToastStore } from '../../stores/toasts';
-import { useUiStore } from '../../stores/ui';
+import { UI_STORAGE_KEY, useUiStore } from '../../stores/ui';
 import { ledgerServer } from '../../test/ledgerApi';
 import { polyfillRadix, renderTransactions } from '../../test/renderTransactions';
 
@@ -48,6 +48,22 @@ describe('the business switcher', () => {
     await u.click(within(menu).getByRole('menuitemradio', { name: /Corner Café/ }));
     expect(await switcher('Corner Café')).toBeInTheDocument();
     expect(useUiStore.getState().businessId).toBe('biz-2');
+  });
+
+  it('is on the icon rail too, and the business chosen stays chosen after a reload', async () => {
+    ledgerServer({ plan: 'pro', otherBusinesses: [corner] });
+    renderTransactions('/settings', <Sidebar collapsed />);
+    const u = userEvent.setup();
+
+    await u.click(await switcher('TechStore'));
+    await u.click(
+      within(await screen.findByRole('menu')).getByRole('menuitemradio', { name: /Corner Café/ }),
+    );
+    expect(await switcher('Corner Café')).toBeInTheDocument();
+    const saved = JSON.parse(localStorage.getItem(UI_STORAGE_KEY)!) as {
+      state: { businessId: string };
+    };
+    expect(saved.state.businessId).toBe('biz-2');
   });
 
   it('points a Free account at the plans instead of adding a second business', async () => {

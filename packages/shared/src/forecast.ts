@@ -34,8 +34,8 @@ import type { TransactionType } from './transactions';
  * The forecast has three parts, each traceable to the ledger:
  *
  *  1. Recurring payments: a description that appears once a month in at
- *     least three of the last six full months, and was still paid last
- *     month or this one (rent, salaries, subscriptions). Each is projected on
+ *     least three of the last six months, this one included, and was still
+ *     paid last month or this one (rent, salaries, subscriptions). Each is projected on
  *     its usual day at the median of its last three amounts.
  *  2. Transactions dated after today: already known, so projected as they are.
  *  3. Everything else: spread evenly over the coming days at the daily rate
@@ -239,11 +239,11 @@ export class Ledger {
     const series: Series[] = [];
     for (const [key, indexes] of groups) {
       const entries = indexes.map((i) => this.past[i]!);
-      const full = entries.filter((e) => e.date < thisMonth);
-      const months = new Set(full.map((e) => month(e.date)));
+      // This month counts: rent paid on 1 September, 1 October and 1 November is three months.
+      const months = new Set(entries.map((e) => month(e.date)));
       if (months.size < RECURRING_MIN_MONTHS) continue;
       // Monthly, not weekly: at most one extra payment across the whole window.
-      if (full.length > months.size + 1) continue;
+      if (entries.length > months.size + 1) continue;
       const still = entries.some((e) => month(e.date) === lastMonth || e.date >= thisMonth);
       if (!still) continue;
 

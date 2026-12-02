@@ -2,6 +2,7 @@ import { motion } from 'motion/react';
 import { useState } from 'react';
 import { Outlet, useLocation } from 'react-router';
 import { Sheet } from '../components/ui/Sheet';
+import { useAssistantStore } from '../features/assistant/store';
 import { useMessages } from '../i18n';
 import { common } from '../i18n/common';
 import { cn } from '../lib/cn';
@@ -10,6 +11,7 @@ import { useUiStore } from '../stores/ui';
 import { MobileTabBar } from './MobileTabBar';
 import { Sidebar } from './Sidebar';
 import { TopBar } from './TopBar';
+import { useNewPageAtTop } from './useNewPageAtTop';
 
 /**
  * The frame around every signed-in page.
@@ -18,6 +20,10 @@ import { TopBar } from './TopBar';
  *   1024+   icon rail, so the content keeps its width
  *   640+    no sidebar; the top bar opens the navigation sheet
  *   <640    bottom tab bar; More opens the same sheet
+ *
+ * Ask Montra floats over the right of the page. Where the page keeps the
+ * width its widest layout was made for (1032px) beside it, the page moves
+ * over instead, so the panel covers nothing.
  */
 export function AppShell() {
   const location = useLocation();
@@ -27,6 +33,11 @@ export function AppShell() {
   const collapsed = wide ? preferCollapsed : true;
   const [navOpen, setNavOpen] = useState(false);
   const m = useMessages(common);
+  const assistantOpen = useAssistantStore((s) => s.open);
+  // Sidebar (248px, or the 76px rail) + the panel's 420px + 1032px of page.
+  const roomBeside = useMediaQuery(collapsed ? '(min-width: 1528px)' : '(min-width: 1700px)');
+  const besidePanel = assistantOpen && roomBeside;
+  useNewPageAtTop();
 
   return (
     <div className="flex min-h-dvh">
@@ -59,7 +70,12 @@ export function AppShell() {
         <Sidebar onNavigate={() => setNavOpen(false)} />
       </Sheet>
 
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div
+        className={cn(
+          'flex min-w-0 flex-1 flex-col transition-[padding] duration-[var(--duration-slow)] ease-[var(--ease-standard)]',
+          besidePanel && 'pr-[420px]',
+        )}
+      >
         {/* The bar lets scrolled content show through faintly, so the page reads as one continuous plane. */}
         <header className="no-print sticky top-0 z-20 bg-bar px-gutter backdrop-blur-xl backdrop-saturate-150 sm:px-gutter-md xl:px-gutter-lg">
           <div className="mx-auto max-w-[1440px]">

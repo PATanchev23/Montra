@@ -190,10 +190,19 @@ export const useUiStore = create<UiState>()(
         };
       },
       storage,
-      partialize: ({ theme, language, sidebarCollapsed, notifications, scenarios }) => ({
+      partialize: ({
         theme,
         language,
         sidebarCollapsed,
+        businessId,
+        notifications,
+        scenarios,
+      }) => ({
+        theme,
+        language,
+        sidebarCollapsed,
+        // So a reload, or a link opened in a new tab, stays in the same business.
+        businessId,
         notifications,
         scenarios,
       }),

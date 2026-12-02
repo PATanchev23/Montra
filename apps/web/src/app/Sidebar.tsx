@@ -182,8 +182,15 @@ function AccountMenu({ collapsed }: { collapsed: boolean }) {
  * every business the account can open (its role and currency in each), then
  * adding another while the plan allows it, or the plans when it does not.
  * Switching keeps the page, since every page reads the current business.
+ * On the icon rail it is the business's initial, named in a tooltip.
  */
-function BusinessSwitcher({ onNavigate }: { onNavigate?: () => void }) {
+function BusinessSwitcher({
+  collapsed,
+  onNavigate,
+}: {
+  collapsed: boolean;
+  onNavigate?: () => void;
+}) {
   const navigate = useNavigate();
   const { memberships } = useSignedInUser();
   const current = useCurrentMembership();
@@ -196,22 +203,46 @@ function BusinessSwitcher({ onNavigate }: { onNavigate?: () => void }) {
     onNavigate?.();
   };
 
+  const trigger = (
+    <MenuTrigger
+      aria-label={s.label(current.business.name)}
+      className={cn(
+        'group flex w-full cursor-pointer items-center gap-3 rounded-control text-left transition-colors duration-150 hover:bg-hover/60 data-[state=open]:bg-hover',
+        collapsed ? 'justify-center p-2' : 'px-3 py-2.5',
+      )}
+    >
+      {collapsed ? (
+        <span
+          aria-hidden
+          className="flex size-8 shrink-0 items-center justify-center rounded-control border border-line text-body-sm font-semibold text-ink"
+        >
+          {current.business.name.trim().charAt(0).toLocaleUpperCase()}
+        </span>
+      ) : (
+        <>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-body-sm font-medium text-ink">
+              {current.business.name}
+            </span>
+            <span className="tabular block truncate text-caption text-muted">
+              {m.account[roleLabels[current.role]]} · {current.business.currency}
+            </span>
+          </span>
+          <ChevronsUpDown aria-hidden className="size-4 shrink-0 text-muted" strokeWidth={1.75} />
+        </>
+      )}
+    </MenuTrigger>
+  );
+
   return (
     <Menu>
-      <MenuTrigger
-        aria-label={s.label(current.business.name)}
-        className="group flex w-full cursor-pointer items-center gap-3 rounded-control px-3 py-2.5 text-left transition-colors duration-150 hover:bg-hover/60 data-[state=open]:bg-hover"
-      >
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-body-sm font-medium text-ink">
-            {current.business.name}
-          </span>
-          <span className="tabular block truncate text-caption text-muted">
-            {m.account[roleLabels[current.role]]} · {current.business.currency}
-          </span>
-        </span>
-        <ChevronsUpDown aria-hidden className="size-4 shrink-0 text-muted" strokeWidth={1.75} />
-      </MenuTrigger>
+      {collapsed ? (
+        <Tooltip content={current.business.name} side="right">
+          {trigger}
+        </Tooltip>
+      ) : (
+        trigger
+      )}
       <MenuContent side="top" align="start" className="w-64">
         <MenuLabel>{s.heading}</MenuLabel>
         <MenuRadioGroup
@@ -359,7 +390,7 @@ export function Sidebar({
 
       <div className="mt-auto flex flex-col gap-2 pt-6">
         <UpgradeButton collapsed={collapsed} onNavigate={onNavigate} />
-        {!collapsed && <BusinessSwitcher onNavigate={onNavigate} />}
+        <BusinessSwitcher collapsed={collapsed} onNavigate={onNavigate} />
         <AccountMenu collapsed={collapsed} />
       </div>
     </div>

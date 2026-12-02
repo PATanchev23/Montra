@@ -131,6 +131,17 @@ describe('Ledger', () => {
     expect(found.Software).toMatchObject({ amountCents: 5_900, fixed: false });
   });
 
+  it('counts this month: rent paid in September, October and November is monthly', () => {
+    const entries = ['09', '10', '11'].map((m) =>
+      entry({ date: `2026-${m}-01`, description: 'Shop rent', category: 'Rent' }),
+    );
+    expect(new Ledger(entries, TODAY, noSettings).recurring()).toMatchObject([
+      { description: 'Shop rent', day: 1, paidThisMonth: true },
+    ]);
+    // Two months are not enough yet.
+    expect(new Ledger(entries.slice(1), TODAY, noSettings).recurring()).toEqual([]);
+  });
+
   it('stops expecting a payment that was not made last month or this one', () => {
     const entries = ['05', '06', '07', '08'].map((m) =>
       entry({ date: `2026-${m}-03`, description: 'Old lease', category: 'Rent' }),

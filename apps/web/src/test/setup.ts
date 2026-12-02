@@ -22,3 +22,6 @@ Object.defineProperty(window, 'matchMedia', {
     dispatchEvent: () => false,
   }),
 });
+
+// jsdom does not scroll the window; the app shell starts each new page at its top.
+Object.defineProperty(window, 'scrollTo', { writable: true, value: () => {} });
