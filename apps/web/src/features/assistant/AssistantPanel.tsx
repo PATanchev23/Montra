@@ -11,7 +11,9 @@ import {
   type ButtonHTMLAttributes,
   type KeyboardEvent,
 } from 'react';
+import { ASSISTANT_QUESTION_MAX } from '@montra/shared';
 import { useLocation } from 'react-router';
+import { useAssistantStatus } from '../../api/assistant';
 import { useBudgets, useCashFlow } from '../../api/finance';
 import { IconButton } from '../../components/ui/IconButton';
 import { Tooltip } from '../../components/ui/Tooltip';
@@ -23,11 +25,23 @@ import { useMediaQuery } from '../../lib/useMediaQuery';
 import { primaryNav, secondaryNav } from '../../app/navigation';
 import { firstName } from '../auth/access';
 import { useCurrentMembership, useSignedInUser } from '../auth/currentUser';
+import { useUiStore } from '../../stores/ui';
+import { AiAnswerView } from './AiAnswer';
 import { Answer } from './answers';
+import { askAssistant, historyFor, stopAssistant } from './conversation';
 import { assistantMessages } from './messages';
 import { PulseMark, type PulseMood } from './PulseMark';
+import { replyText } from './replies';
 import { duePayments, hasFailed, isReady, stepsFor, type AnswerData, type Failures } from './steps';
-import { INTENTS, matchIntent, useAssistantStore, type ChatMessage, type Intent } from './store';
+import {
+  INTENTS,
+  matchIntent,
+  useAssistantStore,
+  type AiAnswer,
+  type ChatMessage,
+  type Intent,
+  type LocalAnswer,
+} from './store';
 
 const EASE = [0.22, 1, 0.36, 1] as const;
 const NONE: ChatMessage[] = [];
@@ -75,8 +89,10 @@ const Launcher = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTMLButtonEl
  * covering it in a scrim, so the reader can keep using the page; below that
  * it is a sheet, and on phones it fills the screen.
  *
- * In this preview it answers four questions (and free text that matches
- * them) from the same API figures the Cash flow and Budgets pages show.
+ * With a language model on the server, free text goes to it: it answers
+ * from the business's figures and can propose changes, which wait for the
+ * reader's Apply. The suggested questions keep their built-in replies (with
+ * their charts), and those replies stand in when the model is unavailable.
  */
 export function AssistantLauncher() {
   const open = useAssistantStore((s) => s.open);
@@ -136,18 +152,39 @@ function AssistantPanel({ beside, onClose }: { beside: boolean; onClose: () => v
   const scroller = useRef<HTMLDivElement>(null);
   const [scrolled, setScrolled] = useState(false);
 
-  const answers = messages.filter(
-    (x): x is Extract<ChatMessage, { role: 'assistant' }> => x.role === 'assistant',
+  // With the model switched on, free text goes to it; until that is known, built-in replies.
+  const ai = useAssistantStatus(business.id).data?.enabled === true;
+  const language = useUiStore((s) => s.language);
+
+  const locals = messages.filter(
+    (x): x is LocalAnswer => x.role === 'assistant' && x.kind === 'local',
   );
-  const thinking = answers.find((x) => x.state === 'thinking');
-  const streaming = answers.find((x) => x.state === 'done' && x.fresh);
-  const busy = !!thinking || !!streaming;
+  const thinking = locals.find((x) => x.state === 'thinking');
+  const streaming = locals.find((x) => x.state === 'done' && x.fresh);
+  const live = messages.find(
+    (x): x is AiAnswer =>
+      x.role === 'assistant' &&
+      x.kind === 'ai' &&
+      (x.state === 'thinking' || x.state === 'writing'),
+  );
+  const busy = !!thinking || !!streaming || !!live;
+
+  // Today's limits by category, so a proposed budget shows what it replaces.
+  const limits = useMemo(
+    () =>
+      new Map(
+        (budgets.data?.categories ?? [])
+          .filter((c) => c.limitCents !== null)
+          .map((c) => [c.category.toLocaleLowerCase('en'), c.limitCents!]),
+      ),
+    [budgets.data],
+  );
 
   const mood: PulseMood = failed
     ? 'offline'
-    : thinking
+    : thinking || live?.state === 'thinking'
       ? 'thinking'
-      : streaming
+      : streaming || live?.state === 'writing'
         ? 'speaking'
         : listening
           ? 'listening'
@@ -186,21 +223,42 @@ function AssistantPanel({ beside, onClose }: { beside: boolean; onClose: () => v
 
   const order = ORDER[location.pathname] ?? INTENTS;
 
+  const clearDraft = () => {
+    setDraft('');
+    if (input.current) input.current.style.height = '';
+  };
+
+  /** A question with a built-in reply. */
   const send = (text: string, intent: Intent | null) => {
     if (busy) return;
     ask(business.id, text, intent);
-    setDraft('');
-    if (input.current) input.current.style.height = '';
+    clearDraft();
+  };
+
+  /** A question for the language model, with the conversation so far. */
+  const sendAi = (text: string) => {
+    if (busy) return;
+    askAssistant({
+      businessId: business.id,
+      question: text,
+      history: historyFor(messages, (answer) => replyText(answer.intent, answer.data, m)),
+      language,
+      page: location.pathname,
+      failures: { ...m.ai.errors, empty: m.ai.empty },
+    });
+    clearDraft();
   };
 
   const submit = () => {
     const text = draft.trim();
     if (!text) return;
-    send(text, matchIntent(text));
+    if (ai) sendAi(text);
+    else send(text, matchIntent(text));
   };
 
   const stop = () => {
-    if (thinking) settle(thinking.id, 'stopped');
+    if (live) stopAssistant(live.id);
+    else if (thinking) settle(thinking.id, 'stopped');
     else if (streaming) markRead(streaming.id);
   };
 
@@ -312,6 +370,7 @@ function AssistantPanel({ beside, onClose }: { beside: boolean; onClose: () => v
             mood={mood}
             beat={beat}
             order={order}
+            ai={ai}
             onAsk={(intent) => send(m.questions[intent], intent)}
           />
         ) : (
@@ -330,8 +389,27 @@ function AssistantPanel({ beside, onClose }: { beside: boolean; onClose: () => v
                     {message.text}
                   </p>
                 </motion.li>
+              ) : message.kind === 'ai' ? (
+                // Announced once it is written, not word by word.
+                <li key={message.id} aria-busy={message === live}>
+                  <AiAnswerView
+                    answer={message}
+                    businessId={business.id}
+                    currency={business.currency}
+                    budgets={limits}
+                    onNavigate={beside ? undefined : onClose}
+                    retry={
+                      <SuggestionChip disabled={busy} onClick={() => sendAi(message.question)}>
+                        {m.answers.retry}
+                      </SuggestionChip>
+                    }
+                  />
+                </li>
               ) : (
                 <li key={message.id}>
+                  {message.standIn && message.state !== 'stopped' && (
+                    <p className="mb-3 text-caption text-muted">{m.ai.standIn}</p>
+                  )}
                   {message.state === 'thinking' ? (
                     <Thinking
                       steps={stepsFor(message.intent, data, m)}
@@ -400,7 +478,8 @@ function AssistantPanel({ beside, onClose }: { beside: boolean; onClose: () => v
             rows={1}
             value={draft}
             aria-label={m.composer.label}
-            placeholder={m.composer.placeholder}
+            placeholder={ai ? m.composer.placeholderAi : m.composer.placeholder}
+            maxLength={ASSISTANT_QUESTION_MAX}
             onChange={(event) => {
               setDraft(event.target.value);
               grow(event.target);
@@ -431,7 +510,9 @@ function AssistantPanel({ beside, onClose }: { beside: boolean; onClose: () => v
             </IconButton>
           )}
         </div>
-        <p className="mt-2 px-1 text-center text-caption text-muted">{m.composer.note}</p>
+        <p className="mt-2 px-1 text-center text-caption text-muted">
+          {ai ? m.composer.noteAi : m.composer.note}
+        </p>
       </div>
     </Dialog.Content>
   );
@@ -443,6 +524,7 @@ function Welcome({
   mood,
   beat,
   order,
+  ai,
   onAsk,
 }: {
   name: string;
@@ -450,6 +532,8 @@ function Welcome({
   mood: PulseMood;
   beat: number;
   order: Intent[];
+  /** The language model answers free text (and can make changes). */
+  ai: boolean;
   onAsk: (intent: Intent) => void;
 }) {
   const m = useMessages(assistantMessages);
@@ -477,7 +561,7 @@ function Welcome({
         {m.welcome.title(greeting(), name)}
       </motion.h2>
       <motion.p className="mt-1.5 text-body text-pretty text-ink-2" {...rise(0.1)}>
-        {m.welcome.lead}
+        {ai ? m.welcome.leadAi : m.welcome.lead}
       </motion.p>
 
       <AnimatePresence>

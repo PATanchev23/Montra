@@ -52,15 +52,18 @@ export function ruleQuery(rule: ScenarioRule): string {
   return query.toString();
 }
 
+/** The cash flow query, also for reading it fresh outside a component (Ask Montra's changes). */
+export const cashFlowQuery = (businessId: string) => ({
+  queryKey: financeKeys.cashFlow(businessId),
+  queryFn: ({ signal }: { signal: AbortSignal }) =>
+    authorizedRequest(`${base(businessId)}/cash-flow`, {
+      schema: cashFlowResponseSchema,
+      signal,
+    }),
+});
+
 export function useCashFlow(businessId: string) {
-  return useQuery({
-    queryKey: financeKeys.cashFlow(businessId),
-    queryFn: ({ signal }) =>
-      authorizedRequest(`${base(businessId)}/cash-flow`, {
-        schema: cashFlowResponseSchema,
-        signal,
-      }),
-  });
+  return useQuery(cashFlowQuery(businessId));
 }
 
 export function useUpdateCashSettings(businessId: string) {
@@ -76,20 +79,24 @@ export function useUpdateCashSettings(businessId: string) {
   });
 }
 
-/** `month` is yyyy-mm; undefined is this month in the business's time zone. */
+/** A month's budgets query; `month` is yyyy-mm, undefined this month in the business's time zone. */
+export const budgetsQuery = (businessId: string, month: string | undefined) => ({
+  queryKey: financeKeys.budgets(businessId, month),
+  queryFn: ({ signal }: { signal: AbortSignal }) =>
+    authorizedRequest(`${base(businessId)}/budgets${month ? `?month=${month}` : ''}`, {
+      schema: budgetMonthResponseSchema,
+      signal,
+    }),
+});
+
 export function useBudgets(
   businessId: string,
   month: string | undefined,
   { enabled = true }: { enabled?: boolean } = {},
 ) {
   return useQuery({
+    ...budgetsQuery(businessId, month),
     enabled,
-    queryKey: financeKeys.budgets(businessId, month),
-    queryFn: ({ signal }) =>
-      authorizedRequest(`${base(businessId)}/budgets${month ? `?month=${month}` : ''}`, {
-        schema: budgetMonthResponseSchema,
-        signal,
-      }),
     placeholderData: keepPreviousData,
   });
 }

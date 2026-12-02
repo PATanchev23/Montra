@@ -6,7 +6,7 @@ import {
 } from '@montra/shared';
 import { useSyncExternalStore } from 'react';
 import { z } from 'zod';
-import { ApiError, apiRequest, type RequestOptions } from './client';
+import { ApiError, apiRequest, apiStream, type RequestOptions, type StreamOptions } from './client';
 
 /*
  * The browser session.
@@ -224,6 +224,26 @@ export async function authorizedRequest<S extends z.ZodType>(
 ): Promise<z.output<S>> {
   const send = (token: string) =>
     apiRequest(path, {
+      ...options,
+      headers: { ...options.headers, Authorization: `Bearer ${token}` },
+    });
+
+  const token = await getAccessToken();
+  try {
+    return await send(token);
+  } catch (err) {
+    if (!isAuthError(err, AUTH_ERROR_CODES.INVALID_ACCESS_TOKEN)) throw err;
+    return send(await refreshAccessToken(token));
+  }
+}
+
+/** `apiStream` for a signed-in user, with the same token refresh as authorizedRequest. */
+export async function authorizedStream(
+  path: string,
+  options: StreamOptions,
+): Promise<ReadableStream<Uint8Array>> {
+  const send = (token: string) =>
+    apiStream(path, {
       ...options,
       headers: { ...options.headers, Authorization: `Bearer ${token}` },
     });

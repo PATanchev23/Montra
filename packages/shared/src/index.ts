@@ -11,3 +11,4 @@ export * from './onboarding';
 export * from './transactions';
 export * from './finance';
 export * from './forecast';
+export * from './assistant';

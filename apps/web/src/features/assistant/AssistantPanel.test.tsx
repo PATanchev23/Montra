@@ -1,8 +1,10 @@
+import type { AssistantChatRequest } from '@montra/shared';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { resetSessionForTests } from '../../api/session';
 import { TopBar } from '../../app/TopBar';
+import { useUiStore } from '../../stores/ui';
 import { apiError } from '../../test/authApi';
 import { ledgerServer, transaction } from '../../test/ledgerApi';
 import { polyfillRadix, renderTransactions } from '../../test/renderTransactions';
@@ -147,5 +149,289 @@ describe('Ask Montra', () => {
     await u.click(within(reopened).getByRole('button', { name: 'New conversation' }));
     expect(within(reopened).queryByRole('log')).not.toBeInTheDocument();
     expect(within(reopened).getByText('Try asking')).toBeInTheDocument();
+  });
+});
+
+describe('Ask Montra with the language model', () => {
+  afterEach(() => useUiStore.setState({ scenarios: {} }));
+
+  /** Opens the panel once it knows the model is on, and types a question. */
+  async function askAi(question: string) {
+    const opened = await openPanel();
+    const composer = await within(opened.panel).findByPlaceholderText(
+      'Ask anything, or ask for a change…',
+    );
+    await opened.u.type(composer, `${question}{Enter}`);
+    return opened;
+  }
+
+  /** The bodies the panel sent to the model, in order. */
+  const chats = (api: ReturnType<typeof ledgerServer>) =>
+    api.bodies('POST', /\/assistant\/chat$/) as AssistantChatRequest[];
+
+  it('sends free text with the conversation and shows the streamed answer', async () => {
+    const api = ledgerServer({
+      transactions: shop(),
+      assistant: {
+        answer: () => [
+          { type: 'step', step: 'searching' },
+          { type: 'text', delta: 'Sales came to **€9,600** over twelve weeks:\n\n' },
+          { type: 'text', delta: '- 12 orders\n- €800 each' },
+          { type: 'done' },
+        ],
+      },
+    });
+    renderTransactions('/settings', topBar);
+    const { panel } = await askAi('How are sales going?');
+
+    const log = within(panel).getByRole('log');
+    expect(await within(log).findByText('€9,600')).toBeInTheDocument();
+    expect(within(log).getByText('12 orders')).toBeInTheDocument();
+    expect(within(panel).getByText(/AI answers from your figures/)).toBeInTheDocument();
+    expect(chats(api)).toEqual([
+      {
+        messages: [{ role: 'user', text: 'How are sales going?' }],
+        language: 'en',
+        page: '/settings',
+      },
+    ]);
+  });
+
+  it('applies a proposed budget on the reader’s word, keeping the budgets already set', async () => {
+    const api = ledgerServer({
+      transactions: shop(),
+      budgets: [{ category: 'Rent', limitCents: 150_000 }],
+      assistant: {
+        answer: () => [
+          {
+            type: 'action',
+            id: 'call_1',
+            action: {
+              kind: 'set_budgets',
+              changes: [{ category: 'Sales ads', limitCents: 30_000 }],
+            },
+          },
+          { type: 'text', delta: 'I’ve prepared a €300 budget for you to apply.' },
+          { type: 'done' },
+        ],
+      },
+    });
+    renderTransactions('/settings', topBar);
+    const { u, panel } = await askAi('Cap ads at 300 a month');
+
+    const card = await within(panel).findByRole('region', {
+      name: 'Proposed change: Change budgets',
+    });
+    expect(within(card).getByText('Sales ads')).toBeInTheDocument();
+    expect(within(card).getByText('No budget')).toBeInTheDocument();
+    expect(within(card).getByText('€300.00 a month')).toBeInTheDocument();
+    // Nothing changes until the reader applies it.
+    expect(api.bodies('PUT', /\/budgets$/)).toEqual([]);
+
+    await u.click(within(card).getByRole('button', { name: 'Apply' }));
+
+    expect(await within(card).findByText('Applied')).toBeInTheDocument();
+    expect(api.bodies('PUT', /\/budgets$/)).toEqual([
+      {
+        limits: [
+          { category: 'Rent', limitCents: 150_000 },
+          { category: 'Sales ads', limitCents: 30_000 },
+        ],
+      },
+    ]);
+    expect(within(card).getByRole('link', { name: 'Open Budgets' })).toHaveAttribute(
+      'href',
+      '/budgets',
+    );
+  });
+
+  it('tells the model which changes were dismissed when the conversation goes on', async () => {
+    const api = ledgerServer({
+      transactions: shop(),
+      assistant: {
+        answer: ({ messages }) =>
+          messages.length === 1
+            ? [
+                {
+                  type: 'action',
+                  id: 'call_1',
+                  action: {
+                    kind: 'add_transaction',
+                    transaction: {
+                      type: 'EXPENSE',
+                      amountCents: 4_000,
+                      description: 'Printer paper',
+                      category: 'Office',
+                      date: '2026-11-09',
+                    },
+                  },
+                },
+                { type: 'text', delta: 'Ready to add.' },
+                { type: 'done' },
+              ]
+            : [{ type: 'text', delta: 'Understood.' }, { type: 'done' }],
+      },
+    });
+    renderTransactions('/settings', topBar);
+    const { u, panel } = await askAi('Add €40 of paper');
+
+    const card = await within(panel).findByRole('region', {
+      name: 'Proposed change: Add a transaction',
+    });
+    expect(within(card).getByText('Printer paper')).toBeInTheDocument();
+    await u.click(within(card).getByRole('button', { name: 'Dismiss' }));
+    expect(within(card).getByText('Dismissed')).toBeInTheDocument();
+    expect(api.bodies('POST', /\/transactions$/)).toEqual([]);
+
+    await u.type(within(panel).getByRole('textbox'), 'Never mind{Enter}');
+    expect(await within(panel).findByText('Understood.')).toBeInTheDocument();
+    expect(chats(api)[1]!.messages).toEqual([
+      { role: 'user', text: 'Add €40 of paper' },
+      {
+        role: 'assistant',
+        text: 'Ready to add.\n[Change dismissed: add expense "Printer paper" (Office) of 40.00 on 2026-11-09]',
+      },
+      { role: 'user', text: 'Never mind' },
+    ]);
+  });
+
+  it('saves a proposed scenario for the Simulations page', async () => {
+    ledgerServer({
+      transactions: shop(),
+      assistant: {
+        answer: () => [
+          {
+            type: 'action',
+            id: 'call_1',
+            action: {
+              kind: 'create_scenario',
+              name: 'Hire a designer',
+              rule: { monthlyCostCents: 250_000, incomeChangePct: 10 },
+            },
+          },
+          { type: 'done' },
+        ],
+      },
+    });
+    renderTransactions('/settings', topBar);
+    const { u, panel } = await askAi('What if I hire a designer?');
+
+    const card = await within(panel).findByRole('region', {
+      name: 'Proposed change: Save a scenario',
+    });
+    expect(within(card).getByText('Income +10%')).toBeInTheDocument();
+    expect(within(card).getByText('A new cost of €2,500.00 a month')).toBeInTheDocument();
+    await u.click(within(card).getByRole('button', { name: 'Apply' }));
+
+    expect(await within(card).findByText('Applied')).toBeInTheDocument();
+    expect(useUiStore.getState().scenarios['biz-1']?.custom).toEqual({
+      monthlyCostCents: 250_000,
+      incomeChangePct: 10,
+    });
+    expect(within(card).getByRole('link', { name: 'Open the scenario' })).toHaveAttribute(
+      'href',
+      '/simulations?scenario=custom&incomeChangePct=10&monthlyCostCents=250000',
+    );
+  });
+
+  it('says why a change could not be applied, and lets the reader try again', async () => {
+    const api = ledgerServer({
+      transactions: shop(),
+      assistant: {
+        answer: () => [
+          {
+            type: 'action',
+            id: 'call_1',
+            action: { kind: 'update_cash_settings', lowBalanceThresholdCents: 500_000 },
+          },
+          { type: 'done' },
+        ],
+      },
+    });
+    renderTransactions('/settings', topBar);
+    const { u, panel } = await askAi('Warn me below €5,000');
+
+    const card = await within(panel).findByRole('region', {
+      name: 'Proposed change: Update cash settings',
+    });
+    api.state.refuseWrites = true;
+    await u.click(within(card).getByRole('button', { name: 'Apply' }));
+    expect(await within(card).findByRole('alert')).toHaveTextContent(
+      'This change couldn’t be applied. Only the business owner can make changes.',
+    );
+
+    api.state.refuseWrites = false;
+    await u.click(within(card).getByRole('button', { name: 'Try again' }));
+    expect(await within(card).findByText('Applied')).toBeInTheDocument();
+    expect(api.state.cashSettings.lowBalanceThresholdCents).toBe(500_000);
+  });
+
+  it('falls back to the built-in answer when the model cannot answer', async () => {
+    ledgerServer({
+      transactions: shop(),
+      assistant: {
+        answer: () => [{ type: 'error', code: 'ASSISTANT_BUSY', message: 'Busy.' }],
+      },
+    });
+    renderTransactions('/settings', topBar);
+    const { panel } = await askAi('Which bills are due?');
+
+    expect(
+      await within(panel).findByText(/AI assistant isn’t available right now/),
+    ).toBeInTheDocument();
+    expect(
+      await within(panel).findByRole('link', { name: 'See upcoming payments' }, { timeout: 3000 }),
+    ).toBeInTheDocument();
+  });
+
+  it('says so, and offers to ask again, when there is no built-in answer to fall back on', async () => {
+    let calls = 0;
+    ledgerServer({
+      transactions: shop(),
+      assistant: {
+        answer: () =>
+          ++calls === 1
+            ? [{ type: 'error', code: 'ASSISTANT_BUSY', message: 'Busy.' }]
+            : [{ type: 'text', delta: 'Here it is.' }, { type: 'done' }],
+      },
+    });
+    renderTransactions('/settings', topBar);
+    const { u, panel } = await askAi('Write me a poem about cash');
+
+    expect(
+      await within(panel).findByText('Ask Montra is busy right now. Try again in a moment.'),
+    ).toBeInTheDocument();
+    await u.click(within(panel).getByRole('button', { name: 'Try again' }));
+    expect(await within(panel).findByText('Here it is.')).toBeInTheDocument();
+  });
+
+  it('stops an answer that is still arriving', async () => {
+    ledgerServer({
+      transactions: shop(),
+      assistant: {
+        // The first words, then nothing more until the reader stops it.
+        answer: () =>
+          new Response(
+            new ReadableStream({
+              start(controller) {
+                controller.enqueue(
+                  new TextEncoder().encode(
+                    `${JSON.stringify({ type: 'text', delta: 'Let me see' })}\n`,
+                  ),
+                );
+              },
+            }),
+          ),
+      },
+    });
+    renderTransactions('/settings', topBar);
+    const { u, panel } = await askAi('Anything unusual this month?');
+
+    expect(await within(panel).findByText('Let me see')).toBeInTheDocument();
+    await u.click(within(panel).getByRole('button', { name: 'Stop answering' }));
+
+    expect(await within(panel).findByText('Stopped.')).toBeInTheDocument();
+    expect(within(panel).getByText('Let me see')).toBeInTheDocument();
+    expect(within(panel).getByRole('button', { name: 'Send' })).toBeInTheDocument();
   });
 });

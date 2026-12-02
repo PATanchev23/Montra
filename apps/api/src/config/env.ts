@@ -58,6 +58,21 @@ const envSchema = z
     STRIPE_PRODUCT_BUSINESS: z.string().default(''),
     /** Where the web app runs, for Stripe's return links after checkout and the portal. */
     WEB_APP_URL: z.url().default('http://localhost:5173'),
+    /**
+     * Ask Montra's language model (OpenAI). Without a key the web app answers
+     * from its own built-in replies. The key stays on the server.
+     */
+    OPENAI_API_KEY: z
+      .string()
+      .optional()
+      .transform((value) => value?.trim() || undefined)
+      .refine((value) => value === undefined || value.startsWith('sk-'), {
+        message: 'must be an OpenAI API key (sk-…)',
+      }),
+    /** Good at tool use for a fraction of the flagship's price; swap here without a code change. */
+    OPENAI_MODEL: z.string().trim().min(1).default('gpt-5.4-mini'),
+    /** Questions per IP per minute to Ask Montra, which each cost a model call. */
+    ASSISTANT_RATE_LIMIT_MAX: z.coerce.number().int().min(1).default(20),
   })
   .superRefine((env, ctx) => {
     // Real charges only from a production server: anywhere else, test keys only.

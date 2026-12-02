@@ -38,6 +38,9 @@ import {
   type MembershipRole,
   type Transaction,
   searchAmountCents,
+  assistantChatRequestSchema,
+  type AssistantChatRequest,
+  type AssistantEvent,
 } from '@montra/shared';
 import { vi } from 'vitest';
 import { apiError, authBody, jsonResponse, profile } from './authApi';
@@ -87,7 +90,21 @@ export interface LedgerOptions {
   plan?: PlanId;
   /** More businesses the account can open, after TechStore. */
   otherBusinesses?: MembershipSummary[];
+  /**
+   * Ask Montra's language model. Without it the API reports the model off,
+   * and the panel answers from its own replies. `answer` scripts the events
+   * streamed back for each question.
+   */
+  assistant?: {
+    answer: (request: AssistantChatRequest) => AssistantEvent[] | Response;
+  };
 }
+
+/** A streamed Ask Montra answer: one event per line. */
+export const ndjson = (events: AssistantEvent[]) =>
+  new Response(events.map((event) => `${JSON.stringify(event)}\n`).join(''), {
+    headers: { 'Content-Type': 'application/x-ndjson' },
+  });
 
 type Handler = (url: URL, init: RequestInit) => Response | Promise<Response>;
 
@@ -371,6 +388,28 @@ export function ledgerServer(options: LedgerOptions = {}) {
       'GET',
       new RegExp(`^${BASE}/cash-flow$`),
       () => jsonResponse({ currency, ...buildCashFlow(ledger()) }),
+    ],
+    [
+      'GET',
+      new RegExp(`^${BASE}/assistant$`),
+      () => jsonResponse({ enabled: options.assistant !== undefined, canAct: role === 'OWNER' }),
+    ],
+    [
+      'POST',
+      new RegExp(`^${BASE}/assistant/chat$`),
+      (_url, init) => {
+        if (!options.assistant) {
+          return apiError(
+            503,
+            'ASSISTANT_DISABLED',
+            'Ask Montra is not switched on for this server.',
+          );
+        }
+        const body = assistantChatRequestSchema.safeParse(bodyOf(init));
+        if (!body.success) return invalid();
+        const answer = options.assistant.answer(body.data);
+        return answer instanceof Response ? answer : ndjson(answer);
+      },
     ],
     [
       'PUT',

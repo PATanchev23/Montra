@@ -215,3 +215,24 @@ expense category** (Budgets → Edit budgets, pre-filled from the last three mon
 | `GET alerts`                   | Payments due within three days, overspent budgets, a low balance    |
 
 `apps/web/src/demo` now only feeds the illustration on the sign-in page.
+
+## Ask Montra
+
+The assistant in the top bar answers questions about the business and can prepare changes.
+
+- **Built-in replies** answer the four suggested questions (with their charts) in the browser,
+  from the same figures as the pages. They are also the fallback whenever the AI is unavailable.
+- **With `OPENAI_API_KEY` set** (in `apps/api/.env`, or the host's environment), free text goes
+  to OpenAI through the API; the key never reaches the browser. The model (`OPENAI_MODEL`,
+  `gpt-5.4-mini` by default) gets a snapshot of the business (cash, budgets, categories, latest
+  transactions) and tools to search transactions, read any month's budgets or a year's report, run
+  a what-if and ask for recommended limits. Nothing is stored at OpenAI (`store: false`).
+- **Changes are proposals.** For an owner, the model can propose budgets, a new, edited or deleted
+  transaction, the bank balance or warning level, or a scenario. The API only checks and returns
+  them; the reader applies or dismisses each one, and applying goes through the usual endpoints
+  (which check the role again). Viewers get the reading tools only.
+
+| Endpoint (`/businesses/:id/…`) | What it does                                                            |
+| ------------------------------ | ----------------------------------------------------------------------- |
+| `GET assistant`                | Whether the model is on, and whether this reader may be offered changes |
+| `POST assistant/chat`          | Streams an answer as newline-delimited JSON events (rate-limited)       |

@@ -64,18 +64,7 @@ export async function apiRequest<S extends z.ZodType>(
 
   const payload: unknown = await response.json().catch(() => undefined);
 
-  if (!response.ok) {
-    const parsed = apiErrorSchema.safeParse(payload);
-    if (parsed.success) {
-      const { code, message, requestId, details } = parsed.data.error;
-      throw new ApiError(response.status, code, message, requestId, details);
-    }
-    throw new ApiError(
-      response.status,
-      'HTTP_ERROR',
-      `Request failed with status ${response.status}.`,
-    );
-  }
+  if (!response.ok) throw failure(response.status, payload);
 
   const parsed = schema.safeParse(payload);
   if (!parsed.success) {
@@ -86,6 +75,50 @@ export async function apiRequest<S extends z.ZodType>(
     );
   }
   return parsed.data;
+}
+
+/** The ApiError for a failed response, from the API's error body when it sent one. */
+function failure(status: number, payload: unknown): ApiError {
+  const parsed = apiErrorSchema.safeParse(payload);
+  if (parsed.success) {
+    const { code, message, requestId, details } = parsed.data.error;
+    return new ApiError(status, code, message, requestId, details);
+  }
+  return new ApiError(status, 'HTTP_ERROR', `Request failed with status ${status}.`);
+}
+
+export type StreamOptions = Omit<RequestOptions<z.ZodType>, 'schema'>;
+
+/**
+ * A request whose answer arrives in pieces (Ask Montra): the response body
+ * to read as it comes. A refusal before the answer starts is an ApiError, as
+ * from apiRequest.
+ */
+export async function apiStream(
+  path: string,
+  { method = 'POST', body, signal, headers }: StreamOptions,
+): Promise<ReadableStream<Uint8Array>> {
+  let response: Response;
+  try {
+    response = await fetch(`${BASE_URL}${path}`, {
+      method,
+      signal,
+      credentials: 'include',
+      headers: {
+        Accept: 'application/x-ndjson',
+        ...(body !== undefined && { 'Content-Type': 'application/json' }),
+        ...headers,
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') throw err;
+    throw new ApiError(0, 'NETWORK_ERROR', 'Could not reach the Montra API.');
+  }
+  if (!response.ok || !response.body) {
+    throw failure(response.status, await response.json().catch(() => undefined));
+  }
+  return response.body;
 }
 
 /**

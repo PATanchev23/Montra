@@ -1,11 +1,16 @@
+import type { AssistantAction } from '@montra/shared';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { AnswerData } from './steps';
-import { useAssistantStore, type ChatMessage } from './store';
+import { useAssistantStore, type AiAnswer, type LocalAnswer } from './store';
 
 const store = () => useAssistantStore.getState();
 const answer = (id: string) =>
   store().messages.find(
-    (m): m is Extract<ChatMessage, { role: 'assistant' }> => m.id === id && m.role === 'assistant',
+    (m): m is LocalAnswer => m.id === id && m.role === 'assistant' && m.kind === 'local',
+  )!;
+const aiAnswer = (id: string) =>
+  store().messages.find(
+    (m): m is AiAnswer => m.id === id && m.role === 'assistant' && m.kind === 'ai',
   )!;
 
 /** Stands in for the figures an answer was given; only its identity matters here. */
@@ -50,5 +55,68 @@ describe('the Ask Montra conversation', () => {
 
     store().reset();
     expect(store().messages).toEqual([]);
+  });
+});
+
+describe('an answer from the language model', () => {
+  const budget: AssistantAction = {
+    kind: 'set_budgets',
+    changes: [{ category: 'Rent', limitCents: 100_00 }],
+  };
+
+  it('fills in as its events arrive, then keeps what it wrote', () => {
+    const id = store().askAi('biz-1', 'Cap rent at 100');
+    expect(aiAnswer(id)).toMatchObject({ state: 'thinking', step: 'reading', text: '' });
+
+    store().receive(id, { type: 'step', step: 'proposing' });
+    store().receive(id, { type: 'action', id: 'call_1', action: budget });
+    store().receive(id, { type: 'text', delta: 'Ready ' });
+    store().receive(id, { type: 'text', delta: 'to apply. ' });
+    expect(aiAnswer(id)).toMatchObject({
+      state: 'writing',
+      step: 'proposing',
+      text: 'Ready to apply. ',
+    });
+
+    store().endAi(id, 'done');
+    expect(aiAnswer(id)).toMatchObject({
+      state: 'done',
+      text: 'Ready to apply.',
+      proposals: [{ id: 'call_1', action: budget, status: 'pending' }],
+    });
+  });
+
+  it('ignores what arrives after the reader stopped it', () => {
+    const id = store().askAi('biz-1', 'Tell me everything');
+    store().receive(id, { type: 'text', delta: 'Well' });
+    store().endAi(id, 'stopped');
+    store().receive(id, { type: 'text', delta: ', and more' });
+    store().endAi(id, 'done');
+    expect(aiAnswer(id)).toMatchObject({ state: 'stopped', text: 'Well' });
+  });
+
+  it('records what the reader did with each proposed change', () => {
+    const id = store().askAi('biz-1', 'Cap rent at 100');
+    store().receive(id, { type: 'action', id: 'call_1', action: budget });
+    store().endAi(id, 'done');
+
+    store().setProposal(id, 'call_1', 'failed', 'Only the business owner can make changes.');
+    expect(aiAnswer(id).proposals[0]).toMatchObject({
+      status: 'failed',
+      error: 'Only the business owner can make changes.',
+    });
+    store().setProposal(id, 'call_1', 'applied');
+    expect(aiAnswer(id).proposals[0]).toMatchObject({ status: 'applied', error: undefined });
+  });
+
+  it('gives way to a built-in reply when the model cannot answer', () => {
+    const id = store().askAi('biz-1', 'What’s due next month?');
+    store().standIn(id, 'due');
+    expect(answer(id)).toMatchObject({
+      kind: 'local',
+      intent: 'due',
+      state: 'thinking',
+      standIn: true,
+    });
   });
 });

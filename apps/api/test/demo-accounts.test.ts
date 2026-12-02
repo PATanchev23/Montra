@@ -246,6 +246,20 @@ describe('demo accounts', () => {
       expect((await send(outsiderToken)).statusCode, `outsider ${route}`).toBe(404);
     }
 
+    // Asking Ask Montra is open to a viewer (here the model is off: 503), never to an outsider.
+    for (const route of READS_BY_POST) {
+      const path = route.split(' ')[1]!.replace('{businessId}', techstoreId);
+      const ask = (token: string) =>
+        app.inject({
+          method: 'POST',
+          url: path,
+          headers: bearer(token),
+          payload: { messages: [{ role: 'user', text: 'How are sales?' }], language: 'en' },
+        });
+      expect((await ask(viewer.accessToken)).statusCode, `VIEWER ${route}`).toBe(503);
+      expect((await ask(outsiderToken)).statusCode, `outsider ${route}`).toBe(404);
+    }
+
     expect(await db.transaction.findMany({ orderBy: { id: 'asc' } })).toEqual(before);
     expect(await db.importBatch.count()).toBe(0);
   });
@@ -320,6 +334,14 @@ describe('demo accounts', () => {
   });
 });
 
+/**
+ * POST routes that change nothing: a question to Ask Montra is sent with its
+ * conversation as a body, and any change it proposes is made later through a
+ * write route. Any member may use them; the test below checks that viewers
+ * can and outsiders cannot.
+ */
+const READS_BY_POST = ['POST /api/v1/businesses/{businessId}/assistant/chat'];
+
 /** Every route that changes data, from the OpenAPI document, as "METHOD /path". */
 function writeRoutes(app: App): string[] {
   const paths = (app.swagger() as { paths: Record<string, Record<string, unknown>> }).paths;
@@ -330,6 +352,7 @@ function writeRoutes(app: App): string[] {
         .filter((method) => !['GET', 'HEAD', 'OPTIONS'].includes(method))
         .map((method) => `${method} ${path.replace(/\/$/, '')}`),
     )
+    .filter((route) => !READS_BY_POST.includes(route))
     .sort();
 }
 

@@ -17,6 +17,8 @@ import { randomUUID } from 'node:crypto';
 import Stripe from 'stripe';
 import type { Env } from './config/env';
 import { AppError } from './lib/app-error';
+import { openAiModel, type AssistantModel } from './modules/assistant/model';
+import { assistantRoutes } from './modules/assistant/routes';
 import { authRoutes } from './modules/auth/routes';
 import { billingRoutes } from './modules/billing/routes';
 import { businessRoutes } from './modules/businesses/routes';
@@ -62,6 +64,8 @@ function loggerOptions(env: Env): FastifyServerOptions['logger'] {
 export interface AppDependencies {
   /** Replaces the Stripe client made from STRIPE_SECRET_KEY (tests pass one with stubbed calls). */
   stripe?: Stripe | null;
+  /** Replaces Ask Montra's model made from OPENAI_API_KEY (tests pass a scripted one). */
+  assistantModel?: AssistantModel | null;
 }
 
 /** Builds a fully configured app without listening, so tests can drive it via `app.inject`. */
@@ -71,6 +75,12 @@ export async function buildApp(env: Env, dependencies: AppDependencies = {}) {
       ? dependencies.stripe
       : env.STRIPE_SECRET_KEY
         ? new Stripe(env.STRIPE_SECRET_KEY, { appInfo: { name: 'Montra', version: VERSION } })
+        : null;
+  const assistantModel =
+    dependencies.assistantModel !== undefined
+      ? dependencies.assistantModel
+      : env.OPENAI_API_KEY
+        ? openAiModel(env.OPENAI_API_KEY, env.OPENAI_MODEL)
         : null;
 
   const app = Fastify({
@@ -142,6 +152,12 @@ export async function buildApp(env: Env, dependencies: AppDependencies = {}) {
     prefix: `${API_PREFIX}/businesses/:businessId/dashboard`,
   });
   await app.register(financeRoutes, { prefix: `${API_PREFIX}/businesses/:businessId` });
+  await app.register(assistantRoutes, {
+    prefix: `${API_PREFIX}/businesses/:businessId/assistant`,
+    model: assistantModel,
+    modelName: env.OPENAI_MODEL,
+    rateLimitMax: env.ASSISTANT_RATE_LIMIT_MAX,
+  });
   await app.register(importTemplateRoutes, { prefix: `${API_PREFIX}/imports` });
   await app.register(billingRoutes, {
     prefix: `${API_PREFIX}/billing`,

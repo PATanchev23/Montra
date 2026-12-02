@@ -73,6 +73,24 @@ describe('loadEnv', () => {
     });
   });
 
+  describe('Ask Montra', () => {
+    it('is off without an OpenAI key, with a cheap model and a rate limit by default', () => {
+      const env = loadEnv({ ...base, OPENAI_API_KEY: ' ' });
+      expect(env.OPENAI_API_KEY).toBeUndefined();
+      expect(env.OPENAI_MODEL).toBe('gpt-5.4-mini');
+      expect(env.ASSISTANT_RATE_LIMIT_MAX).toBe(20);
+    });
+
+    it('takes an OpenAI key and refuses anything else', () => {
+      expect(loadEnv({ ...base, OPENAI_API_KEY: 'sk-proj-abc' }).OPENAI_API_KEY).toBe(
+        'sk-proj-abc',
+      );
+      expect(() => loadEnv({ ...base, OPENAI_API_KEY: 'OPENAI_API_KEY:sk-proj-abc' })).toThrow(
+        /OPENAI_API_KEY/,
+      );
+    });
+  });
+
   it('fails fast with a readable message when required config is missing', () => {
     expect(() => loadEnv({})).toThrow(/DATABASE_URL/);
     expect(() => loadEnv({ ...base, PORT: 'abc' })).toThrow(/PORT/);
