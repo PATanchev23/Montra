@@ -23,6 +23,7 @@ const saved: Transaction = {
   updatedAt: '2026-10-02T09:00:00.000Z',
   createdBy: null,
   updatedBy: null,
+  receiptId: null,
 };
 
 const messageOf = (text: string) => amountTextSchema.safeParse(text).error?.issues[0]?.message;

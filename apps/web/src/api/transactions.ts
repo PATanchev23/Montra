@@ -3,7 +3,7 @@ import {
   transactionCategoryListResponseSchema,
   transactionListResponseSchema,
   transactionSchema,
-  type CreateTransactionRequest,
+  type NewTransactionRequest,
   type TransactionSort,
   type TransactionType,
   type UpdateTransactionRequest,
@@ -115,7 +115,7 @@ function useInvalidateTransactions(businessId: string) {
 export function useCreateTransaction(businessId: string) {
   const invalidate = useInvalidateTransactions(businessId);
   return useMutation({
-    mutationFn: (request: CreateTransactionRequest) =>
+    mutationFn: (request: NewTransactionRequest) =>
       authorizedRequest(transactionsPath(businessId), {
         method: 'POST',
         body: request,

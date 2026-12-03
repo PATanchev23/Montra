@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetSessionForTests } from '../../api/session';
 import { useToastStore } from '../../stores/toasts';
 import { apiError } from '../../test/authApi';
@@ -232,6 +232,64 @@ describe('recording and changing transactions', () => {
     expect(toastTitles()).toContain('Income recorded');
     const row = await screen.findByRole('row', { name: /^Consulting, Income, Services/ });
     expect(within(row).getByText('+€1,250.50')).toBeInTheDocument();
+  });
+
+  it('fills in a new transaction from a receipt, saves it with the receipt and shows it', async () => {
+    // jsdom has no object URLs.
+    Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:receipt'), revokeObjectURL: vi.fn() });
+    const api = ledgerServer({
+      transactions: history(),
+      receiptSuggestion: {
+        type: 'EXPENSE',
+        amountCents: 4_260,
+        description: 'Office Depot, printer paper',
+        category: 'Supplies',
+        date: '2026-10-08',
+        currency: 'EUR',
+      },
+    });
+    renderTransactions();
+    const u = user();
+    await screen.findByRole('table');
+
+    await u.click(screen.getByRole('button', { name: 'New transaction' }));
+    const dialog = await screen.findByRole('dialog', { name: 'New transaction' });
+    const pdf = new File(['%PDF-1.4 receipt'], 'receipt.pdf', { type: 'application/pdf' });
+    await u.upload(within(dialog).getByLabelText('Receipt photo or PDF'), pdf);
+
+    expect(
+      await within(dialog).findByText(
+        'Filled in from the receipt. Check the details before saving.',
+      ),
+    ).toBeInTheDocument();
+    expect(api.bodies('POST', /\/receipts$/)).toEqual([
+      { mimeType: 'application/pdf', data: btoa('%PDF-1.4 receipt'), language: 'en' },
+    ]);
+    expect(within(dialog).getByLabelText('Amount')).toHaveValue('42.60');
+    expect(within(dialog).getByLabelText('Description')).toHaveValue('Office Depot, printer paper');
+    expect(within(dialog).getByLabelText(/^Category/)).toHaveValue('Supplies');
+    expect(within(dialog).getByLabelText('Date')).toHaveAttribute('data-value', '2026-10-08');
+
+    await u.click(within(dialog).getByRole('button', { name: 'Add transaction' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(api.bodies('POST', /\/transactions$/)).toEqual([
+      {
+        type: 'EXPENSE',
+        amountCents: 4_260,
+        description: 'Office Depot, printer paper',
+        category: 'Supplies',
+        date: '2026-10-08',
+        currency: 'EUR',
+        receiptId: 'rcpt-1',
+      },
+    ]);
+
+    await u.click(await screen.findByRole('row', { name: /^Office Depot, printer paper/ }));
+    const sheet = await screen.findByRole('dialog', { name: 'Transaction details' });
+    expect(await within(sheet).findByRole('link', { name: 'Open the receipt' })).toHaveAttribute(
+      'href',
+      'blob:receipt',
+    );
   });
 
   it('edits a transaction with its values prefilled, sending only what changed', async () => {

@@ -16,6 +16,7 @@ import { entryType, sourceLabel, typeLabel } from './display';
 import { transactionMessages } from './messages';
 import { TypeIcon } from './TypeIcon';
 import { TransactionForm } from './TransactionForm';
+import { ReceiptPreview } from './ReceiptField';
 
 /** What the transaction sheet shows: one transaction, its edit form, or a new one. */
 export type SheetState =
@@ -37,12 +38,14 @@ const timestamp = (iso: string) => formatDate(iso, 'd MMM yyyy, HH:mm');
 
 function Details({
   transaction: t,
+  businessId,
   currency,
   canEdit,
   onEdit,
   onDelete,
 }: {
   transaction: Transaction;
+  businessId: string;
   currency: string;
   canEdit: boolean;
   onEdit: () => void;
@@ -88,6 +91,13 @@ function Details({
           </Row>
         )}
       </dl>
+
+      {t.receiptId && (
+        <section className="mt-6" aria-label={m.receipt}>
+          <h3 className="mb-2.5 text-[13px] text-muted">{m.receipt}</h3>
+          <ReceiptPreview businessId={businessId} receiptId={t.receiptId} />
+        </section>
+      )}
 
       {canEdit ? (
         <div className="mt-8 flex gap-2">
@@ -161,6 +171,7 @@ export function TransactionSheet({
         {state?.mode === 'view' && (
           <Details
             transaction={state.transaction}
+            businessId={businessId}
             currency={currency}
             canEdit={canEdit}
             onEdit={() => onStateChange({ mode: 'edit', transaction: state.transaction })}

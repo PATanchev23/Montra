@@ -112,6 +112,15 @@ export default function RootLayout() {
               <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
               <Stack.Screen name="transaction/[id]" options={{ title: t.detail.title }} />
               <Stack.Screen
+                name="add-transaction"
+                options={{
+                  presentation: 'modal',
+                  title: t.add.title,
+                  headerStyle: { backgroundColor: c.canvas },
+                  headerTitleStyle: { color: c.ink },
+                }}
+              />
+              <Stack.Screen
                 name="settings"
                 options={{
                   title: t.settings.title,

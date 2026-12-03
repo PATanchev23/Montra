@@ -121,6 +121,22 @@ export async function apiStream(
   return response.body;
 }
 
+/** A file from the API (such as a receipt's picture), as the type it was sent as. */
+export async function apiBlob(
+  path: string,
+  { signal, headers }: { signal?: AbortSignal; headers?: Record<string, string> } = {},
+): Promise<Blob> {
+  let response: Response;
+  try {
+    response = await fetch(`${BASE_URL}${path}`, { signal, credentials: 'include', headers });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') throw err;
+    throw new ApiError(0, 'NETWORK_ERROR', 'Could not reach the Montra API.');
+  }
+  if (!response.ok) throw failure(response.status, await response.json().catch(() => undefined));
+  return response.blob();
+}
+
 /**
  * A message for the user, in the interface language. The API's messages are
  * written for them; anything else is not.

@@ -1,4 +1,4 @@
-import { type Transaction, type TransactionType } from '@montra/shared';
+import { type ReceiptUploadResponse, type Transaction, type TransactionType } from '@montra/shared';
 import { useId, useState } from 'react';
 import { ApiError, errorMessage } from '../../api/client';
 import { useCreateTransaction, useUpdateTransaction } from '../../api/transactions';
@@ -12,7 +12,9 @@ import { FormNotice, TextField } from '../auth/AuthFields';
 import { useSchemaForm } from '../auth/useSchemaForm';
 import { useMessages } from '../../i18n';
 import { transactionMessages } from './messages';
+import { ReceiptField } from './ReceiptField';
 import {
+  amountText,
   createRequestFrom,
   fieldErrorsFrom,
   formValuesFrom,
@@ -49,6 +51,9 @@ export function TransactionForm({
   const create = useCreateTransaction(businessId);
   const update = useUpdateTransaction(businessId);
   const [problem, setProblem] = useState<string | null>(null);
+  const [receiptId, setReceiptId] = useState(transaction?.receiptId ?? null);
+  const [receiptBusy, setReceiptBusy] = useState(false);
+  const [receiptNote, setReceiptNote] = useState<string | null>(null);
   // API field errors, shown until the field is changed.
   const [server, setServer] = useState<{
     values: TransactionFormValues;
@@ -61,11 +66,37 @@ export function TransactionForm({
   const m = t.form;
 
   const busy = create.isPending || update.isPending;
+  const receiptChanged = receiptId !== (transaction?.receiptId ?? null);
   const unchanged =
     transaction !== null &&
+    !receiptChanged &&
     (Object.keys(form.values) as FieldName[]).every(
       (name) => form.values[name] === formValuesFrom(transaction)[name],
     );
+
+  /** A new transaction takes what was read off its receipt; the person checks it before saving. */
+  function readReceipt({ suggestion, unread }: ReceiptUploadResponse) {
+    const r = t.receipt;
+    if (!suggestion) {
+      setReceiptNote(
+        unread === 'DISABLED' ? r.disabled : unread === 'UNREADABLE' ? r.unreadable : r.unavailable,
+      );
+      return;
+    }
+    if (transaction) {
+      setReceiptNote(r.attached);
+      return;
+    }
+    form.setValue('type', suggestion.type);
+    if (suggestion.amountCents !== null)
+      form.setValue('amount', amountText(suggestion.amountCents));
+    if (suggestion.description) form.setValue('description', suggestion.description);
+    if (suggestion.category) form.setValue('category', suggestion.category);
+    if (suggestion.date) form.setValue('date', suggestion.date);
+    const otherCurrency =
+      suggestion.amountCents === null && suggestion.currency && suggestion.currency !== currency;
+    setReceiptNote(otherCurrency ? r.otherCurrency(suggestion.currency!, currency) : r.read);
+  }
 
   const errorOf = (name: FieldName) =>
     form.errors[name] ??
@@ -78,11 +109,17 @@ export function TransactionForm({
       let saved: Transaction;
       if (transaction) {
         const changes = updateRequestFrom(data, transaction, currency);
-        if (!changes) return onDone(transaction);
-        saved = await update.mutateAsync({ id: transaction.id, changes });
+        if (!changes && !receiptChanged) return onDone(transaction);
+        saved = await update.mutateAsync({
+          id: transaction.id,
+          changes: { ...changes, ...(receiptChanged && { receiptId }) },
+        });
         showToast({ tone: 'positive', title: m.updated });
       } else {
-        saved = await create.mutateAsync(createRequestFrom(data, currency));
+        saved = await create.mutateAsync({
+          ...createRequestFrom(data, currency),
+          ...(receiptId && { receiptId }),
+        });
         showToast({
           tone: 'positive',
           title: data.type === 'INCOME' ? m.incomeRecorded : m.expenseRecorded,
@@ -106,6 +143,18 @@ export function TransactionForm({
   return (
     <form noValidate onSubmit={form.handleSubmit(save)} className="flex flex-col gap-5">
       {problem && <FormNotice tone="negative">{problem}</FormNotice>}
+
+      <ReceiptField
+        businessId={businessId}
+        receiptId={receiptId}
+        onChange={(id) => {
+          setReceiptId(id);
+          if (id === null) setReceiptNote(null);
+        }}
+        onBusyChange={setReceiptBusy}
+        onRead={readReceipt}
+        note={receiptNote}
+      />
 
       <div className="flex flex-col gap-1.5">
         <span className="text-[13px] font-medium text-ink-2" aria-hidden>
@@ -183,7 +232,7 @@ export function TransactionForm({
         <Button onClick={onCancel} disabled={busy}>
           {m.cancel}
         </Button>
-        <Button type="submit" variant="primary" disabled={busy || unchanged}>
+        <Button type="submit" variant="primary" disabled={busy || receiptBusy || unchanged}>
           {busy ? m.saving : transaction ? m.saveChanges : m.add}
         </Button>
       </div>

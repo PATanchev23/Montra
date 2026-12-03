@@ -4,6 +4,7 @@ import Animated, { FadeIn, useReducedMotion } from 'react-native-reanimated';
 import { ApiError } from '../../src/api/client';
 import { useTransaction } from '../../src/api/queries';
 import { CategoryTile } from '../../src/components/CategoryTile';
+import { ReceiptCard } from '../../src/components/ReceiptCard';
 import { EmptyState, ErrorState, Skeleton } from '../../src/components/states';
 import { Text } from '../../src/components/Text';
 import { useFormat } from '../../src/i18n/format';
@@ -78,6 +79,8 @@ export default function TransactionDetail() {
           {d.createdBy && <Field label={t.detail.recorded} value={d.createdBy.name} last />}
         </View>
       )}
+
+      {d?.receiptId && <ReceiptCard businessId={membership.business.id} receiptId={d.receiptId} />}
     </ScrollView>
   );
 }

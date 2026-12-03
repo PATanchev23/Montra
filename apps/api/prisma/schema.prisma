@@ -67,6 +67,7 @@ model User {
   pushesSent         PushSent[]
 
   transactionsCreated Transaction[] @relation("TransactionCreatedBy")
+  receiptsAdded       Receipt[]
   transactionsUpdated Transaction[] @relation("TransactionUpdatedBy")
 }
 
@@ -204,6 +205,7 @@ model Business {
   imports      ImportBatch[]
   budgets      Budget[]
   invitations  Invitation[]
+  receipts     Receipt[]
 }
 
 /// Grants a user access to a business. Every business-scoped API request is
@@ -322,6 +324,7 @@ model Transaction {
   updatedBy   User?        @relation("TransactionUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
   /// Deleting an import's record keeps the transactions it created.
   importBatch ImportBatch? @relation(fields: [importBatchId], references: [id], onDelete: SetNull)
+  receipt     Receipt?
 
   @@unique([businessId, externalId])
   // History pages: newest first, ties broken by creation then id.
@@ -413,4 +416,26 @@ model ImportBatch {
   @@index([businessId, fileSha256])
   @@index([businessId, status])
   @@index([createdById])
+}
+
+/// A receipt's picture (or PDF), shrunk on the device before it is sent. It is
+/// read by the AI to fill in a transaction, then kept with the transaction it
+/// belongs to; one not attached within a day is deleted.
+model Receipt {
+  id            String   @id @default(cuid())
+  businessId    String
+  /// Null until the transaction it belongs to is saved.
+  transactionId String?  @unique
+  /// image/jpeg, image/png, image/webp or application/pdf.
+  mimeType      String   @db.VarChar(40)
+  data          Bytes
+  sizeBytes     Int
+  createdById   String?
+  createdAt     DateTime @default(now()) @db.Timestamptz(3)
+
+  business    Business     @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  transaction Transaction? @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  createdBy   User?        @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([businessId, transactionId, createdAt])
 }

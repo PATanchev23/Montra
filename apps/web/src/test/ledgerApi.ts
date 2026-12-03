@@ -20,7 +20,9 @@ import {
   type CashSettings,
   columnMappingSchema,
   confirmImportRequestSchema,
-  createTransactionRequestSchema,
+  newTransactionRequestSchema,
+  receiptUploadRequestSchema,
+  type ReceiptSuggestion,
   dashboardQuerySchema,
   isoDaysBetween,
   resolvePeriod,
@@ -72,6 +74,7 @@ export function transaction(overrides: Partial<Transaction> & { id: string }): T
     updatedAt: '2026-10-01T08:00:00.000Z',
     createdBy: null,
     updatedBy: null,
+    receiptId: null,
     ...overrides,
   };
 }
@@ -107,6 +110,8 @@ export interface LedgerOptions {
   assistant?: {
     answer: (request: AssistantChatRequest) => AssistantEvent[] | Response;
   };
+  /** What the fake reads off any receipt; without it, reading receipts is not set up. */
+  receiptSuggestion?: ReceiptSuggestion;
 }
 
 /** A streamed Ask Montra answer: one event per line. */
@@ -137,6 +142,8 @@ export function ledgerServer(options: LedgerOptions = {}) {
       lowBalanceThresholdCents: null,
     },
     budgets: [...(options.budgets ?? [])],
+    /** Receipts sent, by id. */
+    receipts: new Map<string, { mimeType: string; data: string }>(),
   };
   /** The shared forecasting engine over the fake's transactions, as the API runs it. */
   const ledger = () =>
@@ -512,7 +519,7 @@ export function ledgerServer(options: LedgerOptions = {}) {
       new RegExp(`^${BASE}/transactions$`),
       (_url, init) => {
         if (!canWrite()) return forbidden();
-        const body = createTransactionRequestSchema.safeParse(bodyOf(init));
+        const body = newTransactionRequestSchema.safeParse(bodyOf(init));
         if (!body.success) return apiError(400, 'VALIDATION_ERROR', 'The request is invalid.');
         if (body.data.currency && body.data.currency !== currency) {
           return apiError(
@@ -521,10 +528,41 @@ export function ledgerServer(options: LedgerOptions = {}) {
             `This business records amounts in ${currency}.`,
           );
         }
-        const { currency: _currency, ...fields } = body.data;
-        const created = transaction({ id: `new-${nextId++}`, ...fields, createdBy: ME });
+        const { currency: _currency, receiptId, ...fields } = body.data;
+        if (receiptId && !state.receipts.has(receiptId)) return invalid();
+        const created = transaction({
+          id: `new-${nextId++}`,
+          ...fields,
+          receiptId: receiptId ?? null,
+          createdBy: ME,
+        });
         state.transactions.push(created);
         return jsonResponse(created, 201);
+      },
+    ],
+    [
+      'POST',
+      new RegExp(`^${BASE}/receipts$`),
+      (_url, init) => {
+        if (!canWrite()) return forbidden();
+        const body = receiptUploadRequestSchema.safeParse(bodyOf(init));
+        if (!body.success) return invalid();
+        const receiptId = `rcpt-${nextId++}`;
+        state.receipts.set(receiptId, { mimeType: body.data.mimeType, data: body.data.data });
+        const suggestion = options.receiptSuggestion ?? null;
+        return jsonResponse({ receiptId, suggestion, unread: suggestion ? null : 'DISABLED' }, 201);
+      },
+    ],
+    [
+      'GET',
+      new RegExp(`^${BASE}/receipts/([^/]+)$`),
+      (url) => {
+        const receipt = state.receipts.get(decodeURIComponent(url.pathname.split('/').pop()!));
+        if (!receipt) return apiError(404, 'NOT_FOUND', 'Receipt not found.');
+        const bytes = Uint8Array.from(atob(receipt.data), (c) => c.charCodeAt(0));
+        return new Response(new Blob([bytes], { type: receipt.mimeType }), {
+          headers: { 'Content-Type': receipt.mimeType },
+        });
       },
     ],
     [

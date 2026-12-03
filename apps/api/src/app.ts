@@ -21,6 +21,8 @@ import { resendMailer, type Mailer } from './lib/email';
 import { expoPushSender, type PushSender } from './lib/push';
 import { openAiModel, type AssistantModel } from './modules/assistant/model';
 import { assistantRoutes } from './modules/assistant/routes';
+import { openAiReceiptReader, type ReceiptReader } from './modules/receipts/reader';
+import { receiptRoutes } from './modules/receipts/routes';
 import { clientRoutes, invitationRoutes, memberRoutes } from './modules/members/routes';
 import { authRoutes } from './modules/auth/routes';
 import { billingRoutes } from './modules/billing/routes';
@@ -70,6 +72,8 @@ export interface AppDependencies {
   stripe?: Stripe | null;
   /** Replaces Ask Montra's model made from OPENAI_API_KEY (tests pass a scripted one). */
   assistantModel?: AssistantModel | null;
+  /** Replaces the receipt reader made from OPENAI_API_KEY (tests pass a scripted one). */
+  receiptReader?: ReceiptReader | null;
   /** Replaces the Resend mailer made from RESEND_API_KEY (tests pass one that records). */
   mailer?: Mailer | null;
   /** Replaces Expo's push service for notifications as things happen; none in tests unless given. */
@@ -97,6 +101,12 @@ export async function buildApp(env: Env, dependencies: AppDependencies = {}) {
         ? resendMailer(env.RESEND_API_KEY, env.EMAIL_FROM)
         : null;
 
+  const receiptReader =
+    dependencies.receiptReader !== undefined
+      ? dependencies.receiptReader
+      : env.OPENAI_API_KEY
+        ? openAiReceiptReader(env.OPENAI_API_KEY, env.OPENAI_MODEL)
+        : null;
   const pushSender =
     dependencies.pushSender !== undefined
       ? dependencies.pushSender
@@ -186,6 +196,11 @@ export async function buildApp(env: Env, dependencies: AppDependencies = {}) {
     prefix: `${API_PREFIX}/businesses/:businessId/assistant`,
     model: assistantModel,
     modelName: env.OPENAI_MODEL,
+    rateLimitMax: env.ASSISTANT_RATE_LIMIT_MAX,
+  });
+  await app.register(receiptRoutes, {
+    prefix: `${API_PREFIX}/businesses/:businessId/receipts`,
+    reader: receiptReader,
     rateLimitMax: env.ASSISTANT_RATE_LIMIT_MAX,
   });
   await app.register(importTemplateRoutes, { prefix: `${API_PREFIX}/imports` });

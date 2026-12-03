@@ -158,6 +158,20 @@ Transactions live under `/api/v1/businesses/:businessId/transactions`: list (fil
 integer cents in the business currency; `type` (`INCOME` or `EXPENSE`) gives the direction. Members
 can read; only the OWNER can change anything, and the role is checked before a request body is read.
 
+**Receipts.** A transaction can be added from a receipt, on the website (New transaction → Add
+from a receipt, a photo or PDF) and on the phone (Transactions → +, Take a photo or Choose a
+photo). The picture is shrunk on the device (a JPEG of at most 1,800 px, usually 100–400 KB; a PDF
+is sent as it is, up to 3 MB) and sent as base64 to `POST …/receipts`. The API keeps it in Postgres
+(`Receipt`, a `bytea`) and has the AI behind Ask Montra read it (`OPENAI_API_KEY`, `OPENAI_MODEL`):
+the total, date, shop, a description and a category, choosing one of the business's own
+categories when one fits. The form is filled in; the person checks it and saves, sending
+`receiptId` with the transaction, which attaches the receipt. A receipt in another currency fills
+in everything but the amount. Without an OpenAI key the receipt is still kept, just not read.
+`GET …/receipts/:receiptId` returns the file to any member; the transaction's details show it on
+the website and the phone. `PATCH` with `receiptId` replaces it, `null` removes it; deleting the
+transaction deletes its receipt, and a receipt never saved with a transaction is cleared after a
+day.
+
 Owners bring in existing data under `/api/v1/businesses/:businessId/imports`, from the official
 Montra template (`MONTRA_TEMPLATE`, CSV or XLSX) or any other CSV (`GENERIC_CSV`) or Excel workbook
 (`GENERIC_EXCEL`), in three steps:
@@ -204,6 +218,12 @@ The API address comes from `extra.apiUrl` in `app.json` (`https://www.montra-fin
 `EXPO_PUBLIC_API_URL` overrides it, e.g. `http://<your-computer's-LAN-IP>:4000` for a local API.
 
 **Ask Montra on the phone.** The app's **Ask** tab is the website's assistant: the same streamed answers and charts from `POST /businesses/:id/assistant/chat`, sent with `client: 'phone'` (shorter answers). An owner or accountant can ask it for a change (a budget, a transaction, the bank balance or warning level); it arrives as a card with **Apply** and **Dismiss**, and Apply makes it through the same endpoints the website uses. Saving a scenario stays on the web (the phone has no Simulations page). It needs `OPENAI_API_KEY` on the server like the website's; without one the tab says it is not switched on yet. The balance lines on Cash flow and in Ask Montra's charts can be read with a finger: drag along one (or tap it) to see the day and the balance.
+
+**Adding a transaction on the phone.** For the owner or the accountant, Transactions has a **+**
+in its header: a form with Add from a receipt (camera or photo library), the amount, money out or
+in, the description, the category (the business's most used ones offered underneath) and the date.
+With a receipt, Montra fills it in as on the website and the receipt is kept with the transaction;
+the transaction's page shows it, and a tap opens it full screen. Viewers see no **+**.
 
 **Notifications work in Expo Go too.** Settings → Notifications → **Alerts on this phone**
 delivers the same two notifications two ways. In Expo Go, which cannot receive server push since

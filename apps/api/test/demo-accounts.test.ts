@@ -400,6 +400,7 @@ describe('write surface of the API', () => {
       'POST /api/v1/businesses/{businessId}/imports',
       'POST /api/v1/businesses/{businessId}/imports/{importId}/confirm',
       'POST /api/v1/businesses/{businessId}/invitations',
+      'POST /api/v1/businesses/{businessId}/receipts',
       'POST /api/v1/businesses/{businessId}/transactions',
       'POST /api/v1/invitations/received/{invitationId}/accept',
       'POST /api/v1/invitations/{token}/accept',

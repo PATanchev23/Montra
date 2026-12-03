@@ -1,9 +1,11 @@
 import type { Transaction, TransactionType } from '@montra/shared';
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, RefreshControl, SectionList, StyleSheet, View } from 'react-native';
 import type { SearchBarCommands } from 'react-native-screens';
 import { useTransactions } from '../../../src/api/queries';
+import { Icon } from '../../../src/components/Icon';
+import { Press } from '../../../src/components/Pressable';
 import { Segmented } from '../../../src/components/Segmented';
 import { EmptyState, ErrorState, Skeleton } from '../../../src/components/states';
 import { Text } from '../../../src/components/Text';
@@ -17,12 +19,13 @@ const FILTERS: (TransactionType | undefined)[] = [undefined, 'INCOME', 'EXPENSE'
 
 /** Every transaction, newest first by day, with the platform's search and a type filter. */
 export default function Transactions() {
-  const { membership } = useCurrent();
+  const { membership, canEdit } = useCurrent();
   const businessId = membership.business.id;
   const currency = membership.business.currency;
   const c = useColors();
   const t = useT();
   const f = useFormat();
+  const router = useRouter();
 
   const [search, setSearch] = useState('');
   const [q, setQ] = useState('');
@@ -60,6 +63,21 @@ export default function Transactions() {
     <>
       <Stack.Screen
         options={{
+          // Only those who keep the books may add; viewers read.
+          headerRight: canEdit
+            ? () => (
+                <Press
+                  haptic
+                  onPress={() => router.push('/add-transaction')}
+                  hitSlop={10}
+                  accessibilityRole="button"
+                  accessibilityLabel={t.add.open}
+                  style={styles.add}
+                >
+                  <Icon name="plus" size={20} color={c.ink} weight="semibold" />
+                </Press>
+              )
+            : undefined,
           headerSearchBarOptions: {
             ref: searchBar,
             textColor: c.ink,
@@ -157,6 +175,7 @@ export default function Transactions() {
 }
 
 const styles = StyleSheet.create({
+  add: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
   filters: { paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: space.md },
   sectionHeader: {
     flexDirection: 'row',

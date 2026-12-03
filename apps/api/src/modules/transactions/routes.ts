@@ -1,6 +1,6 @@
 import {
   apiErrorSchema,
-  createTransactionRequestSchema,
+  newTransactionRequestSchema,
   transactionCategoryListResponseSchema,
   transactionListQuerySchema,
   transactionListResponseSchema,
@@ -66,7 +66,7 @@ export const transactionRoutes: FastifyPluginAsyncZod = async (app) => {
         summary: 'Record income or an expense (OWNER or ACCOUNTANT)',
         security,
         params: businessParamsSchema,
-        body: createTransactionRequestSchema,
+        body: newTransactionRequestSchema,
         response: { 201: transactionSchema, 422: apiErrorSchema, ...writeErrors },
       },
     },

@@ -6,7 +6,14 @@ import {
 } from '@montra/shared';
 import { useSyncExternalStore } from 'react';
 import { z } from 'zod';
-import { ApiError, apiRequest, apiStream, type RequestOptions, type StreamOptions } from './client';
+import {
+  ApiError,
+  apiBlob,
+  apiRequest,
+  apiStream,
+  type RequestOptions,
+  type StreamOptions,
+} from './client';
 
 /*
  * The browser session.
@@ -257,6 +264,20 @@ export async function authorizedStream(
       ...options,
       headers: { ...options.headers, Authorization: `Bearer ${token}` },
     });
+
+  const token = await getAccessToken();
+  try {
+    return await send(token);
+  } catch (err) {
+    if (!isAuthError(err, AUTH_ERROR_CODES.INVALID_ACCESS_TOKEN)) throw err;
+    return send(await refreshAccessToken(token));
+  }
+}
+
+/** `apiBlob` for a signed-in user, with the same token refresh as authorizedRequest. */
+export async function authorizedBlob(path: string, signal?: AbortSignal): Promise<Blob> {
+  const send = (token: string) =>
+    apiBlob(path, { signal, headers: { Authorization: `Bearer ${token}` } });
 
   const token = await getAccessToken();
   try {

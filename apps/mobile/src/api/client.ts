@@ -129,36 +129,8 @@ export function refreshSession(): Promise<AuthResponse> {
   return refreshing;
 }
 
-/** A call that needs the signed-in user: refreshes once when the access token has expired. */
-export async function api<S extends z.ZodType>(
-  path: string,
-  schema: S,
-  options: { method?: string; body?: unknown } = {},
-): Promise<z.output<S>> {
-  let response = await send(path, options);
-  if (response.status === 401) {
-    try {
-      await refreshSession();
-    } catch (error) {
-      if (error instanceof ApiError && error.status === 401) onSessionEnded();
-      throw error;
-    }
-    response = await send(path, options);
-  }
-  if (!response.ok) throw await failure(response);
-  return parse(response, schema);
-}
-
-/**
- * A POST whose answer arrives in pieces (Ask Montra): the response itself, to
- * read as it comes. On the phone, fetch is Expo's, which streams the body.
- */
-export async function apiStream(
-  path: string,
-  body: unknown,
-  signal: AbortSignal,
-): Promise<Response> {
-  const options = { method: 'POST', body, accept: 'application/x-ndjson', signal };
+/** A request as the signed-in user: refreshes once when the access token has expired. */
+async function authorized(path: string, options: Parameters<typeof send>[1]): Promise<Response> {
   let response = await send(path, options);
   if (response.status === 401) {
     try {
@@ -171,6 +143,39 @@ export async function apiStream(
   }
   if (!response.ok) throw await failure(response);
   return response;
+}
+
+/** A call that needs the signed-in user. */
+export async function api<S extends z.ZodType>(
+  path: string,
+  schema: S,
+  options: { method?: string; body?: unknown } = {},
+): Promise<z.output<S>> {
+  return parse(await authorized(path, options), schema);
+}
+
+/** A file from the API (a receipt's picture), as a data URI the phone can show. */
+export async function apiFile(path: string): Promise<{ mimeType: string; uri: string }> {
+  const response = await authorized(path, { accept: '*/*' });
+  const mimeType = response.headers.get('content-type')?.split(';')[0]?.trim() || 'image/jpeg';
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  return { mimeType, uri: `data:${mimeType};base64,${btoa(binary)}` };
+}
+
+/**
+ * A POST whose answer arrives in pieces (Ask Montra): the response itself, to
+ * read as it comes. On the phone, fetch is Expo's, which streams the body.
+ */
+export async function apiStream(
+  path: string,
+  body: unknown,
+  signal: AbortSignal,
+): Promise<Response> {
+  return authorized(path, { method: 'POST', body, accept: 'application/x-ndjson', signal });
 }
 
 /** Calls made before signing in (sign-in itself). */

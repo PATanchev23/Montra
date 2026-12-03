@@ -95,6 +95,12 @@ const SERVER_MESSAGES = [
   'Some required business details are still missing.',
   'Your answers changed while finishing setup. Review them and try again.',
   'Transaction not found.',
+  // apps/api and packages/shared: receipts
+  'That receipt was not found. Add it again.',
+  'The receipt is too large. Use a smaller photo.',
+  'That file is not a photo or PDF of a receipt.',
+  'The receipt could not be read.',
+  'Receipt not found.',
   'This business records amounts in EUR. Convert the amount before adding it.',
   // apps/api: imports, the file
   'Import not found.',

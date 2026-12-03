@@ -27,6 +27,11 @@ const glyphs = {
   compose: { sf: 'square.and.pencil', md: 'edit' },
   send: { sf: 'arrow.up', md: 'arrow-upward' },
   stop: { sf: 'stop.fill', md: 'stop' },
+  plus: { sf: 'plus', md: 'add' },
+  close: { sf: 'xmark', md: 'close' },
+  receipt: { sf: 'doc.text.viewfinder', md: 'document-scanner' },
+  camera: { sf: 'camera', md: 'photo-camera' },
+  photo: { sf: 'photo', md: 'photo-library' },
 } as const;
 
 export type IconName = keyof typeof glyphs;

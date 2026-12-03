@@ -84,9 +84,22 @@ const transactionFields = {
 export const createTransactionRequestSchema = z.object(transactionFields);
 export type CreateTransactionRequest = z.infer<typeof createTransactionRequestSchema>;
 
+/** A receipt sent with POST /receipts, attached to the transaction it is saved with. */
+export const receiptIdSchema = z.string().min(1).max(64);
+
+/** What POST /businesses/:businessId/transactions accepts: a transaction, and its receipt if any. */
+export const newTransactionRequestSchema = createTransactionRequestSchema.extend({
+  receiptId: receiptIdSchema.optional(),
+});
+export type NewTransactionRequest = z.infer<typeof newTransactionRequestSchema>;
+
 /** PATCH /businesses/:businessId/transactions/:transactionId: only the fields to change. */
 export const updateTransactionRequestSchema = z
-  .object(transactionFields)
+  .object({
+    ...transactionFields,
+    /** A receipt from POST /receipts to attach (replacing any), or null to remove it. */
+    receiptId: receiptIdSchema.nullable(),
+  })
   .partial()
   .refine((fields) => Object.values(fields).some((value) => value !== undefined), {
     error: 'Change at least one field.',
@@ -111,6 +124,8 @@ export const transactionSchema = z.object({
   createdBy: z.object({ id: z.string(), name: z.string() }).nullable(),
   /** Who last edited it; null when nobody has (or it is not known). */
   updatedBy: z.object({ id: z.string(), name: z.string() }).nullable(),
+  /** Its receipt (GET /receipts/:receiptId), or null when it has none. */
+  receiptId: z.string().nullable().default(null),
 });
 export type Transaction = z.infer<typeof transactionSchema>;
 

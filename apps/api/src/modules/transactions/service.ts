@@ -1,7 +1,7 @@
 import {
   searchAmountCents,
   TRANSACTION_ERROR_CODES,
-  type CreateTransactionRequest,
+  type NewTransactionRequest,
   type Transaction,
   type TransactionCategoryListResponse,
   type TransactionListQuery,
@@ -34,6 +34,7 @@ export const transactionSelect = {
   updatedAt: true,
   createdBy: { select: { id: true, name: true } },
   updatedBy: { select: { id: true, name: true } },
+  receipt: { select: { id: true } },
 } as const;
 
 type TransactionRow = TransactionGetPayload<{ select: typeof transactionSelect }>;
@@ -42,9 +43,10 @@ type TransactionRow = TransactionGetPayload<{ select: typeof transactionSelect }
 export const toDbDate = (date: string) => new Date(`${date}T00:00:00.000Z`);
 export const fromDbDate = (date: Date) => date.toISOString().slice(0, 10);
 
-export function toTransaction(row: TransactionRow): Transaction {
+export function toTransaction({ receipt, ...row }: TransactionRow): Transaction {
   return {
     ...row,
+    receiptId: receipt?.id ?? null,
     date: fromDbDate(row.date),
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
@@ -162,19 +164,56 @@ export async function getTransaction(
   return toTransaction(row);
 }
 
+const receiptNotFound = () =>
+  new AppError(400, 'VALIDATION_ERROR', 'That receipt was not found. Add it again.');
+
+/**
+ * Puts a receipt from POST /receipts on a transaction: one of this business's,
+ * not yet on another transaction. A receipt it had before goes.
+ */
+async function attachReceipt(
+  db: Prisma.TransactionClient,
+  businessId: string,
+  transactionId: string,
+  receiptId: string | null,
+) {
+  // The one it had goes first: a transaction holds one receipt.
+  await db.receipt.deleteMany({
+    where: { transactionId, ...(receiptId !== null && { id: { not: receiptId } }) },
+  });
+  if (receiptId === null) return;
+  const { count } = await db.receipt.updateMany({
+    where: { id: receiptId, businessId, OR: [{ transactionId: null }, { transactionId }] },
+    data: { transactionId },
+  });
+  // Rolls the whole change back, the removal above included.
+  if (count === 0) throw receiptNotFound();
+}
+
 /** Records a transaction, and who recorded it. */
 export async function createTransaction(
   db: Db,
   businessId: string,
-  { currency, date, ...fields }: CreateTransactionRequest,
+  { currency, date, receiptId, ...fields }: NewTransactionRequest,
   actorId: string,
 ): Promise<Transaction> {
   await assertBusinessCurrency(db, businessId, currency);
-  const row = await db.transaction.create({
-    data: { ...fields, date: toDbDate(date), businessId, createdById: actorId },
-    select: transactionSelect,
+  if (receiptId === undefined) {
+    const row = await db.transaction.create({
+      data: { ...fields, date: toDbDate(date), businessId, createdById: actorId },
+      select: transactionSelect,
+    });
+    return toTransaction(row);
+  }
+  const id = await db.$transaction(async (tx) => {
+    const { id } = await tx.transaction.create({
+      data: { ...fields, date: toDbDate(date), businessId, createdById: actorId },
+      select: { id: true },
+    });
+    await attachReceipt(tx, businessId, id, receiptId);
+    return id;
   });
-  return toTransaction(row);
+  return getTransaction(db, businessId, id);
 }
 
 /** Changes a transaction, and records who changed it last. */
@@ -182,15 +221,18 @@ export async function updateTransaction(
   db: Db,
   businessId: string,
   transactionId: string,
-  { currency, date, ...fields }: UpdateTransactionRequest,
+  { currency, date, receiptId, ...fields }: UpdateTransactionRequest,
   actorId: string,
 ): Promise<Transaction> {
   await assertBusinessCurrency(db, businessId, currency);
-  const { count } = await db.transaction.updateMany({
-    where: { id: transactionId, businessId },
-    data: { ...fields, ...(date && { date: toDbDate(date) }), updatedById: actorId },
+  await db.$transaction(async (tx) => {
+    const { count } = await tx.transaction.updateMany({
+      where: { id: transactionId, businessId },
+      data: { ...fields, ...(date && { date: toDbDate(date) }), updatedById: actorId },
+    });
+    if (count === 0) throw notFound();
+    if (receiptId !== undefined) await attachReceipt(tx, businessId, transactionId, receiptId);
   });
-  if (count === 0) throw notFound();
   return getTransaction(db, businessId, transactionId);
 }
 

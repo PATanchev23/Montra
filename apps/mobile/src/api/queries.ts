@@ -8,7 +8,7 @@ import {
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { api } from './client';
 
-/** Everything the app reads, per business, through the shared contract. The app only reads. */
+/** Everything the app reads, per business, through the shared contract. */
 
 const base = (businessId: string) => `/businesses/${encodeURIComponent(businessId)}`;
 

@@ -13,3 +13,4 @@ export * from './finance';
 export * from './forecast';
 export * from './assistant';
 export * from './members';
+export * from './receipts';

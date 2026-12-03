@@ -201,7 +201,7 @@ The owner asked for the feeling of Revolut's app, not a copy: a centred balance,
 - A dot-field horizon shaped by real data is the signature.
 - Ink is the emphasis; green and red speak only about money and limits.
 - Every category has a face: its symbol on a quiet tile, as on the website.
-- View-only: nothing in the app adds, edits or deletes a record.
+- Mostly view-only: the two ways to change the books are the ones the owner asked for, Ask Montra's Apply and adding a transaction (with its receipt) from Transactions' +. Nothing in the app edits or deletes a record by hand.
 
 ## Colors
 
@@ -350,6 +350,10 @@ Thirty-seven dots on an arc a little past a half circle, at most 300 across. Dot
 ### Horizon (signature)
 
 Fifteen rows of ink dots, fading as they recede, echo the nearest ridge, which is the owner's cash outlook. The page colour under the ridge keeps the words below legible. The rows drift a few points over 7 to 9 seconds and hold still under Reduce Motion or when Home is not in front. Without an outlook only resting dots show; sign-in uses a fixed decorative shape with no figures. Screen readers skip it and hear the sentence.
+
+### Add transaction
+
+A modal sheet from the + in Transactions' header (owner or accountant only), titled Add transaction with Cancel at the top left. First a Surface card (22 corners): a Sunken square with the receipt symbol, "Add from a receipt" as a Headline and one Muted line, then two pills side by side, Take a photo (Accent) and Choose a photo (Hover). Once a photo is picked the card shows it as a 60 × 80 thumbnail with "Reading the receipt…" and a spinner, then "Receipt", one Muted line on what was read, and Replace and Remove as text buttons. Under it the amount alone, in the balance size, centred, with a Muted "Amount in EUR" above it, and the segmented control (Money out, Money in). Then each field in its own outlined box as on sign-in (Surface, Line border, Ink when focused, Negative when wrong): description, category with the business's most used categories as Hover chips under it, and the date (the platform's compact picker on iOS, a tap that opens the calendar on Android). One full-width Accent pill, Save, ends the sheet. The transaction's page shows its receipt under the details in a Surface card, labelled Receipt; a tap opens it whole on black with a close button.
 
 ### Ask Montra
 

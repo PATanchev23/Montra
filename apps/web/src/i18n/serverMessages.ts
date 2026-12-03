@@ -118,6 +118,14 @@ const EXACT: Record<string, string> = {
   // Transactions
   'Transaction not found.': 'Транзакцията не е намерена.',
 
+  // Receipts
+  'That receipt was not found. Add it again.': 'Бележката не е намерена. Добавете я отново.',
+  'The receipt is too large. Use a smaller photo.':
+    'Бележката е твърде голяма. Използвайте по-малка снимка.',
+  'That file is not a photo or PDF of a receipt.': 'Този файл не е снимка или PDF на бележка.',
+  'The receipt could not be read.': 'Бележката не може да бъде прочетена.',
+  'Receipt not found.': 'Бележката не е намерена.',
+
   // Imports: the request and the file
   'Import not found.': 'Импортът не е намерен.',
   'Send the file itself as the request body, not as a form or JSON.':
