@@ -20,7 +20,6 @@ const en = {
     transactions: 'Transactions',
     budgets: 'Budgets',
     cashFlow: 'Cash flow',
-    ask: 'Ask',
   },
   auth: {
     tagline: 'Know where your cash is heading.',
@@ -227,16 +226,15 @@ const en = {
   },
   businesses: { title: 'Your businesses' },
   ask: {
-    title: 'Ask Montra',
+    title: 'MAI',
+    subtitle: 'Montra AI',
+    close: 'Back to Home',
     newConversation: 'New conversation',
     morning: 'Good morning',
     afternoon: 'Good afternoon',
     evening: 'Good evening',
     greeting: (greeting: string, name: string) => (name ? `${greeting}, ${name}.` : `${greeting}.`),
     lead: 'Ask about your cash in plain words. I read your own figures and answer with them.',
-    leadAct:
-      'Ask about your cash in plain words, or ask me to change something: a budget or a transaction. You’ll see every change before it’s made.',
-    suggestions: 'Try asking',
     questions: [
       'When will cash be tightest?',
       'What’s due in the next 30 days?',
@@ -279,11 +277,11 @@ const en = {
       denied: 'Allow Montra to use the camera or photos in Settings to add a receipt.',
       failed: 'The receipt couldn’t be added. Try again.',
     },
-    off: 'Ask Montra isn’t switched on yet',
+    off: 'MAI isn’t switched on yet',
     offBody:
       'It answers once the AI assistant is turned on for Montra. Until then it’s on the web.',
     errors: {
-      busy: 'Ask Montra is busy right now. Try again in a moment.',
+      busy: 'MAI is busy right now. Try again in a moment.',
       tooMany: 'That’s a lot of questions in a minute. Try again shortly.',
       offline: 'I can’t reach Montra right now. Check your connection and try again.',
       unavailable: 'I couldn’t answer that just now.',
@@ -370,7 +368,6 @@ const bg: Messages = {
     transactions: 'Транзакции',
     budgets: 'Бюджети',
     cashFlow: 'Поток',
-    ask: 'Попитай',
   },
   auth: {
     tagline: 'Знайте накъде отиват парите ви.',
@@ -574,21 +571,20 @@ const bg: Messages = {
   },
   businesses: { title: 'Вашите бизнеси' },
   ask: {
-    title: 'Попитай Montra',
+    title: 'MAI',
+    subtitle: 'Montra AI',
+    close: 'Обратно към Начало',
     newConversation: 'Нов разговор',
     morning: 'Добро утро',
     afternoon: 'Добър ден',
     evening: 'Добър вечер',
     greeting: (greeting, name) => (name ? `${greeting}, ${name}.` : `${greeting}.`),
     lead: 'Питайте за парите си с прости думи. Чета вашите собствени цифри и отговарям с тях.',
-    leadAct:
-      'Питайте за парите си с прости думи или ме помолете да променя нещо: бюджет или транзакция. Ще видите всяка промяна, преди да бъде направена.',
-    suggestions: 'Опитайте да попитате',
     questions: [
       'Кога парите ще са най-малко?',
-      'Какво предстои да се плати през следващите 30 дни?',
+      'Какво плащам в следващите 30 дни?',
       'Как мина миналият месец?',
-      'В рамките на бюджета ли съм този месец?',
+      'В бюджета ли съм този месец?',
     ],
     steps: {
       reading: 'Чета цифрите ви',
@@ -628,10 +624,10 @@ const bg: Messages = {
         'Разрешете на Montra достъп до камерата или снимките от Настройки, за да добавите бележка.',
       failed: 'Бележката не може да се добави. Опитайте отново.',
     },
-    off: '„Попитай Montra“ още не е включено',
+    off: 'MAI още не е включен',
     offBody: 'Ще отговаря, щом AI асистентът бъде включен за Montra. Дотогава е в уеб.',
     errors: {
-      busy: '„Попитай Montra“ е зает в момента. Опитайте отново след малко.',
+      busy: 'MAI е зает в момента. Опитайте отново след малко.',
       tooMany: 'Това са много въпроси за минута. Опитайте отново след малко.',
       offline: 'Не мога да се свържа с Montra в момента. Проверете връзката си и опитайте отново.',
       unavailable: 'Не успях да отговоря точно сега.',

@@ -9,6 +9,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
   Alert,
+  useWindowDimensions,
   Image,
   Keyboard,
   KeyboardAvoidingView,
@@ -19,7 +20,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
+import Animated, { FadeIn, FadeInDown, type SharedValue } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   failureOf,
@@ -29,32 +30,73 @@ import {
   type Failure,
   type Proposal,
   type Turn,
-} from '../../../src/api/assistant';
-import { applyAction } from '../../../src/api/apply';
-import { errorText } from '../../../src/api/client';
-import { pickReceipt, uploadReceipt, type ReceiptSource } from '../../../src/api/receipts';
-import { AskChart } from '../../../src/components/AskChart';
-import { Icon } from '../../../src/components/Icon';
-import { Press } from '../../../src/components/Pressable';
-import { ProposalCard } from '../../../src/components/ProposalCard';
-import { PulseMark } from '../../../src/components/PulseMark';
-import { RichText, withoutNotes } from '../../../src/components/RichText';
-import { EmptyState } from '../../../src/components/states';
-import { Text } from '../../../src/components/Text';
-import { useLanguage, useT } from '../../../src/i18n';
-import { useCurrent } from '../../../src/session';
-import { radius, space, touch, type as scale, useColors } from '../../../src/theme';
+} from '../api/assistant';
+import { applyAction } from '../api/apply';
+import { errorText } from '../api/client';
+import { pickReceipt, uploadReceipt, type ReceiptSource } from '../api/receipts';
+import { AskChart } from '../components/AskChart';
+import { Icon, type IconName } from '../components/Icon';
+import { MaiDots } from '../components/MaiDots';
+import { Press } from '../components/Pressable';
+import { ProposalCard } from '../components/ProposalCard';
+import { RichText, withoutNotes } from '../components/RichText';
+import { EmptyState } from '../components/states';
+import { Text } from '../components/Text';
+import { useLanguage, useT } from '../i18n';
+import { useCurrent } from '../session';
+import { fonts, radius, space, touch, type as scale, useColors } from '../theme';
 
 type Answer = Extract<Turn, { role: 'assistant' }>;
 let ids = 0;
 const nextId = () => `turn-${++ids}`;
 
 /**
- * Ask Montra: questions about the business in plain words, answered from its
- * own figures, with a chart when one reads better. The website's assistant:
- * a change it proposes waits as a card until the reader presses Apply.
+ * MAI (Montra AI): questions about the business in plain words, answered from
+ * its own figures, with a chart when one reads better. The website's Ask
+ * Montra: a change it proposes waits as a card until the reader presses Apply.
  */
-export default function Ask() {
+
+/** A picture for each suggested question, in the order the catalogue gives them. */
+const QUESTION_ICONS: IconName[] = ['outlook', 'list', 'budgets', 'check'];
+
+/**
+ * The conversation, kept while MAI is closed, so opening it again
+ * carries on where it was. An answer still coming when it closed stops there.
+ */
+let kept: { businessId: string; turns: Turn[] } | null = null;
+
+const reopened = (businessId: string): Turn[] =>
+  kept?.businessId !== businessId
+    ? []
+    : kept.turns.map((x) =>
+        x.role === 'assistant' && x.state === 'answering'
+          ? { ...x, step: null, state: 'stopped' }
+          : x,
+      );
+
+/** Within a finger's width of the end of the conversation. */
+const atEnd = (n: {
+  contentSize: { height: number };
+  layoutMeasurement: { height: number };
+  contentOffset: { y: number };
+}) => n.contentSize.height - n.layoutMeasurement.height - n.contentOffset.y < 48;
+
+type Props = {
+  /** 0 on Home to 1 on MAI, following the swipe. */
+  open: SharedValue<number>;
+  /** Whether MAI is the page in front. */
+  active: boolean;
+  onClose: () => void;
+};
+
+/**
+ * The page to Home's left: a swipe from left to right on Home brings it in;
+ * `onClose` slides back. In the app's own monochrome, light or dark with it:
+ * MAI has no avatar, its presence is Home's horizon dots gathered into a
+ * waveform (MaiDots) that rises with the swipe, shows what MAI is doing, and
+ * folds into a thin band at the top once a conversation starts.
+ */
+export function AskMontra({ open, active, onClose }: Props) {
   const { me, membership } = useCurrent();
   const businessId = membership.business.id;
   const currency = membership.business.currency;
@@ -64,19 +106,51 @@ export default function Ask() {
   const language = useLanguage();
   const status = useAssistantStatus(businessId);
 
-  const [turns, setTurns] = useState<Turn[]>([]);
+  const [turns, setTurns] = useState<Turn[]>(() => reopened(businessId));
   const [draft, setDraft] = useState('');
   const controller = useRef<AbortController | null>(null);
   const scroller = useRef<ScrollViewInstance>(null);
+  // Whether the conversation follows new words to the bottom: only while the
+  // reader is there, so scrolling back up to read is never pulled away.
+  const following = useRef(true);
+  // While the reader scrolls, the dots hold still: their drawing every frame
+  // would otherwise cut the scroll's glide short when the finger lifts.
+  const [scrolling, setScrolling] = useState(false);
+  const glide = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const stillUntilDone = () => {
+    clearTimeout(glide.current);
+    setScrolling(true);
+  };
+  const moveAgain = (after: number) => {
+    clearTimeout(glide.current);
+    glide.current = setTimeout(() => setScrolling(false), after);
+  };
+  useEffect(() => () => clearTimeout(glide.current), []);
   const answering = turns.some((x) => x.role === 'assistant' && x.state === 'answering');
 
   // Another business, another conversation.
+  const shownFor = useRef(businessId);
   useEffect(() => {
+    if (shownFor.current === businessId) return;
+    shownFor.current = businessId;
     controller.current?.abort();
     setTurns([]);
     setDraft('');
   }, [businessId]);
+  useEffect(() => {
+    kept = { businessId, turns };
+  }, [businessId, turns]);
   useEffect(() => () => controller.current?.abort(), []);
+
+  // Each finished answer is read out once, as it finishes (not the ones kept from before).
+  const announced = useRef(new Set(turns.map((x) => x.id)));
+  useEffect(() => {
+    for (const x of turns) {
+      if (x.role !== 'assistant' || x.state !== 'done' || announced.current.has(x.id)) continue;
+      announced.current.add(x.id);
+      AccessibilityInfo.announceForAccessibility(withoutNotes(x.text));
+    }
+  }, [turns]);
 
   // With the keyboard up, the tab bar is behind it: the composer drops the space kept for it.
   const [keyboard, setKeyboard] = useState(false);
@@ -102,6 +176,7 @@ export default function Ask() {
   const send = (asked: string) => {
     const question = asked.trim().slice(0, ASSISTANT_QUESTION_MAX);
     if (!question || answering) return;
+    following.current = true;
     const history = historyFor(turns);
     const id = nextId();
     setTurns((all) => [
@@ -166,7 +241,6 @@ export default function Ask() {
               failure: a.errors[failure ?? 'empty'],
             };
           }
-          AccessibilityInfo.announceForAccessibility(withoutNotes(x.text));
           return { ...x, step: null, state: 'done' };
         });
       });
@@ -187,6 +261,7 @@ export default function Ask() {
       return;
     }
     if (!photo) return;
+    following.current = true;
     const id = nextId();
     setTurns((all) => [
       ...all,
@@ -240,7 +315,6 @@ export default function Ask() {
         step: null,
         state: 'done',
       }));
-      AccessibilityInfo.announceForAccessibility(text);
     } catch (error) {
       if (stop.signal.aborted) return;
       update(id, (x) => ({
@@ -307,27 +381,48 @@ export default function Ask() {
       : 'thinking'
     : 'idle';
 
+  // The dots fold away once there is a conversation, or the keyboard or large text needs the room.
+  const { fontScale } = useWindowDimensions();
+  const folded = turns.length > 0 || keyboard || off || fontScale > 1.3;
+
   return (
     <SafeAreaView
       edges={keyboard ? ['top'] : ['top', 'bottom']}
       style={[styles.screen, { backgroundColor: c.canvas }]}
     >
       <View style={styles.top}>
-        <View style={styles.title}>
-          <PulseMark mood={mood} size="sm" color={c.ink} />
-          <Text variant="headline">{a.title}</Text>
-        </View>
-        {turns.length > 0 && (
+        <Text
+          accessibilityRole="header"
+          accessibilityLabel={`${a.title}, ${a.subtitle}`}
+          style={[styles.name, { color: c.ink }]}
+        >
+          {a.title}
+        </Text>
+        <View style={styles.actions}>
+          {turns.length > 0 && (
+            <Press
+              haptic
+              hitSlop={(touch + 4 - 38) / 2}
+              onPress={restart}
+              accessibilityLabel={a.newConversation}
+              style={[styles.round, { backgroundColor: c.hover }]}
+            >
+              <Icon name="compose" size={17} color={c.ink} />
+            </Press>
+          )}
           <Press
             haptic
-            onPress={restart}
-            accessibilityLabel={a.newConversation}
+            hitSlop={(touch + 4 - 38) / 2}
+            onPress={onClose}
+            accessibilityLabel={a.close}
             style={[styles.round, { backgroundColor: c.hover }]}
           >
-            <Icon name="compose" size={17} color={c.ink} />
+            <Icon name="chevronRight" size={16} color={c.ink} weight="semibold" />
           </Press>
-        )}
+        </View>
       </View>
+
+      <MaiDots mood={mood} open={open} folded={folded} active={active && !scrolling} />
 
       <KeyboardAvoidingView
         style={styles.flex}
@@ -342,36 +437,56 @@ export default function Ask() {
             ref={scroller}
             style={styles.flex}
             contentContainerStyle={styles.content}
+            showsVerticalScrollIndicator={false}
             keyboardDismissMode="interactive"
             keyboardShouldPersistTaps="handled"
+            // Only the reader's own scrolling decides it, never the follow itself.
+            onScrollBeginDrag={() => {
+              following.current = false;
+              stillUntilDone();
+            }}
+            onScrollEndDrag={({ nativeEvent: n }) => {
+              following.current = atEnd(n);
+              // A glide follows unless the finger stopped first; a long glide ends in momentum's end.
+              moveAgain(Math.abs(n.velocity?.y ?? 0) < 0.05 ? 150 : 3000);
+            }}
+            onMomentumScrollBegin={stillUntilDone}
+            onMomentumScrollEnd={({ nativeEvent: n }) => {
+              following.current = atEnd(n);
+              moveAgain(150);
+            }}
             onContentSizeChange={() => {
-              if (turns.length > 0) scroller.current?.scrollToEnd({ animated: true });
+              if (turns.length > 0 && following.current) {
+                scroller.current?.scrollToEnd({ animated: true });
+              }
             }}
           >
             {turns.length === 0 ? (
               <Animated.View entering={FadeIn.duration(300)} style={styles.welcome}>
-                <PulseMark size="lg" color={c.ink} />
-                <View style={styles.welcomeText}>
-                  <Text variant="figure" accessibilityRole="header">
+                <View style={styles.hello}>
+                  <Text variant="figure" align="center">
                     {a.greeting(greeting, firstName)}
                   </Text>
-                  <Text tone="muted">{canAct ? a.leadAct : a.lead}</Text>
-                </View>
-                <View style={styles.suggestions}>
-                  <Text variant="footnote" tone="muted" weight="500">
-                    {a.suggestions}
+                  <Text variant="subhead" tone="muted" align="center">
+                    {a.lead}
                   </Text>
-                  {a.questions.map((q) => (
+                </View>
+                <View style={styles.grid}>
+                  {a.questions.map((q, i) => (
                     <Press
                       key={q}
                       haptic
+                      scaleTo={0.98}
                       onPress={() => send(q)}
-                      style={[styles.suggestion, { backgroundColor: c.surface }]}
+                      accessibilityRole="button"
+                      style={[styles.tile, { backgroundColor: c.surface }]}
                     >
-                      <Text variant="callout" style={styles.flex}>
+                      <View style={[styles.tileIcon, { backgroundColor: c.hover }]}>
+                        <Icon name={QUESTION_ICONS[i] ?? 'search'} size={14} color={c.ink} />
+                      </View>
+                      <Text variant="subhead" weight="500">
                         {q}
                       </Text>
-                      <Icon name="chevronRight" size={14} color={c.faint} />
                     </Press>
                   ))}
                 </View>
@@ -387,7 +502,7 @@ export default function Ask() {
                     {turn.receipt && (
                       <Image
                         source={{ uri: turn.receipt }}
-                        style={[styles.receipt, { backgroundColor: c.sunken, borderColor: c.line }]}
+                        style={[styles.receipt, { backgroundColor: c.sunken }]}
                         accessibilityLabel={a.receipt.question}
                         accessibilityIgnoresInvertColors
                       />
@@ -412,11 +527,11 @@ export default function Ask() {
         )}
 
         {!off && (
-          <View style={[styles.composer, { backgroundColor: c.canvas }]}>
+          <View style={styles.composer}>
             <View
               style={[
                 styles.field,
-                { backgroundColor: c.raised, borderColor: c.lineStrong },
+                { backgroundColor: c.surface, borderColor: c.line },
                 canAct && styles.fieldWithReceipt,
               ]}
             >
@@ -425,7 +540,7 @@ export default function Ask() {
                   haptic
                   onPress={chooseReceipt}
                   disabled={answering}
-                  hitSlop={6}
+                  hitSlop={(touch + 4 - 34) / 2}
                   accessibilityRole="button"
                   accessibilityLabel={a.receipt.add}
                   accessibilityState={{ disabled: answering }}
@@ -439,6 +554,7 @@ export default function Ask() {
                 onChangeText={setDraft}
                 placeholder={a.placeholder}
                 placeholderTextColor={c.muted}
+                selectionColor={c.ink}
                 multiline
                 maxLength={ASSISTANT_QUESTION_MAX}
                 style={[scale.body, styles.input, { color: c.ink }]}
@@ -449,6 +565,7 @@ export default function Ask() {
               />
               {answering ? (
                 <Press
+                  hitSlop={(touch + 4 - 34) / 2}
                   onPress={stopAnswer}
                   accessibilityLabel={a.stop}
                   style={[styles.sendButton, { backgroundColor: c.hover }]}
@@ -458,6 +575,7 @@ export default function Ask() {
               ) : (
                 <Press
                   haptic
+                  hitSlop={(touch + 4 - 34) / 2}
                   onPress={() => send(draft)}
                   disabled={!draft.trim()}
                   accessibilityLabel={a.send}
@@ -476,9 +594,11 @@ export default function Ask() {
                 </Press>
               )}
             </View>
-            <Text variant="caption" tone="muted" align="center">
-              {canAct ? a.noteAct : a.note}
-            </Text>
+            {turns.length > 0 && (
+              <Text variant="caption" tone="muted" align="center" numberOfLines={2}>
+                {canAct ? a.noteAct : a.note}
+              </Text>
+            )}
           </View>
         )}
       </KeyboardAvoidingView>
@@ -504,13 +624,11 @@ function AnswerView({
   const text = withoutNotes(answer.text);
   return (
     <Animated.View entering={FadeIn.duration(250)} style={styles.answer}>
+      {/* While MAI reads, what it is doing, in words; the dots above show it moving. */}
       {answer.state === 'answering' && !text && (
-        <View style={styles.step} accessibilityLiveRegion="polite">
-          <PulseMark mood="thinking" size="sm" color={c.ink} />
-          <Text variant="subhead" tone="muted">
-            {a.steps[answer.step ?? 'reading']}
-          </Text>
-        </View>
+        <Text variant="subhead" tone="muted" accessibilityLiveRegion="polite">
+          {a.steps[answer.step ?? 'reading']}…
+        </Text>
       )}
       {text !== '' && <RichText text={text} />}
       {answer.charts.map(({ id, chart }) => (
@@ -553,7 +671,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  title: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  name: { fontFamily: fonts.figure, fontSize: 20, lineHeight: 25, letterSpacing: -0.35 },
+  actions: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   round: {
     width: 38,
     height: 38,
@@ -563,29 +682,31 @@ const styles = StyleSheet.create({
   },
   content: {
     paddingHorizontal: space.lg,
-    paddingTop: space.sm,
+    paddingTop: space.md,
     paddingBottom: space.xl,
     gap: space.xl,
   },
-  welcome: { gap: space.xl, paddingTop: space.xl },
-  welcomeText: { gap: space.sm },
-  suggestions: { gap: space.sm },
-  suggestion: {
-    minHeight: touch + 8,
+  welcome: { gap: space.xxl },
+  hello: { gap: space.sm, alignItems: 'center', paddingHorizontal: space.md },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
+  tile: {
+    flexBasis: '47%',
+    flexGrow: 1,
+    minHeight: 96,
     borderRadius: radius.field,
-    paddingHorizontal: space.lg,
-    paddingVertical: space.md,
-    flexDirection: 'row',
-    alignItems: 'center',
+    padding: space.md,
     gap: space.md,
+    justifyContent: 'space-between',
+  },
+  tileIcon: {
+    width: 28,
+    height: 28,
+    borderRadius: radius.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   asked: { alignSelf: 'flex-end', alignItems: 'flex-end', maxWidth: '86%', gap: 6 },
-  receipt: {
-    width: 132,
-    height: 176,
-    borderRadius: 16,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
+  receipt: { width: 132, height: 176, borderRadius: radius.field },
   question: {
     borderRadius: 20,
     borderBottomRightRadius: 6,
@@ -599,13 +720,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'flex-end',
     borderWidth: 1,
-    borderRadius: 24,
+    borderRadius: 25,
+    minHeight: 50,
     paddingLeft: space.lg,
-    paddingRight: 6,
-    paddingVertical: 6,
+    paddingRight: 7,
+    paddingVertical: 7,
     gap: space.sm,
   },
-  fieldWithReceipt: { paddingLeft: 6 },
+  fieldWithReceipt: { paddingLeft: 7 },
   input: { flex: 1, maxHeight: 120, paddingTop: 7, paddingBottom: 7 },
   sendButton: {
     width: 34,
