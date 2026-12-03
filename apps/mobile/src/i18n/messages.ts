@@ -59,6 +59,7 @@ const en = {
     budget: 'Budget',
     noBudgets: 'No budgets yet. Set monthly limits on the web.',
     lowestAround: (date: string) => `Lowest around ${date}`,
+    changed: (amount: string, balance: string) => `${amount} added. Balance today ${balance}`,
   },
   outlook: {
     holds: 'Cash stays positive for 90 days',
@@ -407,6 +408,7 @@ const bg: Messages = {
     budget: 'Бюджет',
     noBudgets: 'Още няма бюджети. Задайте месечни лимити в уеб версията.',
     lowestAround: (date) => `Най-ниско около ${date}`,
+    changed: (amount, balance) => `${amount} добавени. Салдо днес ${balance}`,
   },
   outlook: {
     holds: 'Парите остават в плюс 90 дни напред',

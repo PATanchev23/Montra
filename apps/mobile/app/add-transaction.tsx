@@ -22,6 +22,7 @@ import {
 import Animated, { FadeIn, useReducedMotion } from 'react-native-reanimated';
 import { api, errorText } from '../src/api/client';
 import { keys } from '../src/api/queries';
+import { noteBalanceChange } from '../src/balanceChange';
 import {
   pickReceipt,
   uploadReceipt,
@@ -195,6 +196,8 @@ export default function AddTransaction() {
         body: request.data,
       });
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      // Home shows it on the balance once, next time it is open.
+      noteBalanceChange(queryClient, businessId, request.data.type, request.data.amountCents);
       await queryClient.invalidateQueries({ queryKey: keys.all(businessId) });
       router.back();
     } catch (error) {

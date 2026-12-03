@@ -1,9 +1,10 @@
 import type { BudgetMonthResponse } from '@montra/shared';
 import { router, useIsFocused } from 'expo-router';
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
-import Animated, { FadeIn, useReducedMotion } from 'react-native-reanimated';
 import { useBudgets, useCashFlow } from '../../src/api/queries';
+import { takeBalanceChange, type BalanceChange } from '../../src/balanceChange';
+import { BalanceFigure } from '../../src/components/BalanceFigure';
 import { DotField } from '../../src/components/DotField';
 import { HeroScreen } from '../../src/components/HeroScreen';
 import { Icon, type IconName } from '../../src/components/Icon';
@@ -15,7 +16,7 @@ import { useFormat } from '../../src/i18n/format';
 import { useT } from '../../src/i18n';
 import { lineStatus, monthStatus, outlookOf, outlookStatus, sortLines } from '../../src/insights';
 import { useCurrent } from '../../src/session';
-import { radius, space, tabular, type, useColors } from '../../src/theme';
+import { radius, space, type, useColors } from '../../src/theme';
 
 /*
  * Home: one number and a horizon. The balance stands in front of the owner's
@@ -33,7 +34,6 @@ export default function Home() {
   const t = useT();
   const f = useFormat();
   const c = useColors();
-  const reduced = useReducedMotion();
   const focused = useIsFocused();
   const { height } = useWindowDimensions();
   // The horizon takes the spare height of a tall phone and gives it back on a short one.
@@ -41,6 +41,14 @@ export default function Home() {
 
   const cash = useCashFlow(businessId);
   const budgets = useBudgets(businessId);
+
+  // A transaction just added on the phone shows on the balance once, when Home is next open.
+  const [change, setChange] = useState<BalanceChange | null>(null);
+  useEffect(() => {
+    if (!focused || !cash.data) return;
+    const next = takeBalanceChange(businessId, cash.dataUpdatedAt);
+    if (next) setChange(next);
+  }, [focused, cash.data, cash.dataUpdatedAt, businessId]);
 
   const data = cash.data;
   const started = data && data.transactionCount > 0 ? data : undefined;
@@ -58,7 +66,6 @@ export default function Home() {
       : status.kind === 'tight'
         ? t.outlook.tight(f.dayMonth(status.date))
         : t.outlook[status.kind];
-  const balance = data ? f.moneyParts(data.stats.closingCents, currency) : null;
   // Names the ring on the horizon, unless the warning already gave that day.
   const lowest =
     started && outlook && !(warning && status?.date === started.stats.lowestDate)
@@ -97,26 +104,24 @@ export default function Home() {
             </View>
 
             <View style={styles.balance}>
-              <Text variant="subhead" style={{ color: c.muted }}>
-                {t.home.balanceToday}
-              </Text>
-              {balance && data ? (
-                <Animated.Text
-                  entering={reduced ? undefined : FadeIn.duration(320)}
-                  style={[type.balance, tabular, { color: c.ink }]}
-                  accessibilityLabel={f.money(data.stats.closingCents, currency)}
-                  adjustsFontSizeToFit
-                  numberOfLines={1}
-                >
-                  {balance.main}
-                  <Animated.Text style={[type.figure, { color: c.muted }]}>
-                    {balance.decimals}
-                  </Animated.Text>
-                </Animated.Text>
-              ) : cash.isError ? (
-                <Text style={[type.balance, { color: c.muted }]}>—</Text>
+              {data ? (
+                <BalanceFigure
+                  cents={data.stats.closingCents}
+                  currency={currency}
+                  label={t.home.balanceToday}
+                  change={change}
+                />
               ) : (
-                <View style={[styles.balanceSkeleton, { backgroundColor: c.hover }]} />
+                <>
+                  <Text variant="subhead" style={{ color: c.muted }}>
+                    {t.home.balanceToday}
+                  </Text>
+                  {cash.isError ? (
+                    <Text style={[type.balance, { color: c.muted }]}>—</Text>
+                  ) : (
+                    <View style={[styles.balanceSkeleton, { backgroundColor: c.hover }]} />
+                  )}
+                </>
               )}
               <Press
                 haptic={many}

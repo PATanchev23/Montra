@@ -6,6 +6,7 @@ import {
 } from '@montra/shared';
 import type { QueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
+import { noteBalanceChange } from '../balanceChange';
 import { api } from './client';
 import { keys } from './queries';
 
@@ -54,6 +55,12 @@ export async function applyAction(
         method: 'POST',
         body: { ...action.transaction, ...(action.receiptId && { receiptId: action.receiptId }) },
       });
+      noteBalanceChange(
+        queryClient,
+        businessId,
+        action.transaction.type,
+        action.transaction.amountCents,
+      );
       break;
     case 'update_transaction':
       await api(`${b}/transactions/${encodeURIComponent(action.target.id)}`, done, {
