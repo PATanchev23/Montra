@@ -25,7 +25,7 @@ import {
   updateMapping,
   uploadImport,
 } from './service';
-import { writeXlsx } from './xlsx';
+import { templateWorkbook } from './template';
 
 const id = z.string().min(1).max(64);
 const businessParamsSchema = z.object({ businessId: id });
@@ -242,12 +242,16 @@ export const importTemplateRoutes: FastifyPluginAsyncZod = async (app) => {
       schema: {
         tags: ['imports'],
         summary: 'Download the Montra import template',
-        querystring: z.object({ format: z.enum(['csv', 'xlsx']).default('xlsx') }),
+        querystring: z.object({
+          format: z.enum(['csv', 'xlsx']).default('xlsx'),
+          /** The language of the Excel file's "How to fill it in" sheet. */
+          language: z.enum(['en', 'bg']).default('en'),
+        }),
       },
     },
     async (request, reply) => {
       const headers = MONTRA_TEMPLATE_COLUMNS.map((column) => column.header);
-      const { format } = request.query;
+      const { format, language } = request.query;
       reply.header('Content-Disposition', `attachment; filename="montra-template.${format}"`);
       if (format === 'csv') {
         // The BOM makes Excel read the file as UTF-8.
@@ -255,7 +259,7 @@ export const importTemplateRoutes: FastifyPluginAsyncZod = async (app) => {
         return `\ufeff${headers.join(',')}\r\n`;
       }
       reply.type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-      return writeXlsx([headers]);
+      return templateWorkbook(language);
     },
   );
 };

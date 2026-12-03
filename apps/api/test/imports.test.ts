@@ -8,6 +8,7 @@ import {
   removeImportResponseSchema,
 } from '@montra/shared';
 import { readFileSync } from 'node:fs';
+import { inflateRawSync } from 'node:zlib';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { App } from '../src/app';
 import { readXlsx, writeXlsx } from '../src/modules/imports/xlsx';
@@ -836,6 +837,65 @@ describe('imports API', () => {
           cells: ['Date', 'Type', 'Amount', 'Description', 'Category', 'Currency', 'External ID'],
         },
       ]);
+    });
+
+    /** A part of a workbook, by name, read straight from its zip. */
+    const part = (file: Buffer, name: string) => {
+      for (let at = 0; file.readUInt32LE(at) === 0x04034b50;) {
+        const size = file.readUInt32LE(at + 18);
+        const nameLength = file.readUInt16LE(at + 26);
+        const start = at + 30 + nameLength + file.readUInt16LE(at + 28);
+        if (file.toString('utf8', at + 30, at + 30 + nameLength) === name) {
+          return inflateRawSync(file.subarray(start, start + size)).toString('utf8');
+        }
+        at = start + size;
+      }
+      throw new Error(`${name} not found`);
+    };
+    const sheetNames = (file: Buffer) =>
+      [...part(file, 'xl/workbook.xml').matchAll(/<sheet name="([^"]+)"/g)].map((m) => m[1]);
+
+    it('explains in the Excel file how to fill it in, in words and by example', async () => {
+      const en = (await app.inject({ method: 'GET', url: '/api/v1/imports/template' })).rawPayload;
+      // The sheet to fill in comes first (the one imported); the file opens on the guide.
+      expect(sheetNames(en)).toEqual(['Transactions', 'How to fill it in']);
+      expect(part(en, 'xl/workbook.xml')).toContain('activeTab="1"');
+      // Type is offered as a list of the words the importer reads.
+      expect(part(en, 'xl/worksheets/sheet1.xml')).toContain(
+        '<formula1>"Income,Expense"</formula1>',
+      );
+      const strings = part(en, 'xl/sharedStrings.xml');
+      for (const text of [
+        'How to fill in the Montra template',
+        'Income for money in, Expense for money out. Pick it from the list in the cell.',
+        'Wholesale order',
+        '✓  Income or Expense',
+      ]) {
+        expect(strings).toContain(text);
+      }
+
+      const bg = (await app.inject({ method: 'GET', url: '/api/v1/imports/template?language=bg' }))
+        .rawPayload;
+      expect(sheetNames(bg)).toEqual(['Транзакции', 'Как да попълните']);
+      expect(part(bg, 'xl/worksheets/sheet1.xml')).toContain(
+        '<formula1>"Приход,Разход"</formula1>',
+      );
+      expect(part(bg, 'xl/sharedStrings.xml')).toContain('Как да попълните шаблона на Montra');
+      // The headings the importer looks for stay in English, and are all it reads.
+      expect(readXlsx(bg, 10)).toEqual(readXlsx(en, 10));
+    });
+
+    it('imports a filled template whose types are written in Bulgarian', async () => {
+      const rows = [
+        ['Date', 'Type', 'Amount', 'Description', 'Category'],
+        ['2026-10-01', 'Приход', '1500.00', 'Поръчка на едро', 'Продажби'],
+        ['2026-10-02', 'Разход', '89.99', 'Хостинг на сайта', 'Софтуер'],
+      ];
+      const detail = await uploaded(writeXlsx(rows), 'MONTRA_TEMPLATE', 'шаблон.xlsx');
+      expect(await confirmed(detail.batch.id)).toMatchObject({
+        status: 'COMPLETED',
+        importedRecords: 2,
+      });
     });
   });
 });

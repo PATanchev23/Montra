@@ -31,9 +31,14 @@ export const importKeys = {
   detail: (businessId: string, importId: string) => ['imports', businessId, importId] as const,
 };
 
-/** The official Montra template, header row only. Public: it holds no data. */
-export const templateUrl = (format: 'csv' | 'xlsx') =>
-  apiUrl(`${API_PREFIX}/imports/template?format=${format}`);
+/**
+ * The official Montra template. Public: it holds no data. The Excel file also
+ * has a "How to fill it in" sheet, in `language`; the CSV is the headings only.
+ */
+export const templateUrl = (format: 'csv' | 'xlsx', language: 'en' | 'bg' = 'en') =>
+  apiUrl(
+    `${API_PREFIX}/imports/template?format=${format}${format === 'xlsx' ? `&language=${language}` : ''}`,
+  );
 
 const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 

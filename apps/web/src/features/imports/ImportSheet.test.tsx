@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { resetSessionForTests } from '../../api/session';
 import { useToastStore } from '../../stores/toasts';
+import { useUiStore } from '../../stores/ui';
 import { apiError } from '../../test/authApi';
 import { ledgerServer, transaction } from '../../test/ledgerApi';
 import { polyfillRadix, renderTransactions } from '../../test/renderTransactions';
@@ -318,6 +319,33 @@ describe('importing a file', () => {
 
     const history = await screen.findByRole('region', { name: 'Imports' });
     expect(within(history).queryByRole('button', { name: /^Remove/ })).not.toBeInTheDocument();
+  });
+
+  it('offers the template, its Excel file with a guide in the reader’s language', async () => {
+    useUiStore.setState({ language: 'bg' });
+    try {
+      ledgerServer();
+      renderTransactions();
+      const u = userEvent.setup();
+
+      await u.click(await screen.findByRole('button', { name: 'Импорт' }));
+      const sheet = await screen.findByRole('dialog');
+      expect(
+        within(sheet).getByText('Excel файлът обяснява как да се попълни, с пример.', {
+          exact: false,
+        }),
+      ).toBeInTheDocument();
+      expect(within(sheet).getByRole('link', { name: 'Excel (.xlsx)' })).toHaveAttribute(
+        'href',
+        expect.stringMatching(/\/imports\/template\?format=xlsx&language=bg$/),
+      );
+      expect(within(sheet).getByRole('link', { name: 'CSV' })).toHaveAttribute(
+        'href',
+        expect.stringMatching(/\/imports\/template\?format=csv$/),
+      );
+    } finally {
+      useUiStore.setState({ language: 'en' });
+    }
   });
 
   it('refuses unsupported files before uploading, and shows the API’s reasons', async () => {

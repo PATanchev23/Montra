@@ -351,3 +351,126 @@ export function writeXlsx(
   }
   return zip(files, compress);
 }
+
+/** A cell of a styled sheet: its value and the index of its style in `styles.cellXfs`. */
+export interface StyledCell {
+  value: string | number | null;
+  style?: number;
+}
+
+export interface StyledSheet {
+  name: string;
+  /** Rows from the top, cells from column A; null leaves a cell out. */
+  rows: (StyledCell | null)[][];
+  /** Column widths in characters, from column A. */
+  widths?: number[];
+  /** Row heights in points, by 0-based row. */
+  heights?: Record<number, number>;
+  /** Ranges such as "B2:H2" shown as one cell. */
+  merges?: string[];
+  /** Keeps row 1 in view while scrolling. */
+  freezeFirstRow?: boolean;
+  showGridLines?: boolean;
+  /** Drop-down lists: the cells, and the values offered (other values warn, not block). */
+  lists?: { range: string; values: string[]; title: string; message: string }[];
+}
+
+/** The style parts, as SpreadsheetML elements; cell style 0 must be the plain one. */
+export interface WorkbookStyles {
+  fonts: string[];
+  fills: string[];
+  borders: string[];
+  cellXfs: string[];
+  numFmts?: string[];
+}
+
+/**
+ * A workbook of several sheets with styles, merged cells, widths and drop-down
+ * lists, for files people fill in (the import template). The first sheet is
+ * the one the reader above reads; `activeSheet` is the one Excel opens on.
+ */
+export function writeWorkbook(
+  sheets: StyledSheet[],
+  styles: WorkbookStyles,
+  { activeSheet = 0 }: { activeSheet?: number } = {},
+): Buffer {
+  const strings: string[] = [];
+  const stringIndex = new Map<string, number>();
+  const shared = (text: string) => {
+    let index = stringIndex.get(text);
+    if (index === undefined) {
+      index = strings.push(text) - 1;
+      stringIndex.set(text, index);
+    }
+    return index;
+  };
+  const ns = 'http://schemas.openxmlformats.org';
+
+  const sheetXml = sheets.map((sheet, s) => {
+    const rows = sheet.rows.map((cells, r) => {
+      const xmlCells = cells.map((cell, c) => {
+        if (cell === null) return '';
+        const ref = `${columnName(c)}${r + 1}`;
+        const style = cell.style ? ` s="${cell.style}"` : '';
+        if (cell.value === null || cell.value === '') return style ? `<c r="${ref}"${style}/>` : '';
+        if (typeof cell.value === 'number') return `<c r="${ref}"${style}><v>${cell.value}</v></c>`;
+        return `<c r="${ref}"${style} t="s"><v>${shared(cell.value)}</v></c>`;
+      });
+      const height = sheet.heights?.[r];
+      const ht = height ? ` ht="${height}" customHeight="1"` : '';
+      return `<row r="${r + 1}"${ht}>${xmlCells.join('')}</row>`;
+    });
+    const pane = sheet.freezeFirstRow
+      ? '<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A2" sqref="A2"/>'
+      : '';
+    const view = `<sheetViews><sheetView workbookViewId="0"${s === activeSheet ? ' tabSelected="1"' : ''}${sheet.showGridLines === false ? ' showGridLines="0"' : ''}>${pane}</sheetView></sheetViews>`;
+    const cols = sheet.widths?.length
+      ? `<cols>${sheet.widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols>`
+      : '';
+    const merges = sheet.merges?.length
+      ? `<mergeCells count="${sheet.merges.length}">${sheet.merges.map((m) => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>`
+      : '';
+    const lists = sheet.lists?.length
+      ? `<dataValidations count="${sheet.lists.length}">${sheet.lists
+          .map(
+            (l) =>
+              `<dataValidation type="list" errorStyle="warning" allowBlank="1" showInputMessage="1" showErrorMessage="1" promptTitle="${escapeXml(l.title)}" prompt="${escapeXml(l.message)}" sqref="${l.range}"><formula1>"${escapeXml(l.values.join(','))}"</formula1></dataValidation>`,
+          )
+          .join('')}</dataValidations>`
+      : '';
+    return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="${ns}/spreadsheetml/2006/main">${view}<sheetFormatPr defaultRowHeight="15"/>${cols}<sheetData>${rows.join('')}</sheetData>${merges}${lists}<pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/></worksheet>`;
+  });
+
+  const sheetPath = (i: number) => `xl/worksheets/sheet${i + 1}.xml`;
+  const numFmts = styles.numFmts?.length
+    ? `<numFmts count="${styles.numFmts.length}">${styles.numFmts.join('')}</numFmts>`
+    : '';
+  const files: [string, string][] = [
+    [
+      '[Content_Types].xml',
+      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="${ns}/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>${sheets.map((_, i) => `<Override PartName="/${sheetPath(i)}" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/></Types>`,
+    ],
+    [
+      '_rels/.rels',
+      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="${ns}/package/2006/relationships"><Relationship Id="rId1" Type="${ns}/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
+    ],
+    [
+      'xl/workbook.xml',
+      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="${ns}/spreadsheetml/2006/main" xmlns:r="${ns}/officeDocument/2006/relationships"><bookViews><workbookView activeTab="${activeSheet}"/></bookViews><sheets>${sheets.map((sheet, i) => `<sheet name="${escapeXml(sheet.name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets></workbook>`,
+    ],
+    [
+      'xl/_rels/workbook.xml.rels',
+      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="${ns}/package/2006/relationships">${sheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="${ns}/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}<Relationship Id="rId${sheets.length + 1}" Type="${ns}/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rId${sheets.length + 2}" Type="${ns}/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/></Relationships>`,
+    ],
+    [
+      'xl/styles.xml',
+      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="${ns}/spreadsheetml/2006/main">${numFmts}<fonts count="${styles.fonts.length}">${styles.fonts.join('')}</fonts><fills count="${styles.fills.length}">${styles.fills.join('')}</fills><borders count="${styles.borders.length}">${styles.borders.join('')}</borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="${styles.cellXfs.length}">${styles.cellXfs.join('')}</cellXfs></styleSheet>`,
+    ],
+    ...sheetXml.map((xml, i): [string, string] => [sheetPath(i), xml]),
+    [
+      'xl/sharedStrings.xml',
+      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><sst xmlns="${ns}/spreadsheetml/2006/main" count="${strings.length}" uniqueCount="${strings.length}">${strings.map((text) => `<si><t xml:space="preserve">${escapeXml(text)}</t></si>`).join('')}</sst>`,
+    ],
+  ];
+  return zip(files, true);
+}

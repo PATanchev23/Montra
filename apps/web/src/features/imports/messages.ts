@@ -106,7 +106,8 @@ export const importMessages = defineMessages(
       genericTitle: 'A CSV or Excel file',
       genericBody: 'A bank statement or any spreadsheet. You check how its columns are read.',
       templateTitle: 'The Montra template',
-      templateBody: 'Columns are already in Montra’s format.',
+      templateBody:
+        'Columns are already in Montra’s format. The Excel file explains how to fill it in, with an example.',
       download: 'Download the template:',
       another: 'Choose another file',
       choose: 'Choose a file or drop it here',
@@ -309,7 +310,8 @@ export const importMessages = defineMessages(
       genericBody:
         'Банково извлечение или каквато и да е таблица. Вие проверявате как се четат колоните.',
       templateTitle: 'Шаблонът на Montra',
-      templateBody: 'Колоните вече са във формата на Montra.',
+      templateBody:
+        'Колоните вече са във формата на Montra. Excel файлът обяснява как да се попълни, с пример.',
       download: 'Изтеглете шаблона:',
       another: 'Изберете друг файл',
       choose: 'Изберете файл или го пуснете тук',

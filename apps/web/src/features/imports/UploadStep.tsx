@@ -5,7 +5,7 @@ import { ApiError, errorMessage } from '../../api/client';
 import { templateUrl, useUploadImport } from '../../api/imports';
 import { Button } from '../../components/ui/Button';
 import { cn } from '../../lib/cn';
-import { useMessages } from '../../i18n';
+import { useLanguage, useMessages } from '../../i18n';
 import { count } from '../../lib/format';
 import { FormNotice } from '../auth/AuthFields';
 import { importMessages } from './messages';
@@ -74,6 +74,7 @@ export function UploadStep({
   const kindName = useId();
   const inputId = useId();
   const m = useMessages(importMessages).upload;
+  const language = useLanguage();
 
   function choose(next: File | undefined) {
     upload.reset();
@@ -127,7 +128,7 @@ export function UploadStep({
           <span>{m.download}</span>
           <a
             className="inline-flex items-center gap-1 text-accent hover:underline"
-            href={templateUrl('xlsx')}
+            href={templateUrl('xlsx', language)}
             download
           >
             <Download className="size-3.5" strokeWidth={2} />
