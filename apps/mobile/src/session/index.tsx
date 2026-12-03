@@ -68,6 +68,22 @@ export async function signIn(email: string, password: string) {
   await adopt(session);
 }
 
+/** A new account (as on the web); the business is set up on the web afterwards. */
+export async function register(input: {
+  name: string;
+  email: string;
+  password: string;
+  accountType: 'BUSINESS' | 'ACCOUNTANT';
+  language: 'en' | 'bg';
+}) {
+  const session = await publicApi('/auth/register', authResponseSchema, {
+    method: 'POST',
+    body: input,
+  });
+  setAccessToken(session.accessToken);
+  await adopt(session);
+}
+
 export async function signOut() {
   try {
     await publicApi('/auth/logout', z.unknown(), { method: 'POST' });

@@ -9,11 +9,11 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { ApiError } from '../src/api/client';
 import { restoreLanguage, useT } from '../src/i18n';
 import { restoreSession, useSession } from '../src/session';
-import { useColors } from '../src/theme';
+import { restoreAppearance, useColors } from '../src/theme';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
-// Sheets (add, businesses) always open over the tabs, even after a reload or a deep link.
+// Sheets and pushed screens always open over the tabs, even after a reload or a deep link.
 export const unstable_settings = { anchor: '(tabs)' };
 
 const queryClient = new QueryClient({
@@ -39,7 +39,7 @@ export default function RootLayout() {
   const t = useT();
 
   useEffect(() => {
-    restoreLanguage().finally(restoreSession);
+    Promise.allSettled([restoreLanguage(), restoreAppearance()]).finally(restoreSession);
   }, []);
 
   const ready = fontsLoaded && session.status !== 'loading';
@@ -80,16 +80,14 @@ export default function RootLayout() {
             <Stack.Protected guard={hasBusiness}>
               <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
               <Stack.Screen name="transaction/[id]" options={{ title: t.detail.title }} />
-              <Stack.Screen name="outlook" options={{ title: t.outlook.title }} />
               <Stack.Screen
-                name="add"
+                name="settings"
                 options={{
-                  presentation: 'formSheet',
-                  sheetAllowedDetents: [0.92],
-                  sheetGrabberVisible: true,
-                  sheetCornerRadius: 26,
-                  headerShown: false,
-                  contentStyle: { backgroundColor: c.surface },
+                  title: t.settings.title,
+                  headerLargeTitle: true,
+                  headerLargeTitleShadowVisible: false,
+                  headerStyle: { backgroundColor: c.canvas },
+                  headerLargeTitleStyle: { fontFamily: 'Geist_600SemiBold', color: c.ink },
                 }}
               />
               <Stack.Screen
@@ -98,7 +96,7 @@ export default function RootLayout() {
                   presentation: 'formSheet',
                   sheetAllowedDetents: [0.5, 0.92],
                   sheetGrabberVisible: true,
-                  sheetCornerRadius: 26,
+                  sheetCornerRadius: 28,
                   headerShown: false,
                   contentStyle: { backgroundColor: c.surface },
                 }}

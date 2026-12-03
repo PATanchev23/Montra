@@ -1,11 +1,9 @@
-import * as Haptics from 'expo-haptics';
-import { router, useLocalSearchParams } from 'expo-router';
-import { Alert, ScrollView, StyleSheet, View } from 'react-native';
+import { useLocalSearchParams } from 'expo-router';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn, useReducedMotion } from 'react-native-reanimated';
-import { ApiError, errorText } from '../../src/api/client';
-import { useDeleteTransaction, useTransaction } from '../../src/api/queries';
-import { Icon } from '../../src/components/Icon';
-import { Press } from '../../src/components/Pressable';
+import { ApiError } from '../../src/api/client';
+import { useTransaction } from '../../src/api/queries';
+import { CategoryTile } from '../../src/components/CategoryTile';
 import { EmptyState, ErrorState, Skeleton } from '../../src/components/states';
 import { Text } from '../../src/components/Text';
 import { useFormat } from '../../src/i18n/format';
@@ -13,18 +11,16 @@ import { useT } from '../../src/i18n';
 import { useCurrent } from '../../src/session';
 import { radius, space, tabular, type, useColors } from '../../src/theme';
 
-/** One transaction: the amount first, then what, when, from where and who; owners can delete it. */
+/** One transaction, to read: the amount first, then what, when, from where and by whom. */
 export default function TransactionDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { membership, canEdit } = useCurrent();
-  const businessId = membership.business.id;
+  const { membership } = useCurrent();
   const currency = membership.business.currency;
   const c = useColors();
   const t = useT();
   const f = useFormat();
   const reduced = useReducedMotion();
-  const tx = useTransaction(businessId, id);
-  const remove = useDeleteTransaction(businessId);
+  const tx = useTransaction(membership.business.id, id);
 
   if (tx.isError) {
     return tx.error instanceof ApiError && tx.error.status === 404 ? (
@@ -36,23 +32,6 @@ export default function TransactionDetail() {
   const d = tx.data;
   const income = d?.type === 'INCOME';
 
-  const confirmDelete = () =>
-    Alert.alert(t.detail.deleteTitle, t.detail.deleteBody, [
-      { text: t.common.cancel, style: 'cancel' },
-      {
-        text: t.detail.delete,
-        style: 'destructive',
-        onPress: () =>
-          remove.mutate(id, {
-            onSuccess: () => {
-              Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-              router.back();
-            },
-            onError: (error) => Alert.alert(t.common.errorTitle, errorText(error)),
-          }),
-      },
-    ]);
-
   return (
     <ScrollView
       style={{ backgroundColor: c.canvas }}
@@ -60,86 +39,45 @@ export default function TransactionDetail() {
       contentContainerStyle={styles.content}
     >
       <View style={styles.hero}>
-        <View style={[styles.tile, { backgroundColor: c.surface }]}>
-          {d && (
-            <Icon
-              name={income ? 'moneyIn' : 'moneyOut'}
-              size={22}
-              color={c.ink}
-              weight="semibold"
-            />
-          )}
-        </View>
         {d ? (
           <Animated.View
             entering={reduced ? undefined : FadeIn.duration(240)}
-            style={{ alignItems: 'center', gap: 4 }}
+            style={styles.summary}
           >
             <Text
-              style={[type.balance, tabular, { color: income ? c.positive : c.ink }]}
+              style={[type.largeTitle, tabular, { color: income ? c.positive : c.ink }]}
               adjustsFontSizeToFit
               numberOfLines={1}
             >
               {f.money(income ? d.amountCents : -d.amountCents, currency, { sign: true })}
             </Text>
-            <Text variant="headline" align="center">
-              {d.description}
-            </Text>
-            <Text variant="subhead" tone="muted">
-              {income ? t.detail.moneyIn : t.detail.moneyOut}
+            <Text variant="headline">{d.description}</Text>
+            <Text variant="subhead" tone="muted" numeric>
+              {f.weekdayDayMonth(d.date)}
             </Text>
           </Animated.View>
         ) : (
-          <View style={{ alignItems: 'center', gap: space.sm }}>
-            <Skeleton width={180} height={40} />
+          <View style={[styles.summary, { gap: space.sm }]}>
+            <Skeleton width={180} height={34} />
             <Skeleton width={140} />
           </View>
         )}
+        {d && <CategoryTile category={d.category} size={56} />}
       </View>
 
       {d && (
         <View style={[styles.group, { backgroundColor: c.surface }]}>
+          <Field label={t.detail.type} value={income ? t.detail.moneyIn : t.detail.moneyOut} />
           <Field label={t.detail.category} value={d.category} />
           <Field label={t.detail.date} value={f.fullDate(d.date)} />
           <Field
             label={t.detail.source}
-            value={d.importSource ? t.transactions.imported : t.transactions.manual}
+            value={d.importSource ? t.detail.imported : t.detail.manual}
+            last={!d.createdBy}
           />
-          <Field
-            label={t.detail.recorded}
-            value={
-              d.createdBy
-                ? t.detail.by(f.dateTime(d.createdAt), d.createdBy.name)
-                : f.dateTime(d.createdAt)
-            }
-          />
-          {d.updatedBy && (
-            <Field
-              label={t.detail.edited}
-              value={t.detail.by(f.dateTime(d.updatedAt), d.updatedBy.name)}
-              last
-            />
-          )}
+          {d.createdBy && <Field label={t.detail.recorded} value={d.createdBy.name} last />}
         </View>
       )}
-
-      {d &&
-        (canEdit ? (
-          <Press
-            onPress={confirmDelete}
-            disabled={remove.isPending}
-            style={[styles.danger, { backgroundColor: c.surface }]}
-          >
-            <Icon name="trash" size={17} color={c.negative} />
-            <Text variant="callout" tone="negative" weight="500">
-              {t.detail.delete}
-            </Text>
-          </Press>
-        ) : (
-          <Text variant="footnote" tone="muted" align="center">
-            {t.detail.viewOnly}
-          </Text>
-        ))}
     </ScrollView>
   );
 }
@@ -148,6 +86,8 @@ function Field({ label, value, last }: { label: string; value: string; last?: bo
   const c = useColors();
   return (
     <View
+      accessible
+      accessibilityLabel={`${label}: ${value}`}
       style={[
         styles.field,
         !last && { borderBottomColor: c.lineSoft, borderBottomWidth: StyleSheet.hairlineWidth },
@@ -165,14 +105,14 @@ function Field({ label, value, last }: { label: string; value: string; last?: bo
 
 const styles = StyleSheet.create({
   content: { padding: space.lg, gap: space.xl, paddingBottom: 80 },
-  hero: { alignItems: 'center', gap: space.md, paddingVertical: space.lg },
-  tile: {
-    width: 52,
-    height: 52,
-    borderRadius: radius.field,
-    alignItems: 'center',
-    justifyContent: 'center',
+  hero: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: space.lg,
+    paddingHorizontal: space.xs,
+    paddingVertical: space.sm,
   },
+  summary: { flex: 1, minWidth: 0, gap: 2 },
   group: { borderRadius: radius.panel, paddingHorizontal: space.lg },
   field: {
     flexDirection: 'row',
@@ -180,13 +120,5 @@ const styles = StyleSheet.create({
     minHeight: 50,
     alignItems: 'center',
     paddingVertical: 12,
-  },
-  danger: {
-    flexDirection: 'row',
-    gap: space.sm,
-    alignItems: 'center',
-    justifyContent: 'center',
-    minHeight: 52,
-    borderRadius: radius.panel,
   },
 });

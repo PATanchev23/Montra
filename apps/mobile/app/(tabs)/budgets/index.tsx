@@ -1,361 +1,294 @@
 import type { BudgetLine } from '@montra/shared';
 import * as Haptics from 'expo-haptics';
-import { router } from 'expo-router';
 import { useState } from 'react';
-import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import Animated, { FadeIn, LinearTransition, useReducedMotion } from 'react-native-reanimated';
-import { useBudgets, useCashFlow } from '../../../src/api/queries';
-import { CapsuleBar, MonthCapsules } from '../../../src/components/charts';
+import { useBudgets } from '../../../src/api/queries';
+import { HeroScreen } from '../../../src/components/HeroScreen';
 import { Icon } from '../../../src/components/Icon';
 import { Press } from '../../../src/components/Pressable';
+import { CategoryRing, DotGauge } from '../../../src/components/rings';
 import { EmptyState, ErrorState, Skeleton } from '../../../src/components/states';
 import { Text } from '../../../src/components/Text';
 import { useFormat } from '../../../src/i18n/format';
 import { useT } from '../../../src/i18n';
+import { lineStatus, monthStatus, sortLines, statusTone, usage } from '../../../src/insights';
 import { useCurrent } from '../../../src/session';
 import { radius, space, useColors } from '../../../src/theme';
 
-/** This month's budgets (how much of each limit is used, against the pace), then the cash flow. */
+/**
+ * This month's budgets: an arc of dots with what is left, then every category
+ * as a ringed face and a few words. The amounts and the last six months wait
+ * behind a tap.
+ */
 export default function Budgets() {
   const { membership } = useCurrent();
-  const businessId = membership.business.id;
   const currency = membership.business.currency;
   const c = useColors();
   const t = useT();
   const f = useFormat();
   const reduced = useReducedMotion();
-  const budgets = useBudgets(businessId);
-  const cash = useCashFlow(businessId);
+  const budgets = useBudgets(membership.business.id);
   const [open, setOpen] = useState<string | null>(null);
-  const [refreshing, setRefreshing] = useState(false);
+  const whole = (cents: number) => f.money(cents, currency, { whole: true });
 
   const b = budgets.data;
-  const lines = b
-    ? [...b.lines].sort((x, y) => y.spentCents / y.limitCents - x.spentCents / x.limitCents)
-    : [];
+  const month = b ? monthStatus(b) : null;
+  const headline = !month
+    ? ''
+    : month.kind === 'over'
+      ? t.budgets.month.over(month.first, month.more)
+      : t.budgets.month[month.kind];
   const left = b ? b.totalLimitCents - b.totalSpentCents : 0;
-  const pastMonths = (cash.data?.months ?? []).filter((m) => !m.projected).slice(-6);
-  const current = pastMonths.at(-1);
+  const days = b
+    ? b.isCurrent
+      ? t.budgets.daysLeft(b.daysInMonth - b.daysElapsed)
+      : capitalize(f.month(b.month))
+    : '';
+  const lines = b ? sortLines(b.lines, b.isCurrent) : [];
+  const of = (line: BudgetLine) => lineStatus(line, b?.isCurrent ?? true);
+  const groups = [
+    {
+      title: t.budgets.groups.look,
+      lines: lines.filter((l) => of(l) !== 'onTrack' && of(l) !== 'fixed'),
+    },
+    { title: t.budgets.groups.onTrack, lines: lines.filter((l) => of(l) === 'onTrack') },
+    { title: t.budgets.groups.fixed, lines: lines.filter((l) => of(l) === 'fixed') },
+  ].filter((g) => g.lines.length > 0);
 
   return (
-    <ScrollView
-      style={{ backgroundColor: c.canvas }}
-      contentInsetAdjustmentBehavior="automatic"
-      contentContainerStyle={styles.content}
-      refreshControl={
-        <RefreshControl
-          refreshing={refreshing}
-          tintColor={c.muted}
-          onRefresh={async () => {
-            setRefreshing(true);
-            await Promise.allSettled([budgets.refetch(), cash.refetch()]);
-            setRefreshing(false);
-          }}
-        />
+    <HeroScreen
+      title={t.budgets.title}
+      figure={
+        lines.length > 0
+          ? left < 0
+            ? t.budgets.overBy(whole(-left))
+            : t.budgets.left(whole(left))
+          : undefined
+      }
+      onRefresh={() => budgets.refetch()}
+      hero={
+        <View style={styles.hero}>
+          <Text variant="headline" align="center" accessibilityRole="header">
+            {t.budgets.title}
+          </Text>
+          {b && lines.length > 0 && (
+            <>
+              <DotGauge
+                value={b.totalSpentCents}
+                limit={b.totalLimitCents}
+                label={`${headline}. ${t.budgets.usedOf(whole(b.totalSpentCents), whole(b.totalLimitCents))}`}
+              >
+                <Text
+                  variant="largeTitle"
+                  numeric
+                  align="center"
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  style={{ maxWidth: '70%' }}
+                  tone={left < 0 ? 'negative' : 'ink'}
+                >
+                  {whole(Math.abs(left))}
+                </Text>
+                <Text variant="subhead" tone="muted">
+                  {left < 0 ? t.budgets.overLabel : t.budgets.leftLabel}
+                </Text>
+              </DotGauge>
+              <Text variant="headline" align="center">
+                {headline}
+              </Text>
+              <Text variant="subhead" numeric align="center" tone="muted">
+                {days}
+              </Text>
+            </>
+          )}
+        </View>
       }
     >
-      {budgets.isError ? (
+      {budgets.isError && !b ? (
         <ErrorState error={budgets.error} onRetry={() => budgets.refetch()} />
       ) : !b ? (
-        <View style={[styles.panel, { backgroundColor: c.surface, gap: space.lg }]}>
-          <Skeleton width="50%" />
-          <Skeleton height={8} />
-          <Skeleton width="70%" />
+        <View style={[styles.card, styles.loading, { backgroundColor: c.surface }]}>
+          <Skeleton width="55%" />
+          <Skeleton width="80%" />
+          <Skeleton width="65%" />
         </View>
-      ) : b.lines.length === 0 ? (
+      ) : lines.length === 0 ? (
         <EmptyState icon="budgets" title={t.budgets.none} body={t.budgets.noneBody} />
       ) : (
-        <>
-          <View style={styles.monthRow}>
-            <Text variant="title">{capitalize(f.month(b.month))}</Text>
-            {b.isCurrent && (
-              <Text variant="subhead" tone="muted" numeric>
-                {t.budgets.daysLeft(b.daysInMonth - b.daysElapsed)}
-              </Text>
-            )}
-          </View>
-
-          <View style={[styles.panel, { backgroundColor: c.surface }]}>
-            <View style={styles.totalRow}>
-              <Text variant="figure" numeric>
-                {f.money(b.totalSpentCents, currency, { whole: true })}
-              </Text>
-              <Text variant="subhead" numeric tone={left < 0 ? 'negative' : 'muted'}>
-                {left < 0
-                  ? t.budgets.over(f.money(-left, currency, { whole: true }))
-                  : t.budgets.left(f.money(left, currency, { whole: true }))}
-              </Text>
-            </View>
-            <CapsuleBar
-              value={b.totalSpentCents}
-              limit={b.totalLimitCents}
-              pace={
-                b.isCurrent
-                  ? Math.round((b.totalLimitCents * b.daysElapsed) / b.daysInMonth)
-                  : undefined
-              }
-              height={10}
-            />
-            <Text variant="footnote" tone="muted" numeric>
-              {t.budgets.spentOf(
-                f.money(b.totalSpentCents, currency, { whole: true }),
-                f.money(b.totalLimitCents, currency, { whole: true }),
-              )}
+        groups.map((group, g) => (
+          <Animated.View
+            key={group.title}
+            style={[styles.group, g > 0 && { paddingTop: space.lg }]}
+            layout={reduced ? undefined : LinearTransition.duration(220)}
+          >
+            <Text variant="title" accessibilityRole="header">
+              {group.title}
             </Text>
-          </View>
-
-          <View style={[styles.list, { backgroundColor: c.surface }]}>
-            {lines.map((line, i) => (
-              <Animated.View
-                key={line.category}
-                layout={
-                  reduced ? undefined : LinearTransition.springify().damping(20).stiffness(200)
-                }
-              >
-                {i > 0 && <View style={[styles.rule, { backgroundColor: c.lineSoft }]} />}
+            <View style={[styles.card, styles.list, { backgroundColor: c.surface }]}>
+              {group.lines.map((line, i) => (
                 <BudgetRow
+                  key={line.category}
                   line={line}
+                  isCurrent={b.isCurrent}
                   currency={currency}
-                  delay={i * 50}
+                  delay={i * 70}
                   open={open === line.category}
+                  months={historyMonths(b.month, line.history.length)}
                   onToggle={() => {
                     Haptics.selectionAsync().catch(() => {});
                     setOpen(open === line.category ? null : line.category);
                   }}
-                  months={b.lines[0] ? historyMonths(b.month, line.history.length) : []}
                 />
-              </Animated.View>
-            ))}
-          </View>
-        </>
-      )}
-
-      <View style={styles.monthRow}>
-        <Text variant="title">{t.budgets.cashFlow}</Text>
-        <Text variant="subhead" tone="muted">
-          {t.budgets.lastMonths}
-        </Text>
-      </View>
-      <View style={[styles.panel, { backgroundColor: c.surface }]}>
-        {cash.isError ? (
-          <ErrorState error={cash.error} onRetry={() => cash.refetch()} />
-        ) : !cash.data ? (
-          <Skeleton height={72} style={{ borderRadius: radius.control }} />
-        ) : (
-          <>
-            <MonthCapsules
-              months={pastMonths.map((m) => ({
-                key: m.month,
-                inCents: m.incomeCents,
-                outCents: m.expenseCents,
-              }))}
-              label={pastMonths
-                .map(
-                  (m) =>
-                    `${f.month(m.month)}: ${t.budgets.moneyIn} ${f.money(m.incomeCents, currency, { whole: true })}, ${t.budgets.moneyOut} ${f.money(m.expenseCents, currency, { whole: true })}`,
-                )
-                .join('. ')}
-            />
-            <View style={styles.monthLabels}>
-              {pastMonths.map((m) => (
-                <Text
-                  key={m.month}
-                  variant="caption"
-                  tone="muted"
-                  align="center"
-                  style={{ flex: 1 }}
-                >
-                  {f.monthShort(m.month)}
-                </Text>
               ))}
             </View>
-            {current && (
-              <View style={styles.legend}>
-                <Legend
-                  color={c.chart}
-                  label={t.budgets.moneyIn}
-                  value={f.money(current.incomeCents, currency, { whole: true })}
-                />
-                <Legend
-                  color={c.chart2}
-                  label={t.budgets.moneyOut}
-                  value={f.money(current.expenseCents, currency, { whole: true })}
-                />
-              </View>
-            )}
-          </>
-        )}
-        <Press
-          onPress={() => router.push('/outlook')}
-          style={[styles.link, { borderTopColor: c.lineSoft }]}
-          accessibilityRole="link"
-        >
-          <Icon name="outlook" size={17} color={c.ink} />
-          <Text variant="callout" weight="500" style={{ flex: 1 }}>
-            {t.budgets.outlook}
-          </Text>
-          <Icon name="chevronRight" size={13} color={c.muted} weight="semibold" />
-        </Press>
-      </View>
-    </ScrollView>
+          </Animated.View>
+        ))
+      )}
+    </HeroScreen>
   );
 }
 
 function BudgetRow({
   line,
+  isCurrent,
   currency,
   delay,
   open,
-  onToggle,
   months,
+  onToggle,
 }: {
   line: BudgetLine;
+  isCurrent: boolean;
   currency: string;
   delay: number;
   open: boolean;
-  onToggle: () => void;
   months: string[];
+  onToggle: () => void;
 }) {
   const t = useT();
   const f = useFormat();
   const c = useColors();
-  const over = line.spentCents > line.limitCents;
+  const whole = (cents: number) => f.money(cents, currency, { whole: true });
+  const status = lineStatus(line, isCurrent);
+  const words =
+    status === 'onTrack' || status === 'fixed'
+      ? t.budgets.usage[usage(line, status === 'fixed')]
+      : t.budgets.status[status];
+  const spent = t.budgets.spentOf(whole(line.spentCents), whole(line.limitCents));
   const max = Math.max(1, ...line.history, line.limitCents);
   return (
     <Press
-      scaleTo={0.99}
+      scaleTo={0.985}
       onPress={onToggle}
-      style={styles.budget}
+      style={styles.row}
       accessibilityState={{ expanded: open }}
-      accessibilityLabel={`${line.category}, ${t.budgets.spentOf(
-        f.money(line.spentCents, currency, { whole: true }),
-        f.money(line.limitCents, currency, { whole: true }),
-      )}`}
+      accessibilityLabel={[
+        `${line.category}, ${words}, ${spent}`,
+        ...(open
+          ? line.history.map(
+              (cents, i) => `${months[i] ? f.month(months[i]!) : ''}: ${whole(cents)}`,
+            )
+          : []),
+      ].join('. ')}
     >
-      <View style={styles.budgetTop}>
-        <Text variant="callout" weight="500" numberOfLines={1} style={{ flex: 1 }}>
-          {line.category}
-        </Text>
-        <Text variant="subhead" numeric tone={over ? 'negative' : 'ink2'}>
-          {t.budgets.spentOf(
-            f.money(line.spentCents, currency, { whole: true }),
-            f.money(line.limitCents, currency, { whole: true }),
-          )}
-        </Text>
-      </View>
-      <CapsuleBar
-        value={line.spentCents}
-        limit={line.limitCents}
-        pace={line.paceCents}
-        delay={delay}
-      />
-      <View style={styles.budgetTop}>
-        <Text variant="footnote" numeric tone={over ? 'negative' : 'muted'}>
-          {over
-            ? t.budgets.over(f.money(line.spentCents - line.limitCents, currency, { whole: true }))
-            : t.budgets.left(f.money(line.limitCents - line.spentCents, currency, { whole: true }))}
-        </Text>
-        {line.fixed && (
-          <View style={styles.fixed}>
-            <Icon name="repeat" size={11} color={c.muted} />
-            <Text variant="footnote" tone="muted">
-              {t.budgets.fixed}
-            </Text>
-          </View>
-        )}
+      <View style={styles.rowTop}>
+        <CategoryRing
+          category={line.category}
+          value={line.spentCents}
+          limit={line.limitCents}
+          size={52}
+          delay={delay}
+        />
+        <View style={styles.rowText}>
+          <Text variant="callout" weight="600" numberOfLines={1}>
+            {line.category}
+          </Text>
+          <Text variant="subhead" tone={statusTone(status)}>
+            {words}
+          </Text>
+        </View>
+        <View style={open && styles.turned}>
+          <Icon name="chevronDown" size={14} color={c.muted} weight="semibold" />
+        </View>
       </View>
       {open && (
-        <Animated.View entering={FadeIn.duration(200)} style={styles.history}>
-          {line.history.map((cents, i) => (
-            <View key={months[i] ?? i} style={styles.historyCol}>
-              <View style={[styles.historyTrack, { backgroundColor: c.chartTrack }]}>
-                <View
-                  style={[
-                    styles.historyFill,
-                    {
-                      height: `${Math.max(cents / max, cents > 0 ? 0.12 : 0) * 100}%`,
-                      backgroundColor: cents > line.limitCents ? c.negative : c.chart,
-                    },
-                  ]}
-                />
+        <Animated.View entering={FadeIn.duration(200)} style={styles.detail}>
+          <Text variant="subhead" weight="600" numeric>
+            {spent}
+          </Text>
+          <View style={styles.history}>
+            {line.history.map((cents, i) => (
+              <View key={months[i] ?? i} style={styles.historyCol}>
+                <View style={styles.historyPlot}>
+                  <View
+                    style={[
+                      styles.limit,
+                      {
+                        bottom: `${(line.limitCents / max) * 100}%`,
+                        backgroundColor: c.lineStrong,
+                      },
+                    ]}
+                  />
+                  <View
+                    style={[
+                      styles.historyBar,
+                      {
+                        height: `${(cents / max) * 100}%`,
+                        minHeight: cents > 0 ? 4 : 0,
+                        backgroundColor: cents > line.limitCents ? c.negative : c.ink,
+                        opacity: i === line.history.length - 1 ? 1 : 0.7,
+                      },
+                    ]}
+                  />
+                </View>
+                <Text variant="caption" tone="muted">
+                  {months[i] ? f.monthShort(months[i]!) : ''}
+                </Text>
               </View>
-              <Text variant="caption" tone="muted">
-                {months[i] ? f.monthShort(months[i]!) : ''}
-              </Text>
-            </View>
-          ))}
+            ))}
+          </View>
         </Animated.View>
       )}
     </Press>
   );
 }
 
-function Legend({ color, label, value }: { color: string; label: string; value: string }) {
-  return (
-    <View style={styles.legendItem}>
-      <View style={[styles.swatch, { backgroundColor: color }]} />
-      <Text variant="footnote" tone="muted">
-        {label}
-      </Text>
-      <Text variant="footnote" weight="600" numeric>
-        {value}
-      </Text>
-    </View>
-  );
-}
-
-/** The six months a budget line's history covers, ending with the shown month. */
+/** The months a budget line's history covers, ending with the shown month. */
 function historyMonths(month: string, count: number) {
   const [y, m] = month.split('-').map(Number) as [number, number];
-  return Array.from({ length: count }, (_, i) => {
-    const d = new Date(Date.UTC(y, m - 1 - (count - 1 - i), 1));
-    return d.toISOString().slice(0, 7);
-  });
+  return Array.from({ length: count }, (_, i) =>
+    new Date(Date.UTC(y, m - 1 - (count - 1 - i), 1)).toISOString().slice(0, 7),
+  );
 }
 
 const capitalize = (s: string) => s.charAt(0).toLocaleUpperCase() + s.slice(1);
 
 const styles = StyleSheet.create({
-  content: { paddingHorizontal: space.lg, paddingBottom: 120, gap: space.md },
-  monthRow: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    justifyContent: 'space-between',
-    paddingTop: space.lg,
-  },
-  panel: { borderRadius: radius.panel, padding: space.lg, gap: space.md },
-  totalRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
-  list: { borderRadius: radius.panel, overflow: 'hidden' },
-  rule: { height: StyleSheet.hairlineWidth, marginLeft: space.lg },
-  budget: { paddingHorizontal: space.lg, paddingVertical: 14, gap: 8, minHeight: 44 },
-  budgetTop: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: space.md,
-  },
-  fixed: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  history: { flexDirection: 'row', justifyContent: 'space-between', height: 64, marginTop: 6 },
-  historyCol: { alignItems: 'center', gap: 4, flex: 1 },
-  historyTrack: {
-    width: 10,
-    flex: 1,
-    borderRadius: 999,
-    justifyContent: 'flex-end',
-    overflow: 'hidden',
-  },
-  historyFill: { width: '100%', borderRadius: 999 },
-  monthLabels: { flexDirection: 'row', gap: 10 },
-  legend: { flexDirection: 'row', gap: space.xl },
-  legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  swatch: { width: 8, height: 8, borderRadius: 999 },
-  link: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.md,
-    minHeight: 48,
-    borderTopWidth: StyleSheet.hairlineWidth,
+  hero: {
+    paddingHorizontal: space.xl,
     paddingTop: space.md,
-    marginTop: space.xs,
+    paddingBottom: space.xxl,
+    gap: space.xs,
   },
+  card: { borderRadius: radius.panel, overflow: 'hidden' },
+  loading: { padding: space.xl, gap: space.lg },
+  group: { gap: space.md },
+  list: { paddingVertical: space.sm },
+  row: { paddingHorizontal: space.lg, paddingVertical: 10, gap: space.md },
+  rowTop: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  rowText: { flex: 1, minWidth: 0, gap: 1 },
+  turned: { transform: [{ rotate: '180deg' }] },
+  detail: { gap: space.md, marginLeft: 52 + space.md },
+  history: { flexDirection: 'row', height: 92 },
+  historyCol: { flex: 1, alignItems: 'center', gap: 6 },
+  historyPlot: {
+    flex: 1,
+    alignSelf: 'stretch',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+  },
+  // The limit runs across the months, so going over it shows by height as well as colour.
+  limit: { position: 'absolute', left: 0, right: 0, height: 1.5 },
+  historyBar: { width: 16, borderRadius: 4 },
 });

@@ -9,7 +9,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { errorText } from '../api/client';
 import { useT } from '../i18n';
-import { radius, space, useColors } from '../theme';
+import { radius, space, touch, useColors } from '../theme';
 import { Icon, type IconName } from './Icon';
 import { Press } from './Pressable';
 import { Text } from './Text';
@@ -48,8 +48,8 @@ export function ErrorState({ error, onRetry }: { error: unknown; onRetry: () => 
   const t = useT();
   return (
     <View style={styles.block} accessibilityRole="alert">
-      <View style={[styles.disc, { backgroundColor: c.negativeSoft }]}>
-        <Icon name="offline" size={20} color={c.negative} />
+      <View style={[styles.disc, { backgroundColor: c.hover }]}>
+        <Icon name="offline" size={20} color={c.ink2} />
       </View>
       <Text variant="headline" align="center">
         {t.common.errorTitle}
@@ -116,9 +116,9 @@ const styles = StyleSheet.create({
   },
   retry: {
     marginTop: space.sm,
-    minHeight: 44,
+    minHeight: touch,
     paddingHorizontal: space.xl,
-    borderRadius: radius.control,
+    borderRadius: radius.pill,
     borderWidth: StyleSheet.hairlineWidth,
     alignItems: 'center',
     justifyContent: 'center',

@@ -2,7 +2,7 @@ import { Text as RNText, type TextProps, type TextStyle } from 'react-native';
 import { tabular, type as scale, useColors } from '../theme';
 
 type Variant = keyof typeof scale;
-type Tone = 'ink' | 'ink2' | 'muted' | 'positive' | 'negative' | 'warning' | 'accentInk';
+type Tone = 'ink' | 'ink2' | 'muted' | 'positive' | 'negative' | 'accentInk';
 
 /** Text in Montra's scale and tones; figures and money set tabular. */
 export function Text({

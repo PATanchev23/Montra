@@ -7,7 +7,6 @@ import { Platform } from 'react-native';
  * Material Symbols on Android. Names are Montra's, mapped per platform.
  */
 const glyphs = {
-  add: { sf: 'plus', md: 'add' },
   search: { sf: 'magnifyingglass', md: 'search' },
   outlook: { sf: 'chart.line.uptrend.xyaxis', md: 'show-chart' },
   budgets: { sf: 'chart.bar', md: 'bar-chart' },
@@ -16,13 +15,10 @@ const glyphs = {
   chevronRight: { sf: 'chevron.right', md: 'chevron-right' },
   chevronDown: { sf: 'chevron.down', md: 'expand-more' },
   warning: { sf: 'exclamationmark.triangle', md: 'warning-amber' },
-  calendar: { sf: 'calendar', md: 'event' },
-  trash: { sf: 'trash', md: 'delete-outline' },
+  list: { sf: 'list.bullet', md: 'format-list-bulleted' },
   globe: { sf: 'safari', md: 'open-in-browser' },
   signOut: { sf: 'rectangle.portrait.and.arrow.right', md: 'logout' },
   check: { sf: 'checkmark', md: 'check' },
-  close: { sf: 'xmark', md: 'close' },
-  repeat: { sf: 'repeat', md: 'repeat' },
   business: { sf: 'building.2', md: 'storefront' },
   empty: { sf: 'tray', md: 'inbox' },
   offline: { sf: 'wifi.exclamationmark', md: 'wifi-off' },
@@ -32,21 +28,39 @@ export type IconName = keyof typeof glyphs;
 
 export function Icon({
   name,
-  size = 18,
-  color,
-  weight = 'medium',
+  ...rest
 }: {
   name: IconName;
   size?: number;
   color: string;
   weight?: SymbolViewProps['weight'];
 }) {
-  const glyph = glyphs[name];
-  const fallback = <MaterialIcons name={glyph.md} size={size} color={color} />;
+  return <Glyph glyph={glyphs[name]} {...rest} />;
+}
+
+/** Any symbol pair, such as a category's: SF Symbol on iOS, Material on Android. */
+export function Glyph({
+  glyph,
+  size = 18,
+  color,
+  weight = 'medium',
+}: {
+  glyph: { sf: string; md: string };
+  size?: number;
+  color: string;
+  weight?: SymbolViewProps['weight'];
+}) {
+  const fallback = (
+    <MaterialIcons
+      name={glyph.md as React.ComponentProps<typeof MaterialIcons>['name']}
+      size={size}
+      color={color}
+    />
+  );
   if (Platform.OS !== 'ios') return fallback;
   return (
     <SymbolView
-      name={glyph.sf}
+      name={glyph.sf as SymbolViewProps['name']}
       size={size}
       tintColor={color}
       weight={weight}

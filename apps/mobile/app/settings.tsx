@@ -2,21 +2,31 @@ import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import type { ReactNode } from 'react';
 import { Alert, Linking, ScrollView, StyleSheet, View } from 'react-native';
-import { WEB_URL } from '../../../src/api/client';
-import { Icon, type IconName } from '../../../src/components/Icon';
-import { Press } from '../../../src/components/Pressable';
-import { Segmented } from '../../../src/components/Segmented';
-import { Text } from '../../../src/components/Text';
-import { setLanguage, useLanguage, useT } from '../../../src/i18n';
-import { signOut, useCurrent } from '../../../src/session';
-import { radius, space, useColors } from '../../../src/theme';
+import { WEB_URL } from '../src/api/client';
+import { Icon, type IconName } from '../src/components/Icon';
+import { Press } from '../src/components/Pressable';
+import { Segmented } from '../src/components/Segmented';
+import { Text } from '../src/components/Text';
+import { setLanguage, useLanguage, useT } from '../src/i18n';
+import { signOut, useCurrent } from '../src/session';
+import {
+  radius,
+  setAppearance,
+  space,
+  useAppearance,
+  useColors,
+  type AppearanceChoice,
+} from '../src/theme';
 
-/** Account, the open business, language and leaving, as a grouped list. */
+const APPEARANCES: AppearanceChoice[] = ['light', 'dark', 'system'];
+
+/** Account, the open business, language, appearance and leaving, as a grouped list. */
 export default function Settings() {
   const { me, membership } = useCurrent();
   const c = useColors();
   const t = useT();
   const language = useLanguage();
+  const appearance = useAppearance();
   const many = me.memberships.length > 1;
 
   const confirmSignOut = () =>
@@ -31,21 +41,19 @@ export default function Settings() {
       contentInsetAdjustmentBehavior="automatic"
       contentContainerStyle={styles.content}
     >
-      <Group title={t.settings.account}>
-        <View style={styles.row}>
-          <View style={[styles.avatar, { backgroundColor: c.hover }]}>
-            <Text variant="headline">{me.user.name.trim().charAt(0).toUpperCase()}</Text>
-          </View>
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <Text variant="callout" weight="600" numberOfLines={1}>
-              {me.user.name}
-            </Text>
-            <Text variant="footnote" tone="muted" numberOfLines={1}>
-              {me.user.email}
-            </Text>
-          </View>
+      <View style={styles.profile}>
+        <View style={[styles.avatar, { backgroundColor: c.hover }]}>
+          <Text variant="figure" style={{ color: c.ink }}>
+            {me.user.name.trim().charAt(0).toUpperCase()}
+          </Text>
         </View>
-      </Group>
+        <Text variant="title" align="center">
+          {me.user.name}
+        </Text>
+        <Text variant="subhead" tone="muted" align="center">
+          {me.user.email}
+        </Text>
+      </View>
 
       <Group title={t.settings.business}>
         <Row
@@ -53,7 +61,7 @@ export default function Settings() {
           title={membership.business.name}
           detail={t.settings.roles[membership.role]}
           onPress={many ? () => router.push('/businesses') : undefined}
-          actionLabel={many ? t.settings.switchBusiness : undefined}
+          actionLabel={many ? t.home.switchBusiness : undefined}
         />
       </Group>
 
@@ -68,6 +76,17 @@ export default function Settings() {
         </View>
       </Group>
 
+      <Group title={t.settings.appearance}>
+        <View style={[styles.row, { paddingVertical: space.md }]}>
+          <Segmented
+            style={{ flex: 1 }}
+            values={APPEARANCES.map((a) => t.settings[a])}
+            selected={APPEARANCES.indexOf(appearance)}
+            onChange={(i) => setAppearance(APPEARANCES[i]!)}
+          />
+        </View>
+      </Group>
+
       <Group footer={t.settings.webBody}>
         <Row
           icon="globe"
@@ -78,7 +97,7 @@ export default function Settings() {
       </Group>
 
       <Group>
-        <Row icon="signOut" title={t.settings.signOut} destructive onPress={confirmSignOut} />
+        <Row icon="signOut" title={t.settings.signOut} plain onPress={confirmSignOut} />
       </Group>
 
       <Text variant="footnote" tone="muted" align="center" numeric>
@@ -120,7 +139,7 @@ function Row({
   title,
   detail,
   onPress,
-  destructive,
+  plain,
   external,
   actionLabel,
 }: {
@@ -128,20 +147,18 @@ function Row({
   title: string;
   detail?: string;
   onPress?: () => void;
-  destructive?: boolean;
+  /** An action that happens here, so it points nowhere. */
+  plain?: boolean;
   external?: boolean;
   actionLabel?: string;
 }) {
   const c = useColors();
   const body = (
     <>
-      <Icon name={icon} size={18} color={destructive ? c.negative : c.ink2} />
-      <Text
-        variant="callout"
-        tone={destructive ? 'negative' : 'ink'}
-        numberOfLines={1}
-        style={{ flex: 1 }}
-      >
+      <View style={[styles.iconTile, { backgroundColor: c.hover }]}>
+        <Icon name={icon} size={16} color={c.ink} weight="semibold" />
+      </View>
+      <Text variant="callout" numberOfLines={1} style={{ flex: 1 }}>
         {title}
       </Text>
       {detail && (
@@ -149,7 +166,7 @@ function Row({
           {detail}
         </Text>
       )}
-      {onPress && !destructive && (
+      {onPress && !plain && (
         <Icon
           name={external ? 'globe' : 'chevronRight'}
           size={13}
@@ -176,6 +193,7 @@ function Row({
 
 const styles = StyleSheet.create({
   content: { paddingHorizontal: space.lg, paddingBottom: 120, gap: space.xl, paddingTop: space.sm },
+  profile: { alignItems: 'center', gap: 2, paddingVertical: space.sm },
   group: { gap: 6 },
   groupTitle: { paddingHorizontal: space.lg },
   groupBody: { borderRadius: radius.panel, overflow: 'hidden' },
@@ -184,13 +202,21 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: space.md,
     paddingHorizontal: space.lg,
-    minHeight: 52,
-    paddingVertical: 8,
+    minHeight: 60,
+    paddingVertical: 10,
+  },
+  iconTile: {
+    width: 36,
+    height: 36,
+    borderRadius: radius.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   avatar: {
-    width: 40,
-    height: 40,
-    borderRadius: 999,
+    width: 72,
+    height: 72,
+    borderRadius: radius.pill,
+    marginBottom: space.sm,
     alignItems: 'center',
     justifyContent: 'center',
   },

@@ -1,9 +1,10 @@
 import { Platform, type TextStyle } from 'react-native';
 
 /*
- * Montra's quiet ledger on the phone: the web app's neutrals (apps/web
- * src/styles/index.css), light and its neutral dark mirror. Green and red
- * only ever mean money in and money out; everything else is ink and greys.
+ * Montra on the phone wears the website's colours (apps/web src/styles/index.css):
+ * its light palette and its dark mirror, following the phone's appearance as the
+ * website's "System" setting does. Every value is the website's own; nothing is
+ * added. Ink and greys carry everything; green and red only mean money in and out.
  */
 
 export const palettes = {
@@ -13,6 +14,9 @@ export const palettes = {
     raised: '#ffffff',
     sunken: '#f2f2f4',
     hover: '#ececef',
+    pressed: '#e3e3e7',
+    selected: '#ffffff',
+    control: '#86868b',
     line: '#e5e5e8',
     lineSoft: '#efeff1',
     lineStrong: '#d2d2d7',
@@ -23,16 +27,11 @@ export const palettes = {
     accent: '#1d1d1f',
     accentInk: '#ffffff',
     positive: '#17794b',
-    positiveSoft: '#e7f3ec',
     negative: '#c2352b',
-    negativeSoft: '#fbeceb',
-    warning: '#8a5a00',
-    warningSoft: '#f6eedc',
     chart: '#2c2c2e',
     chartTrack: '#ececef',
     chart2: '#8e8e93',
-    scrim: 'rgba(29,29,31,0.32)',
-    shadow: '#1d1d1f',
+    scrim: 'rgba(29,29,31,0.28)',
   },
   dark: {
     canvas: '#0b0b0c',
@@ -40,6 +39,9 @@ export const palettes = {
     raised: '#1f1f21',
     sunken: '#111113',
     hover: '#262628',
+    pressed: '#303033',
+    selected: '#2a2a2d',
+    control: '#7c7c80',
     line: '#262628',
     lineSoft: '#1c1c1e',
     lineStrong: '#3a3a3c',
@@ -50,16 +52,11 @@ export const palettes = {
     accent: '#f5f5f7',
     accentInk: '#1d1d1f',
     positive: '#5cc08b',
-    positiveSoft: '#15261d',
     negative: '#f08a7e',
-    negativeSoft: '#2b1917',
-    warning: '#d9a94e',
-    warningSoft: '#2a2416',
     chart: '#ededf0',
     chartTrack: '#2a2a2d',
     chart2: '#8e8e93',
-    scrim: 'rgba(0,0,0,0.64)',
-    shadow: '#000000',
+    scrim: 'rgba(0,0,0,0.6)',
   },
 } as const;
 
@@ -80,7 +77,7 @@ export const tabular: TextStyle = { fontVariant: ['tabular-nums', 'lining-nums']
  * reader's system text size: Text scales unless a style opts out.
  */
 export const type = {
-  balance: { fontFamily: fonts.figure, fontSize: 44, lineHeight: 52, letterSpacing: -1.5 },
+  balance: { fontFamily: fonts.figure, fontSize: 50, lineHeight: 58, letterSpacing: -1.8 },
   largeTitle: { fontFamily: fonts.figure, fontSize: 34, lineHeight: 41, letterSpacing: -0.9 },
   figure: { fontFamily: fonts.figure, fontSize: 28, lineHeight: 34, letterSpacing: -0.6 },
   title: { fontFamily: fonts.figure, fontSize: 20, lineHeight: 25, letterSpacing: -0.35 },
@@ -94,7 +91,7 @@ export const type = {
 
 export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 20, xxl: 28 } as const;
 
-export const radius = { control: 10, field: 12, panel: 16, sheet: 26, pill: 999 } as const;
+export const radius = { control: 12, field: 14, panel: 22, sheet: 28, pill: 999 } as const;
 
 /** iOS asks 44pt, Android 48dp: the larger floor on both. */
 export const touch = Platform.select({ ios: 44, default: 48 });

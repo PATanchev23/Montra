@@ -8,19 +8,21 @@ import Animated, {
   withDelay,
   withTiming,
 } from 'react-native-reanimated';
-import Svg, { Circle, Line, Polyline } from 'react-native-svg';
+import Svg, { Circle, Defs, Line, LinearGradient, Path, Stop } from 'react-native-svg';
 import { radius, useColors } from '../theme';
+import { Press } from './Pressable';
+import { Text } from './Text';
 
 /*
- * Montra's charts on a phone stay small and inline: an outlook line a thumb
- * tall, slim capsules. Each draws itself in once, from the baseline or the
- * left edge, and simply appears under Reduce Motion. Every chart carries a
- * spoken summary; the figures beside it are the readout.
+ * Montra's charts on a phone stay small and inline: one smooth outlook line
+ * and paired month bars. Each draws itself in once, from the
+ * baseline or the left edge, and simply appears under Reduce Motion. Every
+ * chart carries a spoken summary; the figures beside it are the readout.
  */
 
 const ease = Easing.bezier(0.22, 1, 0.36, 1);
 
-function useReveal(delay = 0, duration = 700) {
+export function useReveal(delay = 0, duration = 700) {
   const reduced = useReducedMotion();
   const progress = useSharedValue(reduced ? 1 : 0);
   useEffect(() => {
@@ -32,16 +34,34 @@ function useReveal(delay = 0, duration = 700) {
 
 export type OutlookPoint = { date: string; cents: number; projected: boolean };
 
+/** A smooth curve's segments through the points, never swinging past them (monotone cubic). */
+export function segments(pts: { x: number; y: number }[]): string[] {
+  const n = pts.length;
+  const slope = pts.slice(1).map((p, i) => (p.y - pts[i]!.y) / (p.x - pts[i]!.x || 1));
+  const tangent = pts.map((_, i) => {
+    if (i === 0) return slope[0] ?? 0;
+    if (i === n - 1) return slope[n - 2] ?? 0;
+    const before = slope[i - 1]!;
+    const after = slope[i]!;
+    return before * after <= 0 ? 0 : (2 * before * after) / (before + after);
+  });
+  return pts.slice(1).map((to, i) => {
+    const from = pts[i]!;
+    const third = (to.x - from.x) / 3;
+    return `C ${from.x + third} ${from.y + tangent[i]! * third} ${to.x - third} ${to.y - tangent[i + 1]! * third} ${to.x} ${to.y}`;
+  });
+}
+
 /**
  * The balance from a few weeks back to 90 days ahead: solid for what
- * happened, dashed for the projection, a dot for today and one for the
+ * happened, dotted for the projection, a dot for today and a ring for the
  * lowest point ahead (red only when that is below the warning level or zero).
  */
 export function OutlookLine({
   points,
   lowIndex,
   lowIsWarning,
-  height = 56,
+  height = 88,
   label,
 }: {
   points: OutlookPoint[];
@@ -55,21 +75,25 @@ export function OutlookLine({
   const reveal = useReveal(120, 900);
   const clip = useAnimatedStyle(() => ({ width: `${reveal.value * 100}%` }));
 
+  const stroke = c.chart;
+  const ground = c.surface;
+  const padX = 7;
+  const padY = 10;
   const values = points.map((p) => p.cents);
   const min = Math.min(...values);
   const max = Math.max(...values);
-  const pad = 6;
-  const x = (i: number) =>
-    points.length < 2 ? 0 : (i / (points.length - 1)) * (width - pad * 2) + pad;
-  const y = (v: number) =>
-    max === min ? height / 2 : pad + (1 - (v - min) / (max - min)) * (height - pad * 2);
+  const at = points.map((p, i) => ({
+    x: points.length < 2 ? 0 : (i / (points.length - 1)) * (width - padX * 2) + padX,
+    y: max === min ? height / 2 : padY + (1 - (p.cents - min) / (max - min)) * (height - padY * 2),
+  }));
   const todayIndex = Math.max(0, points.findIndex((p) => p.projected) - 1);
-  const coords = (from: number, to: number) =>
-    points
-      .slice(from, to + 1)
-      .map((p, k) => `${x(from + k)},${y(p.cents)}`)
-      .join(' ');
-  const zeroInRange = min < 0 && max > 0;
+  const first = at[0];
+  const today = at[todayIndex];
+  const low = at[lowIndex];
+  const last = at.at(-1);
+  // One curve for the whole line, so past and outlook meet without a kink.
+  const curve = segments(at);
+  const zero = min < 0 && max > 0 ? padY + (max / (max - min)) * (height - padY * 2) : null;
 
   return (
     <View
@@ -79,53 +103,61 @@ export function OutlookLine({
       accessibilityRole="image"
       accessibilityLabel={label}
     >
-      {width > 0 && points.length > 1 && (
+      {width > 0 && points.length > 1 && first && today && low && last && (
         <Animated.View style={[StyleSheet.absoluteFill, styles.clip, clip]}>
           <Svg width={width} height={height}>
-            <Line
-              x1={0}
-              x2={width}
-              y1={height - 1}
-              y2={height - 1}
-              stroke={c.lineSoft}
-              strokeWidth={1}
+            <Defs>
+              <LinearGradient id="outlook" x1="0" y1="0" x2="0" y2="1">
+                <Stop offset="0" stopColor={stroke} stopOpacity={0.16} />
+                <Stop offset="1" stopColor={stroke} stopOpacity={0} />
+              </LinearGradient>
+            </Defs>
+            <Path
+              d={`M ${first.x} ${first.y} ${curve.join(' ')} L ${last.x} ${height} L ${first.x} ${height} Z`}
+              fill="url(#outlook)"
             />
-            {zeroInRange && (
+            {zero !== null && (
               <Line
                 x1={0}
                 x2={width}
-                y1={y(0)}
-                y2={y(0)}
+                y1={zero}
+                y2={zero}
                 stroke={c.lineStrong}
                 strokeDasharray="2 4"
                 strokeWidth={1}
               />
             )}
-            <Polyline
-              points={coords(0, todayIndex)}
+            <Path
+              d={`M ${first.x} ${first.y} ${curve.slice(0, todayIndex).join(' ')}`}
               fill="none"
-              stroke={c.chart}
-              strokeWidth={2}
-              strokeLinejoin="round"
+              stroke={stroke}
+              strokeWidth={2.5}
               strokeLinecap="round"
             />
-            <Polyline
-              points={coords(todayIndex, points.length - 1)}
+            <Path
+              d={`M ${today.x} ${today.y} ${curve.slice(todayIndex).join(' ')}`}
               fill="none"
-              stroke={c.chart}
-              strokeWidth={2}
-              strokeDasharray="3 5"
-              strokeLinejoin="round"
+              stroke={stroke}
+              strokeOpacity={0.75}
+              strokeWidth={2.5}
+              strokeDasharray="0.5 6"
               strokeLinecap="round"
             />
-            <Circle cx={x(todayIndex)} cy={y(points[todayIndex]!.cents)} r={4} fill={c.chart} />
             <Circle
-              cx={x(lowIndex)}
-              cy={y(points[lowIndex]!.cents)}
-              r={4.5}
-              fill={lowIsWarning ? c.negative : c.surface}
-              stroke={lowIsWarning ? c.negative : c.chart}
-              strokeWidth={2}
+              cx={today.x}
+              cy={today.y}
+              r={6}
+              fill={stroke}
+              stroke={ground}
+              strokeWidth={2.5}
+            />
+            <Circle
+              cx={low.x}
+              cy={low.y}
+              r={5}
+              fill={lowIsWarning ? c.negative : ground}
+              stroke={lowIsWarning ? ground : stroke}
+              strokeWidth={2.5}
             />
           </Svg>
         </Animated.View>
@@ -134,123 +166,70 @@ export function OutlookLine({
   );
 }
 
-/** A horizontal capsule: how much of a limit is used; ink, red once past the limit. */
-export function CapsuleBar({
-  value,
-  limit,
-  pace,
-  delay = 0,
-  height = 8,
-}: {
-  value: number;
-  limit: number;
-  /** Where spending would be if spread evenly over the month: a hairline tick. */
-  pace?: number;
-  delay?: number;
-  height?: number;
-}) {
-  const c = useColors();
-  const over = value > limit;
-  const share = limit > 0 ? Math.min(value / limit, 1) : 0;
-  const reveal = useReveal(delay, 650);
-  const fill = useAnimatedStyle(() => ({ width: `${share * reveal.value * 100}%` }));
-  return (
-    <View style={[styles.track, { height, backgroundColor: c.chartTrack }]}>
-      <Animated.View
-        style={[
-          styles.fill,
-          { backgroundColor: over ? c.negative : c.chart, minWidth: value > 0 ? height : 0 },
-          fill,
-        ]}
-      />
-      {pace !== undefined && limit > 0 && pace < limit && (
-        <View
-          style={[
-            styles.pace,
-            { left: `${(pace / limit) * 100}%`, backgroundColor: c.surface, height: height + 4 },
-          ]}
-        />
-      )}
-    </View>
-  );
-}
-
-/** Small paired capsules per month: money in (ink) beside money out (grey). */
-export function MonthCapsules({
+/**
+ * The last months as paired bars, money in (ink) beside money out (grey), as on the website.
+ * Tapping a month picks it; the others step back.
+ */
+export function MonthBars({
   months,
-  height = 72,
-  label,
+  selected,
+  onSelect,
+  height = 104,
 }: {
-  months: { key: string; inCents: number; outCents: number; projected?: boolean }[];
+  months: { key: string; label: string; spoken: string; inCents: number; outCents: number }[];
+  selected: string;
+  onSelect: (key: string) => void;
   height?: number;
-  label: string;
 }) {
   const c = useColors();
   const max = Math.max(1, ...months.flatMap((m) => [m.inCents, m.outCents]));
   return (
-    <View
-      style={[styles.months, { height }]}
-      accessible
-      accessibilityRole="image"
-      accessibilityLabel={label}
-    >
-      {months.map((m, i) => (
-        <View key={m.key} style={styles.pair}>
-          <Capsule
-            share={m.inCents / max}
-            color={c.chart}
-            track={c.chartTrack}
-            delay={i * 40}
-            projected={m.projected}
-          />
-          <Capsule
-            share={m.outCents / max}
-            color={c.chart2}
-            track={c.chartTrack}
-            delay={i * 40 + 20}
-            projected={m.projected}
-          />
-        </View>
-      ))}
+    <View style={styles.months}>
+      {months.map((m, i) => {
+        const on = m.key === selected;
+        return (
+          <Press
+            key={m.key}
+            onPress={() => onSelect(m.key)}
+            accessibilityLabel={m.spoken}
+            accessibilityState={{ selected: on }}
+            style={[styles.month, on && { backgroundColor: c.selected }]}
+          >
+            <View style={[styles.pair, { height, opacity: on ? 1 : 0.7 }]}>
+              <Bar share={m.inCents / max} color={c.chart} delay={i * 40} />
+              <Bar share={m.outCents / max} color={c.chart2} delay={i * 40 + 20} />
+            </View>
+            <Text variant="caption" tone={on ? 'ink' : 'muted'} weight={on ? '600' : '400'}>
+              {m.label}
+            </Text>
+          </Press>
+        );
+      })}
     </View>
   );
 }
 
-function Capsule({
-  share,
-  color,
-  track,
-  delay,
-  projected,
-}: {
-  share: number;
-  color: string;
-  track: string;
-  delay: number;
-  projected?: boolean;
-}) {
+function Bar({ share, color, delay }: { share: number; color: string; delay: number }) {
   const reveal = useReveal(delay, 550);
   const fill = useAnimatedStyle(() => ({ height: `${Math.max(share, 0) * reveal.value * 100}%` }));
   return (
-    <View style={[styles.capsule, { backgroundColor: track }]}>
-      <Animated.View
-        style={[
-          styles.capsuleFill,
-          { backgroundColor: color, minHeight: share > 0 ? 10 : 0, opacity: projected ? 0.45 : 1 },
-          fill,
-        ]}
-      />
-    </View>
+    <Animated.View
+      style={[styles.bar, { backgroundColor: color, minHeight: share > 0 ? 4 : 0 }, fill]}
+    />
   );
 }
 
 const styles = StyleSheet.create({
   clip: { overflow: 'hidden' },
-  track: { borderRadius: radius.pill, overflow: 'hidden', justifyContent: 'center' },
-  fill: { position: 'absolute', left: 0, top: 0, bottom: 0, borderRadius: radius.pill },
-  pace: { position: 'absolute', width: 2, marginLeft: -1, top: -2 },
-  months: { flexDirection: 'row', alignItems: 'stretch', justifyContent: 'space-between', gap: 10 },
-  pair: { flex: 1, flexDirection: 'row', gap: 3, justifyContent: 'center' },
-  capsule: { width: 10, borderRadius: radius.pill, justifyContent: 'flex-end', overflow: 'hidden' },
-  capsuleFill: { width: '100%', borderRadius: radius.pill },
+  months: { flexDirection: 'row' },
+  month: {
+    flex: 1,
+    alignItems: 'center',
+    gap: 8,
+    paddingTop: 10,
+    paddingBottom: 8,
+    borderRadius: radius.control,
+  },
+  pair: { flexDirection: 'row', alignItems: 'flex-end', gap: 3 },
+  bar: { width: 12, borderRadius: 6 },
 });

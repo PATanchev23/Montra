@@ -1,33 +1,21 @@
 import {
-  alertsResponseSchema,
   budgetMonthResponseSchema,
   cashFlowResponseSchema,
-  transactionCategoryListResponseSchema,
   transactionListResponseSchema,
   transactionSchema,
-  type CreateTransactionRequest,
   type TransactionType,
 } from '@montra/shared';
-import {
-  useInfiniteQuery,
-  useMutation,
-  useQuery,
-  useQueryClient,
-  type QueryClient,
-} from '@tanstack/react-query';
-import { z } from 'zod';
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { api } from './client';
 
-/** Everything the app reads, per business, through the shared contract. */
+/** Everything the app reads, per business, through the shared contract. The app only reads. */
 
 const base = (businessId: string) => `/businesses/${encodeURIComponent(businessId)}`;
 
 export const keys = {
   all: (businessId: string) => ['business', businessId] as const,
   cashFlow: (businessId: string) => ['business', businessId, 'cash-flow'] as const,
-  alerts: (businessId: string) => ['business', businessId, 'alerts'] as const,
   budgets: (businessId: string) => ['business', businessId, 'budgets'] as const,
-  categories: (businessId: string) => ['business', businessId, 'categories'] as const,
   transactions: (businessId: string, filter: object) =>
     ['business', businessId, 'transactions', filter] as const,
   transaction: (businessId: string, id: string) =>
@@ -43,26 +31,10 @@ export function useCashFlow(businessId: string) {
   });
 }
 
-export function useAlerts(businessId: string) {
-  return useQuery({
-    queryKey: keys.alerts(businessId),
-    queryFn: () => api(`${base(businessId)}/alerts`, alertsResponseSchema),
-  });
-}
-
 export function useBudgets(businessId: string) {
   return useQuery({
     queryKey: keys.budgets(businessId),
     queryFn: () => api(`${base(businessId)}/budgets`, budgetMonthResponseSchema),
-  });
-}
-
-export function useCategories(businessId: string) {
-  return useQuery({
-    queryKey: keys.categories(businessId),
-    queryFn: () =>
-      api(`${base(businessId)}/transactions/categories`, transactionCategoryListResponseSchema),
-    staleTime: 5 * 60_000,
   });
 }
 
@@ -98,29 +70,5 @@ export function useTransaction(businessId: string, id: string) {
     queryKey: keys.transaction(businessId, id),
     queryFn: () =>
       api(`${base(businessId)}/transactions/${encodeURIComponent(id)}`, transactionSchema),
-  });
-}
-
-/** A change to the books touches every figure: balance, outlook, budgets, lists. */
-const refreshBusiness = (client: QueryClient, businessId: string) =>
-  client.invalidateQueries({ queryKey: keys.all(businessId) });
-
-export function useAddTransaction(businessId: string) {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: (input: CreateTransactionRequest) =>
-      api(`${base(businessId)}/transactions`, transactionSchema, { method: 'POST', body: input }),
-    onSuccess: () => refreshBusiness(client, businessId),
-  });
-}
-
-export function useDeleteTransaction(businessId: string) {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: (id: string) =>
-      api(`${base(businessId)}/transactions/${encodeURIComponent(id)}`, z.unknown(), {
-        method: 'DELETE',
-      }),
-    onSuccess: () => refreshBusiness(client, businessId),
   });
 }

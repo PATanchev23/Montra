@@ -32,6 +32,7 @@ export class ApiError extends Error {
 /** The few API messages a reader meets on the phone, in Bulgarian; others stay as the API wrote them. */
 const BULGARIAN: Record<string, string> = {
   INVALID_CREDENTIALS: 'Грешен имейл или парола.',
+  EMAIL_TAKEN: 'Вече има профил с този имейл.',
   INVALID_REFRESH_TOKEN: 'Сесията ви изтече. Влезте отново.',
   FORBIDDEN: 'Нямате права за това действие.',
   NOT_FOUND: 'Не е намерено.',

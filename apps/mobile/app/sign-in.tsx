@@ -1,6 +1,7 @@
 import * as Haptics from 'expo-haptics';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
+  AccessibilityInfo,
   KeyboardAvoidingView,
   Linking,
   Platform,
@@ -9,39 +10,84 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import Animated, { FadeIn, FadeInDown, useReducedMotion } from 'react-native-reanimated';
+import Animated, {
+  FadeIn,
+  FadeOut,
+  LinearTransition,
+  useReducedMotion,
+} from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { errorText, WEB_URL } from '../src/api/client';
+import { DotField } from '../src/components/DotField';
+import { Icon } from '../src/components/Icon';
 import { LogoMark } from '../src/components/Logo';
 import { Press } from '../src/components/Pressable';
 import { Segmented } from '../src/components/Segmented';
 import { Text } from '../src/components/Text';
 import { setLanguage, useLanguage, useT } from '../src/i18n';
-import { signIn } from '../src/session';
-import { radius, space, type, useColors } from '../src/theme';
+import { register, signIn } from '../src/session';
+import { radius, space, touch, type, useColors, type Palette } from '../src/theme';
 
-/** Sign in with the same account as the web app; creating one and resetting a password happen there. */
-export default function SignIn() {
-  const c = useColors();
+type Mode = 'signIn' | 'create';
+type AccountType = 'BUSINESS' | 'ACCOUNTANT';
+
+/** A business finding its feet: some months behind, then the outlook. Decoration, so no figures. */
+const SHAPE = [0.3, 0.37, 0.35, 0.46, 0.55, 0.53, 0.66, 0.72, 0.64, 0.6, 0.68, 0.8, 0.94];
+
+/*
+ * Sign in and create an account on one continuous graphite surface: Montra's
+ * horizon runs edge to edge across the top (the past solid, the outlook dotted),
+ * and the form sits beneath it within the thumb's reach. The band absorbs any
+ * spare height, so no screen size leaves an empty stretch.
+ */
+export default function Auth() {
   const t = useT();
   const language = useLanguage();
   const insets = useSafeAreaInsets();
+  const c = useColors();
+  const styles = sheet(c);
   const reduced = useReducedMotion();
+  const [mode, setMode] = useState<Mode>('signIn');
+  const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [accountType, setAccountType] = useState<AccountType>('BUSINESS');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const emailRef = useRef<React.ComponentRef<typeof TextInput>>(null);
   const passwordRef = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const creating = mode === 'create';
+  const layout = reduced ? undefined : LinearTransition.duration(260);
+
+  // Android's live region speaks on its own; VoiceOver needs telling.
+  useEffect(() => {
+    if (error && Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(error);
+  }, [error]);
 
   const submit = async () => {
-    if (!email.trim() || !password) {
-      setError(t.signIn.missing);
+    const problem =
+      creating && !name.trim()
+        ? t.auth.needName
+        : !email.trim()
+          ? t.auth.needEmail
+          : !password
+            ? t.auth.needPassword
+            : creating && password.length < 10
+              ? t.auth.shortPassword
+              : null;
+    if (problem) {
+      setError(problem);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {});
       return;
     }
     setBusy(true);
     setError(null);
     try {
-      await signIn(email.trim(), password);
+      if (creating) {
+        await register({ name: name.trim(), email: email.trim(), password, accountType, language });
+      } else {
+        await signIn(email.trim(), password);
+      }
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
     } catch (e) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {});
@@ -50,139 +96,263 @@ export default function SignIn() {
     }
   };
 
-  const field = [
-    type.body,
-    styles.input,
-    { color: c.ink, borderColor: c.lineStrong, backgroundColor: c.raised },
-  ];
+  const fieldText = [type.body, styles.input];
+  const rule = <View style={styles.rule} />;
 
   return (
     <KeyboardAvoidingView
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      style={{ flex: 1, backgroundColor: c.canvas }}
+      style={styles.screen}
     >
       <ScrollView
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={[
-          styles.content,
-          { paddingTop: insets.top + 56, paddingBottom: insets.bottom + space.xl },
-        ]}
+        bounces={false}
+        contentContainerStyle={[styles.page, { paddingBottom: insets.bottom + space.lg }]}
       >
-        <Animated.View entering={reduced ? undefined : FadeIn.duration(400)} style={styles.brand}>
-          <LogoMark size={40} />
-          <Text variant="largeTitle">{t.signIn.title}</Text>
-          <Text variant="body" tone="muted">
-            {t.signIn.lead}
-          </Text>
-        </Animated.View>
-
-        <Animated.View
-          entering={reduced ? undefined : FadeInDown.duration(380).delay(80)}
-          style={styles.form}
-        >
-          <View style={{ gap: 6 }}>
-            <Text variant="footnote" tone="muted">
-              {t.signIn.email}
+        <View style={[styles.band, { paddingTop: insets.top + space.md }]}>
+          <View style={styles.brand}>
+            <LogoMark size={30} color={c.ink} />
+            <Text variant="title" style={styles.ink}>
+              Montra
             </Text>
+          </View>
+          <View style={styles.horizon}>
+            <DotField values={SHAPE} ridge="fill" today={7} />
+          </View>
+        </View>
+
+        <Animated.View layout={layout} style={styles.form}>
+          <Text variant="largeTitle" style={styles.ink}>
+            {t.auth.tagline}
+          </Text>
+
+          <Segmented
+            values={[t.auth.signIn, t.auth.createAccount]}
+            selected={creating ? 1 : 0}
+            onChange={(i) => {
+              setMode(i === 1 ? 'create' : 'signIn');
+              setError(null);
+            }}
+          />
+
+          <Animated.View layout={layout} style={styles.group}>
+            {creating && (
+              <Animated.View
+                entering={reduced ? undefined : FadeIn.duration(220)}
+                exiting={reduced ? undefined : FadeOut.duration(140)}
+              >
+                <TextInput
+                  value={name}
+                  onChangeText={setName}
+                  placeholder={t.auth.name}
+                  placeholderTextColor={c.muted}
+                  autoComplete="name"
+                  textContentType="name"
+                  returnKeyType="next"
+                  onSubmitEditing={() => emailRef.current?.focus()}
+                  style={fieldText}
+                  accessibilityLabel={t.auth.name}
+                />
+                {rule}
+              </Animated.View>
+            )}
             <TextInput
+              ref={emailRef}
               value={email}
               onChangeText={setEmail}
+              placeholder={t.auth.email}
+              placeholderTextColor={c.muted}
               autoCapitalize="none"
               autoComplete="email"
               keyboardType="email-address"
-              textContentType="username"
+              textContentType={creating ? 'emailAddress' : 'username'}
               returnKeyType="next"
               onSubmitEditing={() => passwordRef.current?.focus()}
-              style={field}
-              accessibilityLabel={t.signIn.email}
+              style={fieldText}
+              accessibilityLabel={t.auth.email}
             />
-          </View>
-          <View style={{ gap: 6 }}>
-            <Text variant="footnote" tone="muted">
-              {t.signIn.password}
-            </Text>
+            {rule}
             <TextInput
               ref={passwordRef}
               value={password}
               onChangeText={setPassword}
+              placeholder={t.auth.password}
+              placeholderTextColor={c.muted}
               secureTextEntry
-              autoComplete="current-password"
-              textContentType="password"
+              autoComplete={creating ? 'new-password' : 'current-password'}
+              textContentType={creating ? 'newPassword' : 'password'}
               returnKeyType="go"
               onSubmitEditing={submit}
-              style={field}
-              accessibilityLabel={t.signIn.password}
+              style={fieldText}
+              accessibilityLabel={t.auth.password}
+              accessibilityHint={creating ? t.auth.passwordHint : undefined}
             />
-          </View>
-          {error && (
-            <View
-              style={[styles.notice, { backgroundColor: c.negativeSoft }]}
-              accessibilityRole="alert"
+          </Animated.View>
+
+          {creating && (
+            <Text variant="footnote" style={[styles.muted, styles.hint]}>
+              {t.auth.passwordHint}
+            </Text>
+          )}
+
+          {creating && (
+            <Animated.View
+              entering={reduced ? undefined : FadeIn.duration(220)}
+              exiting={reduced ? undefined : FadeOut.duration(140)}
+              style={styles.types}
             >
-              <Text variant="footnote" tone="negative" weight="500">
+              {(['BUSINESS', 'ACCOUNTANT'] as const).map((kind) => {
+                const on = accountType === kind;
+                return (
+                  <Press
+                    key={kind}
+                    haptic
+                    onPress={() => setAccountType(kind)}
+                    accessibilityRole="radio"
+                    accessibilityState={{ checked: on }}
+                    style={[styles.type, on && styles.typeOn]}
+                  >
+                    {on && <Icon name="check" size={16} color={c.ink} weight="semibold" />}
+                    <Text
+                      variant="subhead"
+                      weight="500"
+                      align="center"
+                      style={[styles.ink, { flexShrink: 1 }]}
+                    >
+                      {kind === 'BUSINESS' ? t.auth.business : t.auth.accountant}
+                    </Text>
+                  </Press>
+                );
+              })}
+            </Animated.View>
+          )}
+
+          {error && (
+            <Animated.View
+              entering={reduced ? undefined : FadeIn.duration(180)}
+              style={styles.notice}
+              accessibilityRole="alert"
+              accessibilityLiveRegion="assertive"
+            >
+              <Icon name="warning" size={18} color={c.ink} />
+              <Text variant="footnote" weight="500" style={[styles.ink, { flex: 1 }]}>
                 {error}
               </Text>
-            </View>
+            </Animated.View>
           )}
-          <Press
-            onPress={submit}
-            disabled={busy}
-            style={[styles.primary, { backgroundColor: c.accent, opacity: busy ? 0.6 : 1 }]}
-          >
-            <Text variant="headline" tone="accentInk">
-              {busy ? t.signIn.submitting : t.signIn.submit}
-            </Text>
-          </Press>
-          <Press
-            onPress={() => Linking.openURL(`${WEB_URL}/forgot-password`)}
-            style={styles.link}
-            accessibilityRole="link"
-          >
-            <Text variant="subhead" tone="ink2">
-              {t.signIn.forgot}
-            </Text>
-          </Press>
-        </Animated.View>
 
-        <View style={styles.footer}>
-          <Press
-            onPress={() => Linking.openURL(`${WEB_URL}/register`)}
-            style={styles.link}
-            accessibilityRole="link"
-          >
-            <Text variant="subhead" tone="ink2" align="center">
-              {t.signIn.create}
-            </Text>
-          </Press>
-          <Segmented
-            style={{ alignSelf: 'center', width: 220 }}
-            values={['English', 'Български']}
-            selected={language === 'bg' ? 1 : 0}
-            onChange={(i) => setLanguage(i === 1 ? 'bg' : 'en')}
-          />
-        </View>
+          <Animated.View layout={layout} style={{ gap: space.sm }}>
+            <Press
+              onPress={submit}
+              disabled={busy}
+              style={[styles.primary, { opacity: busy ? 0.6 : 1 }]}
+            >
+              <Text variant="headline" style={{ color: c.accentInk }}>
+                {busy ? t.auth.working : creating ? t.auth.submitCreate : t.auth.submitSignIn}
+              </Text>
+            </Press>
+            {!creating && (
+              <Press
+                onPress={() => Linking.openURL(`${WEB_URL}/forgot-password`)}
+                style={styles.link}
+                accessibilityRole="link"
+              >
+                <Text variant="subhead" style={styles.ink}>
+                  {t.auth.forgot}
+                </Text>
+              </Press>
+            )}
+          </Animated.View>
+
+          <Animated.View layout={layout} style={styles.languages}>
+            {(['en', 'bg'] as const).map((code, i) => (
+              <View key={code} style={styles.languageItem}>
+                {i > 0 && (
+                  <Text variant="footnote" style={styles.muted}>
+                    ·
+                  </Text>
+                )}
+                <Press
+                  onPress={() => setLanguage(code)}
+                  style={styles.languageButton}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: language === code }}
+                >
+                  <Text
+                    variant="footnote"
+                    weight={language === code ? '600' : '400'}
+                    style={language === code ? styles.ink : styles.muted}
+                  >
+                    {code === 'en' ? 'English' : 'Български'}
+                  </Text>
+                </Press>
+              </View>
+            ))}
+          </Animated.View>
+        </Animated.View>
       </ScrollView>
     </KeyboardAvoidingView>
   );
 }
 
-const styles = StyleSheet.create({
-  content: { flexGrow: 1, paddingHorizontal: space.xl, gap: space.xxl },
-  brand: { gap: space.sm },
-  form: { gap: space.lg },
-  input: {
-    minHeight: 50,
-    borderRadius: radius.field,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: space.md,
-  },
-  notice: { borderRadius: radius.control, padding: space.md },
-  primary: {
-    minHeight: 52,
-    borderRadius: radius.field,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  link: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
-  footer: { marginTop: 'auto', gap: space.md },
-});
+/** Colours follow the phone's appearance, so the sheet is made per palette. */
+const sheet = (c: Palette) =>
+  StyleSheet.create({
+    screen: { flex: 1, backgroundColor: c.canvas },
+    ink: { color: c.ink },
+    muted: { color: c.muted },
+    page: { flexGrow: 1 },
+    band: { flexGrow: 1, minHeight: 230, gap: space.md },
+    brand: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: space.sm,
+      paddingHorizontal: space.xl,
+    },
+    horizon: { flex: 1, minHeight: 170 },
+    form: { paddingHorizontal: space.xl, paddingTop: space.lg, gap: space.lg },
+    group: {
+      borderRadius: radius.panel,
+      backgroundColor: c.raised,
+      borderWidth: 1,
+      borderColor: c.control,
+      overflow: 'hidden',
+    },
+    input: { minHeight: 54, paddingHorizontal: space.xl, color: c.ink },
+    rule: { height: StyleSheet.hairlineWidth, marginLeft: space.xl, backgroundColor: c.line },
+    hint: { paddingHorizontal: space.xl, marginTop: -space.sm },
+    types: { flexDirection: 'row', gap: space.sm },
+    type: {
+      flex: 1,
+      flexDirection: 'row',
+      gap: 6,
+      minHeight: touch,
+      borderRadius: radius.pill,
+      borderWidth: 1.5,
+      borderColor: 'transparent',
+      backgroundColor: c.hover,
+      alignItems: 'center',
+      justifyContent: 'center',
+      paddingHorizontal: space.sm,
+    },
+    typeOn: { borderColor: c.ink },
+    notice: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: space.sm,
+      borderRadius: radius.field,
+      backgroundColor: c.hover,
+      padding: space.md,
+    },
+    primary: {
+      minHeight: 54,
+      borderRadius: radius.pill,
+      backgroundColor: c.accent,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    link: { minHeight: touch, alignItems: 'center', justifyContent: 'center' },
+    languages: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center' },
+    languageItem: { flexDirection: 'row', alignItems: 'center', gap: 2 },
+    languageButton: { minHeight: touch, paddingHorizontal: space.sm, justifyContent: 'center' },
+  });

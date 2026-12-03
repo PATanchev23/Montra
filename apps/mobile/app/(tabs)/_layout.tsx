@@ -1,4 +1,5 @@
 import { NativeTabs } from 'expo-router/native-tabs';
+import { Platform } from 'react-native';
 import { useT } from '../../src/i18n';
 import { useColors } from '../../src/theme';
 
@@ -7,7 +8,11 @@ export default function TabsLayout() {
   const t = useT();
   const c = useColors();
   return (
-    <NativeTabs tintColor={c.accent}>
+    <NativeTabs
+      tintColor={c.accent}
+      backgroundColor={Platform.OS === 'android' ? c.sunken : undefined}
+      indicatorColor={c.hover}
+    >
       <NativeTabs.Trigger name="index">
         <NativeTabs.Trigger.Label>{t.tabs.home}</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf={{ default: 'house', selected: 'house.fill' }} md="home" />
@@ -26,11 +31,11 @@ export default function TabsLayout() {
           md="bar_chart"
         />
       </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="settings">
-        <NativeTabs.Trigger.Label>{t.tabs.settings}</NativeTabs.Trigger.Label>
+      <NativeTabs.Trigger name="cashflow">
+        <NativeTabs.Trigger.Label>{t.tabs.cashFlow}</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon
-          sf={{ default: 'gearshape', selected: 'gearshape.fill' }}
-          md="settings"
+          sf={{ default: 'chart.line.uptrend.xyaxis', selected: 'chart.line.uptrend.xyaxis' }}
+          md="show_chart"
         />
       </NativeTabs.Trigger>
     </NativeTabs>
