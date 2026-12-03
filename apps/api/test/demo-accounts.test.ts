@@ -376,6 +376,7 @@ describe('write surface of the API', () => {
   it('lists every write route', () => {
     expect(writeRoutes(app)).toEqual([
       'DELETE /api/v1/auth/me',
+      'DELETE /api/v1/auth/me/push-device',
       'DELETE /api/v1/businesses/{businessId}/imports/{importId}',
       'DELETE /api/v1/businesses/{businessId}/imports/{importId}/transactions',
       'DELETE /api/v1/businesses/{businessId}/invitations/{invitationId}',
@@ -403,6 +404,7 @@ describe('write surface of the API', () => {
       'POST /api/v1/invitations/received/{invitationId}/accept',
       'POST /api/v1/invitations/{token}/accept',
       'POST /api/v1/onboarding/complete',
+      'PUT /api/v1/auth/me/push-device',
       'PUT /api/v1/auth/me/weekly-summary',
       'PUT /api/v1/auth/password',
       'PUT /api/v1/businesses/{businessId}/budgets',

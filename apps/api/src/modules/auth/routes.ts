@@ -8,7 +8,9 @@ import {
   deleteAccountRequestSchema,
   forgotPasswordRequestSchema,
   loginRequestSchema,
+  pushDeviceRequestSchema,
   registerRequestSchema,
+  removePushDeviceRequestSchema,
   resendVerificationRequestSchema,
   resetPasswordRequestSchema,
   updateProfileRequestSchema,
@@ -48,6 +50,8 @@ import {
 /** Sent only to /api/v1/auth/*, so ordinary API calls never carry the refresh token. */
 export const REFRESH_COOKIE = 'montra_refresh';
 const REFRESH_COOKIE_PATH = `${API_PREFIX}/auth`;
+/** The most phones one account gets push notifications on; older ones are dropped. */
+const MAX_PUSH_DEVICES = 10;
 
 export interface AuthRoutesOptions {
   env: Env;
@@ -451,6 +455,62 @@ export const authRoutes: FastifyPluginAsyncZod<AuthRoutesOptions> = async (
       await app.db.user.update({
         where: { id: authOf(request).userId },
         data: { weeklySummary: enabled, emailLanguage: language },
+      });
+      return reply.status(204).send(null);
+    },
+  );
+
+  app.put(
+    '/me/push-device',
+    {
+      preHandler: app.authenticate,
+      schema: {
+        tags: ['auth'],
+        summary: 'Send this phone the alerts as push notifications',
+        description:
+          'Called by the phone app when its notifications are switched on, and again at each start. A token already known moves to the account signing in; only the most recent phones are kept.',
+        security: [{ bearerAuth: [] }],
+        body: pushDeviceRequestSchema,
+        response: { 204: z.null(), ...errorResponses },
+      },
+    },
+    async (request, reply) => {
+      const { userId } = authOf(request);
+      const { token, platform, language } = request.body;
+      await app.db.pushDevice.upsert({
+        where: { token },
+        create: { token, platform, language, userId },
+        update: { userId, platform, language },
+      });
+      const older = await app.db.pushDevice.findMany({
+        where: { userId },
+        orderBy: { updatedAt: 'desc' },
+        skip: MAX_PUSH_DEVICES,
+        select: { id: true },
+      });
+      if (older.length > 0) {
+        await app.db.pushDevice.deleteMany({ where: { id: { in: older.map((d) => d.id) } } });
+      }
+      return reply.status(204).send(null);
+    },
+  );
+
+  app.delete(
+    '/me/push-device',
+    {
+      preHandler: app.authenticate,
+      schema: {
+        tags: ['auth'],
+        summary: 'Stop push notifications on this phone',
+        description: 'Called when they are switched off, and before signing out.',
+        security: [{ bearerAuth: [] }],
+        body: removePushDeviceRequestSchema,
+        response: { 204: z.null(), ...errorResponses },
+      },
+    },
+    async (request, reply) => {
+      await app.db.pushDevice.deleteMany({
+        where: { token: request.body.token, userId: authOf(request).userId },
       });
       return reply.status(204).send(null);
     },

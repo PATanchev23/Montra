@@ -86,6 +86,14 @@ const envSchema = z
       }),
     /** The sender; its domain must be verified in Resend. */
     EMAIL_FROM: z.string().trim().min(3).default('Montra <invitations@montra-finance.com>'),
+    /**
+     * Optional: an Expo access token, needed only once "Enhanced security for
+     * push notifications" is on in the Expo project. Push works without it.
+     */
+    EXPO_ACCESS_TOKEN: z
+      .string()
+      .optional()
+      .transform((value) => value?.trim() || undefined),
   })
   .superRefine((env, ctx) => {
     // Real charges only from a production server: anywhere else, test keys only.

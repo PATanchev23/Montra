@@ -1,0 +1,316 @@
+import { categoryKey, type BudgetLine, type UpcomingPayment } from '@montra/shared';
+import type { Db } from '../../db';
+import type { PushMessage, PushSender } from '../../lib/push';
+import { getWatchlist } from '../finance/service';
+
+/*
+ * Push notifications to the phone app, about two things:
+ * - a budget gone over its limit this month, once per category and month;
+ * - a payment going out in the next three days, once per payment.
+ * They are sent the moment a change on the website (a transaction added,
+ * edited or imported, a budget changed) brings one about (notifyBusiness),
+ * and each morning for payments that have come within three days
+ * (sendPushAlerts). Each is told once (PushSent), in the phone's language.
+ */
+
+/** The Android channel the app creates; its name is what Settings shows. */
+export const ALERTS_CHANNEL = 'alerts';
+const DUE_SOON_DAYS = 3;
+/** The largest payments only, so a busy week is not a stream of notifications. */
+const MAX_PAYMENTS = 3;
+const MAX_BUSINESSES = 10;
+/** After an outage, a morning run is skipped rather than sent at night. */
+const STALE_AFTER_MS = 6 * 3_600_000;
+/** How long a notice is remembered as told. */
+const FORGET_AFTER_MS = 120 * 86_400_000;
+const DAY_MS = 86_400_000;
+
+type Language = 'en' | 'bg';
+
+const copy = {
+  en: {
+    locale: 'en-GB',
+    due: (description: string) => `${description} is due soon`,
+    dueBody: (amount: string, day: string) => `${amount} expected to go out on ${day}`,
+    overBudget: (category: string) => `${category} is over budget`,
+    overBudgetBody: (spent: string, limit: string) => `${spent} spent of ${limit} this month`,
+  },
+  bg: {
+    locale: 'bg-BG',
+    due: (description: string) => `Скоро предстои: ${description}`,
+    dueBody: (amount: string, day: string) => `Очаква се плащане от ${amount} на ${day}`,
+    overBudget: (category: string) => `${category} е над бюджета`,
+    overBudgetBody: (spent: string, limit: string) => `Изхарчени ${spent} от ${limit} този месец`,
+  },
+} satisfies Record<Language, unknown>;
+
+/** Something worth a notification, with the key that makes it the same tomorrow. */
+export type Notice =
+  | { kind: 'over-budget'; key: string; category: string; spentCents: number; limitCents: number }
+  | {
+      kind: 'payment-due';
+      key: string;
+      description: string;
+      dueDate: string;
+      amountCents: number;
+    };
+
+const addDays = (isoDate: string, days: number) =>
+  new Date(Date.parse(`${isoDate}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
+
+/** This month's budgets passed, and the largest payments due in the next three days. */
+export function noticesFrom(
+  businessId: string,
+  watch: { today: string; lines: BudgetLine[]; upcoming: UpcomingPayment[] },
+): Notice[] {
+  const month = watch.today.slice(0, 7);
+  const over = watch.lines
+    .filter((l) => l.spentCents > l.limitCents)
+    .map((l): Notice => ({
+      kind: 'over-budget',
+      key: `over:${businessId}:${month}:${categoryKey(l.category)}`,
+      category: l.category,
+      spentCents: l.spentCents,
+      limitCents: l.limitCents,
+    }));
+  const horizon = addDays(watch.today, DUE_SOON_DAYS);
+  const due = watch.upcoming
+    .filter((p) => p.type === 'EXPENSE' && p.dueDate >= watch.today && p.dueDate <= horizon)
+    .sort((a, b) => b.amountCents - a.amountCents)
+    .slice(0, MAX_PAYMENTS)
+    .map((p): Notice => ({
+      kind: 'payment-due',
+      key: `due:${businessId}:${p.dueDate}:${p.description}`,
+      description: p.description,
+      dueDate: p.dueDate,
+      amountCents: p.amountCents,
+    }));
+  return [...over, ...due];
+}
+
+interface Business {
+  id: string;
+  name: string;
+  currency: string;
+}
+
+/** One notice in words, for one phone. `named` adds the business when there are several. */
+export function noticeMessage(
+  notice: Notice,
+  business: Business,
+  { token, language, named }: { token: string; language: Language; named: boolean },
+): PushMessage {
+  const t = copy[language];
+  const money = (cents: number) =>
+    new Intl.NumberFormat(t.locale, {
+      style: 'currency',
+      currency: business.currency,
+      maximumFractionDigits: 0,
+    }).format(cents / 100);
+  const day = (iso: string) =>
+    new Intl.DateTimeFormat(t.locale, { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(
+      new Date(`${iso}T00:00:00Z`),
+    );
+  const said =
+    notice.kind === 'over-budget'
+      ? {
+          title: t.overBudget(notice.category),
+          body: t.overBudgetBody(money(notice.spentCents), money(notice.limitCents)),
+          screen: 'budgets',
+        }
+      : {
+          title: t.due(notice.description),
+          body: t.dueBody(money(notice.amountCents), day(notice.dueDate)),
+          screen: 'cashflow',
+        };
+  return {
+    to: token,
+    title: said.title,
+    body: named ? `${said.body} · ${business.name}` : said.body,
+    data: { businessId: business.id, screen: said.screen },
+    sound: 'default',
+    channelId: ALERTS_CHANNEL,
+    priority: 'high',
+  };
+}
+
+export interface PushRun {
+  /** Notifications the push service accepted. */
+  sent: number;
+  failed: number;
+  /** Phones dropped because the app is gone or its notifications refused. */
+  removed: number;
+}
+
+interface Recipient {
+  id: string;
+  devices: { token: string; language: string }[];
+  businesses: Business[];
+  named: boolean;
+}
+type Log = (message: string, details: Record<string, unknown>) => void;
+
+/**
+ * Tells each recipient what is new about their businesses. Safe to run twice
+ * at once: a notice is claimed (PushSent) before it is sent, and given back
+ * only when no phone got it, so the next change or morning tries again.
+ */
+async function tell(
+  db: Db,
+  send: PushSender,
+  recipients: Recipient[],
+  now: Date,
+  log: Log,
+): Promise<PushRun> {
+  const run: PushRun = { sent: 0, failed: 0, removed: 0 };
+  // People in the same business share its notices: work them out once.
+  const watched = new Map<string, Promise<Notice[]>>();
+  const noticesOf = (businessId: string) => {
+    let notices = watched.get(businessId);
+    if (!notices) {
+      notices = getWatchlist(db, businessId, now).then((w) => noticesFrom(businessId, w));
+      watched.set(businessId, notices);
+    }
+    return notices;
+  };
+
+  for (const user of recipients) {
+    const claimed: { key: string; messages: PushMessage[] }[] = [];
+    try {
+      for (const business of user.businesses) {
+        for (const notice of await noticesOf(business.id)) {
+          const { count } = await db.pushSent.createMany({
+            data: [{ userId: user.id, key: notice.key }],
+            skipDuplicates: true,
+          });
+          if (count === 0) continue; // told before
+          claimed.push({
+            key: notice.key,
+            messages: user.devices.map((device) =>
+              noticeMessage(notice, business, {
+                token: device.token,
+                language: device.language === 'bg' ? 'bg' : 'en',
+                named: user.named,
+              }),
+            ),
+          });
+        }
+      }
+      if (claimed.length === 0) continue;
+
+      const tickets = await send(claimed.flatMap((c) => c.messages));
+      const gone = new Set<string>();
+      const delivered = new Set<string>();
+      let i = 0;
+      for (const { key, messages } of claimed) {
+        for (const message of messages) {
+          const ticket = tickets[i++];
+          if (ticket?.status === 'ok') {
+            delivered.add(key);
+            run.sent += 1;
+          } else {
+            run.failed += 1;
+            if (ticket?.details?.error === 'DeviceNotRegistered') gone.add(message.to);
+            else log('push alert not sent', { userId: user.id, error: ticket?.message });
+          }
+        }
+      }
+      const untold = claimed.filter((c) => !delivered.has(c.key)).map((c) => c.key);
+      if (untold.length > 0) {
+        await db.pushSent.deleteMany({ where: { userId: user.id, key: { in: untold } } });
+      }
+      if (gone.size > 0) {
+        const { count } = await db.pushDevice.deleteMany({ where: { token: { in: [...gone] } } });
+        run.removed += count;
+      }
+    } catch (error) {
+      run.failed += claimed.reduce((n, c) => n + c.messages.length, 0);
+      if (claimed.length > 0) {
+        await db.pushSent
+          .deleteMany({ where: { userId: user.id, key: { in: claimed.map((c) => c.key) } } })
+          .catch(() => {});
+      }
+      log('push alerts not sent', {
+        userId: user.id,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+  return run;
+}
+
+const recipientSelect = {
+  id: true,
+  pushDevices: { select: { token: true, language: true } },
+  memberships: {
+    orderBy: { createdAt: 'asc' as const },
+    take: MAX_BUSINESSES,
+    select: { business: { select: { id: true, name: true, currency: true } } },
+  },
+};
+
+/**
+ * Right after a change to a business's books or budgets: tells its people
+ * (those with notifications on) about a budget it took over the limit or a
+ * payment it put within three days.
+ */
+export async function notifyBusiness(
+  db: Db,
+  send: PushSender,
+  businessId: string,
+  { now = new Date(), log = () => {} }: { now?: Date; log?: Log } = {},
+): Promise<PushRun> {
+  const users = await db.user.findMany({
+    where: { pushDevices: { some: {} }, memberships: { some: { businessId } } },
+    select: { ...recipientSelect, _count: { select: { memberships: true } } },
+  });
+  const recipients = users.flatMap((u): Recipient[] => {
+    const business = u.memberships.find((m) => m.business.id === businessId)?.business;
+    return business
+      ? [
+          {
+            id: u.id,
+            devices: u.pushDevices,
+            businesses: [business],
+            named: u._count.memberships > 1,
+          },
+        ]
+      : [];
+  });
+  return tell(db, send, recipients, now, log);
+}
+
+/** Each morning: payments that have come within three days, and anything missed. */
+export async function sendPushAlerts(
+  db: Db,
+  send: PushSender,
+  {
+    scheduledAt,
+    now = new Date(),
+    log = () => {},
+  }: {
+    scheduledAt: Date;
+    now?: Date;
+    log?: Log;
+  },
+): Promise<PushRun> {
+  if (now.getTime() - scheduledAt.getTime() > STALE_AFTER_MS) {
+    log('push alerts skipped: the run is late', { scheduledAt: scheduledAt.toISOString() });
+    return { sent: 0, failed: 0, removed: 0 };
+  }
+  await db.pushSent.deleteMany({
+    where: { sentAt: { lt: new Date(now.getTime() - FORGET_AFTER_MS) } },
+  });
+  const users = await db.user.findMany({
+    where: { pushDevices: { some: {} } },
+    orderBy: { createdAt: 'asc' },
+    select: recipientSelect,
+  });
+  const recipients = users.map((u): Recipient => ({
+    id: u.id,
+    devices: u.pushDevices,
+    businesses: u.memberships.map((m) => m.business),
+    named: u.memberships.length > 1,
+  }));
+  return tell(db, send, recipients, now, log);
+}

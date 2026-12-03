@@ -156,6 +156,17 @@ const en = {
     light: 'Light',
     dark: 'Dark',
     system: 'System',
+    notifications: 'Notifications',
+    push: 'Alerts on this phone',
+    pushBody:
+      'As it happens: a budget going over its limit, or a payment due in the next three days.',
+    pushDenied: 'Notifications for Montra are off in the phone’s settings.',
+    pushLocalBody:
+      'A budget going over its limit, or a payment due in the next three days. Checked while Montra is open, so changes on the website show up the next time you open it.',
+    pushFailed: 'Could not switch them on. Check your connection and try again.',
+    phoneSettings: 'Open phone settings',
+    testNotification: 'Send a test notification',
+    channel: 'Alerts',
     web: 'Open Montra on the web',
     webBody: 'Adding and editing transactions, imports, reports and people live there.',
     signOut: 'Sign out',
@@ -163,6 +174,14 @@ const en = {
     version: (v: string) => `Version ${v}`,
   },
   businesses: { title: 'Your businesses' },
+  notify: {
+    due: (description: string) => `${description} is due soon`,
+    dueBody: (amount: string, day: string) => `${amount} expected to go out on ${day}`,
+    overBudget: (category: string) => `${category} is over budget`,
+    overBudgetBody: (spent: string, limit: string) => `${spent} spent of ${limit} this month`,
+    testTitle: 'Notifications are on',
+    testBody: 'Montra will tell you here when a budget goes over or a payment is due soon.',
+  },
 };
 
 type Shape<T> = {
@@ -323,6 +342,16 @@ const bg: Messages = {
     light: 'Светъл',
     dark: 'Тъмен',
     system: 'Системен',
+    notifications: 'Известия',
+    push: 'Сигнали на този телефон',
+    pushBody: 'Веднага: бюджет над лимита или плащане в следващите три дни.',
+    pushDenied: 'Известията за Montra са изключени в настройките на телефона.',
+    pushLocalBody:
+      'Бюджет над лимита или плащане в следващите три дни. Проверява се, докато Montra е отворено, така че промените в уеб се виждат при следващото отваряне.',
+    pushFailed: 'Не можаха да се включат. Проверете връзката и опитайте пак.',
+    phoneSettings: 'Отвори настройките на телефона',
+    testNotification: 'Изпрати пробно известие',
+    channel: 'Сигнали',
     web: 'Отвори Montra в уеб',
     webBody: 'Добавянето и редактирането на транзакции, импортите, отчетите и хората са там.',
     signOut: 'Изход',
@@ -330,6 +359,14 @@ const bg: Messages = {
     version: (v) => `Версия ${v}`,
   },
   businesses: { title: 'Вашите бизнеси' },
+  notify: {
+    due: (description: string) => `Скоро предстои: ${description}`,
+    dueBody: (amount: string, day: string) => `Очаква се плащане от ${amount} на ${day}`,
+    overBudget: (category: string) => `${category} е над бюджета`,
+    overBudgetBody: (spent: string, limit: string) => `Изхарчени ${spent} от ${limit} този месец`,
+    testTitle: 'Известията са включени',
+    testBody: 'Montra ще ви казва тук, когато бюджет е надхвърлен или наближава плащане.',
+  },
 };
 
 export const catalogs = { en, bg };

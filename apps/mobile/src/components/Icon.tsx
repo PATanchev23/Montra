@@ -22,6 +22,8 @@ const glyphs = {
   business: { sf: 'building.2', md: 'storefront' },
   empty: { sf: 'tray', md: 'inbox' },
   offline: { sf: 'wifi.exclamationmark', md: 'wifi-off' },
+  bell: { sf: 'bell', md: 'notifications-none' },
+  settings: { sf: 'gear', md: 'settings' },
 } as const;
 
 export type IconName = keyof typeof glyphs;

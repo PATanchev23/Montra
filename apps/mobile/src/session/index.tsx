@@ -16,6 +16,7 @@ import {
   refreshSession,
   setAccessToken,
 } from '../api/client';
+import { turnOffPush } from '../notifications';
 
 /*
  * Who is signed in and which business is open. Restored at launch from the
@@ -85,6 +86,8 @@ export async function register(input: {
 }
 
 export async function signOut() {
+  // While still signed in: the server forgets this phone, so alerts stop with the account.
+  await turnOffPush({ signingOut: true });
   try {
     await publicApi('/auth/logout', z.unknown(), { method: 'POST' });
   } catch {

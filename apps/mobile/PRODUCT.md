@@ -10,7 +10,7 @@ The Montra phone app (Expo, iOS and Android), a companion to the web app in `app
 
 ## Mobile Scope (decided 2026-12-02)
 
-- **Screens in the first version:** Home (balance today, the 90-day outlook as a small chart, money in and out this month, alerts, upcoming payments), Transactions (a feed grouped by day, search and filters, details, adding a transaction for owners and accountants), and Budgets with the cash-flow outlook. Accountant client switching and the notification feed come later.
+- **Screens in the first version:** Home (balance today, the 90-day outlook as a small chart, money in and out this month, alerts, upcoming payments), Transactions (a feed grouped by day, search and filters, details, adding a transaction for owners and accountants), and Budgets with the cash-flow outlook. Accountant client switching and an in-app notification feed come later. Notifications, switched on per phone in Settings, say only two things: a budget gone over its limit and a payment due in the next three days. They follow what is done on the website as it happens (added 2026-12-03; low cash dropped at the owner's request).
 - **Data:** the live Montra API (www.montra-finance.com) with the same accounts and roles as the web app (OWNER, ACCOUNTANT, VIEWER); no separate demo mode.
 - **Testing:** Expo Go on the owner's phone (`npx expo start`); no Mac, Xcode or emulator in the loop.
 - **Visual brief (user's words):** "the same monochromic, premium, apple style" combined with "some of the Revolut style"; "functional, have useful info"; diagrams "should not be big and take up the whole screen"; "smart transitions". Revolut contributes structure and behaviour (balance-first home, quick actions, day-grouped feed, sheets, fluid motion), never its brand or look.

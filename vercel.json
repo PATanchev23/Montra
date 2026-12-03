@@ -13,6 +13,10 @@
     "api/weekly-summary.js": {
       "maxDuration": 300,
       "experimentalTriggers": [{ "type": "schedule/v1beta" }]
+    },
+    "api/push-alerts.js": {
+      "maxDuration": 300,
+      "experimentalTriggers": [{ "type": "schedule/v1beta" }]
     }
   },
   "schedules": {
@@ -20,6 +24,11 @@
       "schedule": "0 7 * * 1",
       "timezone": "Europe/Sofia",
       "function": "api/weekly-summary"
+    },
+    "push-alerts": {
+      "schedule": "0 8 * * *",
+      "timezone": "Europe/Sofia",
+      "function": "api/push-alerts"
     }
   },
   "rewrites": [

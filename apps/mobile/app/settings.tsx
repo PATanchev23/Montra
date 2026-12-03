@@ -1,13 +1,21 @@
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
-import type { ReactNode } from 'react';
-import { Alert, Linking, ScrollView, StyleSheet, View } from 'react-native';
+import { useState, type ReactNode } from 'react';
+import { Alert, Linking, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { WEB_URL } from '../src/api/client';
 import { Icon, type IconName } from '../src/components/Icon';
 import { Press } from '../src/components/Pressable';
 import { Segmented } from '../src/components/Segmented';
 import { Text } from '../src/components/Text';
 import { setLanguage, useLanguage, useT } from '../src/i18n';
+import {
+  pushAvailable,
+  remotePush,
+  sendTestNotification,
+  turnOffPush,
+  turnOnPush,
+  usePush,
+} from '../src/notifications';
 import { signOut, useCurrent } from '../src/session';
 import {
   radius,
@@ -20,7 +28,7 @@ import {
 
 const APPEARANCES: AppearanceChoice[] = ['light', 'dark', 'system'];
 
-/** Account, the open business, language, appearance and leaving, as a grouped list. */
+/** Account, the open business, notifications, language, appearance and leaving, as a grouped list. */
 export default function Settings() {
   const { me, membership } = useCurrent();
   const c = useColors();
@@ -28,6 +36,27 @@ export default function Settings() {
   const language = useLanguage();
   const appearance = useAppearance();
   const many = me.memberships.length > 1;
+  const push = usePush();
+  const [pushBusy, setPushBusy] = useState(false);
+  const [pushNote, setPushNote] = useState<'denied' | 'failed' | null>(null);
+  const pushOn = push === 'on' || pushBusy;
+
+  const togglePush = async (on: boolean) => {
+    setPushNote(null);
+    if (!on) return turnOffPush();
+    setPushBusy(true);
+    const result = await turnOnPush(me.memberships.map((m) => m.business));
+    setPushBusy(false);
+    if (result === 'denied' || result === 'failed') setPushNote(result);
+  };
+  const pushFooter =
+    pushNote === 'denied'
+      ? t.settings.pushDenied
+      : pushNote === 'failed'
+        ? t.settings.pushFailed
+        : remotePush
+          ? t.settings.pushBody
+          : t.settings.pushLocalBody;
 
   const confirmSignOut = () =>
     Alert.alert(t.settings.signOutTitle, undefined, [
@@ -64,6 +93,42 @@ export default function Settings() {
           actionLabel={many ? t.home.switchBusiness : undefined}
         />
       </Group>
+
+      {pushAvailable && (
+        <Group title={t.settings.notifications} footer={pushFooter}>
+          <Row
+            icon="bell"
+            title={t.settings.push}
+            accessory={
+              // The website's switch: ink when on, grey when off.
+              <Switch
+                value={pushOn}
+                onValueChange={togglePush}
+                disabled={pushBusy}
+                trackColor={{ false: c.lineStrong, true: c.accent }}
+                ios_backgroundColor={c.lineStrong}
+                thumbColor={pushOn ? c.accentInk : c.muted}
+                accessibilityLabel={t.settings.push}
+              />
+            }
+          />
+          {__DEV__ && push === 'on' && (
+            <Row
+              icon="bell"
+              title={t.settings.testNotification}
+              plain
+              onPress={sendTestNotification}
+            />
+          )}
+          {pushNote === 'denied' && (
+            <Row
+              icon="settings"
+              title={t.settings.phoneSettings}
+              onPress={() => Linking.openSettings()}
+            />
+          )}
+        </Group>
+      )}
 
       <Group title={t.settings.language}>
         <View style={[styles.row, { paddingVertical: space.md }]}>
@@ -142,6 +207,7 @@ function Row({
   plain,
   external,
   actionLabel,
+  accessory,
 }: {
   icon: IconName;
   title: string;
@@ -151,6 +217,8 @@ function Row({
   plain?: boolean;
   external?: boolean;
   actionLabel?: string;
+  /** A control at the end of the row, such as a switch. */
+  accessory?: ReactNode;
 }) {
   const c = useColors();
   const body = (
@@ -166,6 +234,7 @@ function Row({
           {detail}
         </Text>
       )}
+      {accessory}
       {onPress && !plain && (
         <Icon
           name={external ? 'globe' : 'chevronRight'}

@@ -54,6 +54,7 @@ export default function Auth() {
   const [accountType, setAccountType] = useState<AccountType>('BUSINESS');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [focused, setFocused] = useState<'name' | 'email' | 'password' | null>(null);
   const emailRef = useRef<React.ComponentRef<typeof TextInput>>(null);
   const passwordRef = useRef<React.ComponentRef<typeof TextInput>>(null);
   const creating = mode === 'create';
@@ -96,8 +97,12 @@ export default function Auth() {
     }
   };
 
-  const fieldText = [type.body, styles.input];
-  const rule = <View style={styles.rule} />;
+  // A box for each field, apart from the others; its outline turns ink while it is typed in.
+  const field = (key: 'name' | 'email' | 'password') => ({
+    style: [type.body, styles.input, focused === key && styles.inputFocused],
+    onFocus: () => setFocused(key),
+    onBlur: () => setFocused((f) => (f === key ? null : f)),
+  });
 
   return (
     <KeyboardAvoidingView
@@ -150,10 +155,9 @@ export default function Auth() {
                   textContentType="name"
                   returnKeyType="next"
                   onSubmitEditing={() => emailRef.current?.focus()}
-                  style={fieldText}
+                  {...field('name')}
                   accessibilityLabel={t.auth.name}
                 />
-                {rule}
               </Animated.View>
             )}
             <TextInput
@@ -168,10 +172,9 @@ export default function Auth() {
               textContentType={creating ? 'emailAddress' : 'username'}
               returnKeyType="next"
               onSubmitEditing={() => passwordRef.current?.focus()}
-              style={fieldText}
+              {...field('email')}
               accessibilityLabel={t.auth.email}
             />
-            {rule}
             <TextInput
               ref={passwordRef}
               value={password}
@@ -183,7 +186,7 @@ export default function Auth() {
               textContentType={creating ? 'newPassword' : 'password'}
               returnKeyType="go"
               onSubmitEditing={submit}
-              style={fieldText}
+              {...field('password')}
               accessibilityLabel={t.auth.password}
               accessibilityHint={creating ? t.auth.passwordHint : undefined}
             />
@@ -311,16 +314,18 @@ const sheet = (c: Palette) =>
     },
     horizon: { flex: 1, minHeight: 170 },
     form: { paddingHorizontal: space.xl, paddingTop: space.lg, gap: space.lg },
-    group: {
-      borderRadius: radius.panel,
+    group: { gap: space.sm },
+    input: {
+      minHeight: 54,
+      paddingHorizontal: space.lg,
+      color: c.ink,
       backgroundColor: c.raised,
       borderWidth: 1,
       borderColor: c.control,
-      overflow: 'hidden',
+      borderRadius: radius.field,
     },
-    input: { minHeight: 54, paddingHorizontal: space.xl, color: c.ink },
-    rule: { height: StyleSheet.hairlineWidth, marginLeft: space.xl, backgroundColor: c.line },
-    hint: { paddingHorizontal: space.xl, marginTop: -space.sm },
+    inputFocused: { borderColor: c.ink },
+    hint: { paddingHorizontal: space.lg, marginTop: -space.sm },
     types: { flexDirection: 'row', gap: space.sm },
     type: {
       flex: 1,

@@ -1,0 +1,310 @@
+import { authResponseSchema } from '@montra/shared';
+import { afterAll, describe, expect, it, vi } from 'vitest';
+import type { App } from '../src/app';
+import type { PushMessage, PushTicket } from '../src/lib/push';
+import { noticesFrom, sendPushAlerts } from '../src/modules/push/alerts';
+import { fixtures, useTestDb } from './db';
+import { createTestApp } from './helpers';
+
+/*
+ * Push notifications on the phone: which phones get them (switched on in the
+ * app), what they say (the alerts, in the phone's language), and only once.
+ */
+
+// Thursday 3 December 2026, 08:00 in Sofia.
+const MORNING = new Date('2026-12-03T06:00:00Z');
+const TOKEN_A = 'ExponentPushToken[aaaaaaaaaaaaaaaaaaaaaa]';
+const TOKEN_B = 'ExponentPushToken[bbbbbbbbbbbbbbbbbbbbbb]';
+
+describe('push notifications', () => {
+  const db = useTestDb();
+  const opened: App[] = [];
+  afterAll(async () => {
+    await Promise.all(opened.map((app) => app.close()));
+  });
+
+  describe('PUT and DELETE /auth/me/push-device', () => {
+    async function signUp(app: App, email: string) {
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/v1/auth/register',
+        payload: { name: 'Ana', email, password: 'correct horse battery' },
+      });
+      return authResponseSchema.parse(res.json());
+    }
+    const call = (app: App, method: 'PUT' | 'DELETE', token: string, payload: object) =>
+      app.inject({
+        method,
+        url: '/api/v1/auth/me/push-device',
+        headers: { authorization: `Bearer ${token}` },
+        payload,
+      });
+
+    it('keeps the phone for whoever signed in on it last, and forgets it when asked', async () => {
+      const app = await createTestApp({ AUTH_RATE_LIMIT_MAX: '1000' }, { mailer: null });
+      opened.push(app);
+      const ana = await signUp(app, 'ana@example.com');
+      const bo = await signUp(app, 'bo@example.com');
+
+      const on = { token: TOKEN_A, platform: 'ios', language: 'bg' };
+      expect((await call(app, 'PUT', ana.accessToken, on)).statusCode).toBe(204);
+      expect(await db.pushDevice.findMany({ select: { userId: true, language: true } })).toEqual([
+        { userId: ana.user.id, language: 'bg' },
+      ]);
+
+      // Bo signs in on the same phone: the alerts follow Bo, not Ana.
+      expect((await call(app, 'PUT', bo.accessToken, { ...on, language: 'en' })).statusCode).toBe(
+        204,
+      );
+      expect(await db.pushDevice.findMany({ select: { userId: true, language: true } })).toEqual([
+        { userId: bo.user.id, language: 'en' },
+      ]);
+
+      // Ana cannot switch off a phone that is not hers.
+      expect((await call(app, 'DELETE', ana.accessToken, { token: TOKEN_A })).statusCode).toBe(204);
+      expect(await db.pushDevice.count()).toBe(1);
+      expect((await call(app, 'DELETE', bo.accessToken, { token: TOKEN_A })).statusCode).toBe(204);
+      expect(await db.pushDevice.count()).toBe(0);
+    });
+
+    it('refuses what is not an Expo push token, and anyone signed out', async () => {
+      const app = await createTestApp({ AUTH_RATE_LIMIT_MAX: '1000' }, { mailer: null });
+      opened.push(app);
+      const ana = await signUp(app, 'ana@example.com');
+      const bad = { token: 'https://example.com/hook', platform: 'ios', language: 'en' };
+      expect((await call(app, 'PUT', ana.accessToken, bad)).statusCode).toBe(400);
+      const anonymous = await app.inject({
+        method: 'PUT',
+        url: '/api/v1/auth/me/push-device',
+        payload: { token: TOKEN_A, platform: 'ios', language: 'en' },
+      });
+      expect(anonymous.statusCode).toBe(401);
+      expect(await db.pushDevice.count()).toBe(0);
+    });
+  });
+
+  describe('the morning run', () => {
+    /** Ana has two phones, one in Bulgarian; her business went over its Ads budget. */
+    async function overBudget() {
+      const business = await db.business.create({
+        data: { ...fixtures.business({ name: 'Corner Shop' }), timezone: 'Europe/Sofia' },
+      });
+      const ana = await db.user.create({ data: fixtures.user({ name: 'Ana' }) });
+      await db.membership.create({ data: { userId: ana.id, businessId: business.id } });
+      await db.pushDevice.createMany({
+        data: [
+          { userId: ana.id, token: TOKEN_A, platform: 'ios', language: 'en' },
+          { userId: ana.id, token: TOKEN_B, platform: 'android', language: 'bg' },
+        ],
+      });
+      // Someone without a phone switched on gets nothing.
+      const off = await db.user.create({ data: fixtures.user({ name: 'Off' }) });
+      await db.membership.create({ data: { userId: off.id, businessId: business.id } });
+      await db.budget.create({
+        data: { businessId: business.id, categoryKey: 'ads', category: 'Ads', limitCents: 5_000 },
+      });
+      await db.transaction.create({
+        data: {
+          businessId: business.id,
+          type: 'EXPENSE',
+          amountCents: 9_000,
+          description: 'Campaign',
+          category: 'Ads',
+          date: new Date('2026-12-02T00:00:00Z'),
+        },
+      });
+      return { ana, business };
+    }
+
+    const accepting = (sent: PushMessage[]) => async (messages: PushMessage[]) => {
+      sent.push(...messages);
+      return messages.map((): PushTicket => ({ status: 'ok', id: crypto.randomUUID() }));
+    };
+
+    it('tells each phone in its language, opening the right screen', async () => {
+      const { business } = await overBudget();
+      const sent: PushMessage[] = [];
+      const run = await sendPushAlerts(db, accepting(sent), {
+        scheduledAt: MORNING,
+        now: MORNING,
+      });
+      expect(run).toEqual({ sent: 2, failed: 0, removed: 0 });
+      expect(sent).toHaveLength(2);
+      const [en, bg] = [sent.find((m) => m.to === TOKEN_A)!, sent.find((m) => m.to === TOKEN_B)!];
+      expect(en).toMatchObject({
+        title: 'Ads is over budget',
+        data: { businessId: business.id, screen: 'budgets' },
+        channelId: 'alerts',
+        sound: 'default',
+      });
+      expect(en.body).toMatch(/^€90 spent of €50 this month$/);
+      expect(bg.title).toBe('Ads е над бюджета');
+      expect(bg.body).toMatch(/^Изхарчени 90\s€ от 50\s€ този месец$/);
+    });
+
+    it('tells an alert once, and again only when nothing reached the phone', async () => {
+      await overBudget();
+      const sent: PushMessage[] = [];
+      await sendPushAlerts(db, accepting(sent), { scheduledAt: MORNING, now: MORNING });
+      const tomorrow = new Date(MORNING.getTime() + 86_400_000);
+      expect(
+        await sendPushAlerts(db, accepting(sent), { scheduledAt: tomorrow, now: tomorrow }),
+      ).toEqual({ sent: 0, failed: 0, removed: 0 });
+      expect(sent).toHaveLength(2);
+    });
+
+    it('gives the alert back when sending fails, so the next run tries again', async () => {
+      await overBudget();
+      const failing = async () => {
+        throw new Error('Push not sent: the service answered 503');
+      };
+      expect(await sendPushAlerts(db, failing, { scheduledAt: MORNING, now: MORNING })).toEqual({
+        sent: 0,
+        failed: 2,
+        removed: 0,
+      });
+      expect(await db.pushSent.count()).toBe(0);
+      const sent: PushMessage[] = [];
+      await sendPushAlerts(db, accepting(sent), { scheduledAt: MORNING, now: MORNING });
+      expect(sent).toHaveLength(2);
+    });
+
+    it('drops a phone the app was removed from', async () => {
+      await overBudget();
+      const run = await sendPushAlerts(
+        db,
+        async (messages) =>
+          messages.map((m): PushTicket =>
+            m.to === TOKEN_B
+              ? { status: 'error', message: 'gone', details: { error: 'DeviceNotRegistered' } }
+              : { status: 'ok', id: crypto.randomUUID() },
+          ),
+        { scheduledAt: MORNING, now: MORNING },
+      );
+      expect(run).toEqual({ sent: 1, failed: 1, removed: 1 });
+      expect(await db.pushDevice.findMany({ select: { token: true } })).toEqual([
+        { token: TOKEN_A },
+      ]);
+    });
+
+    it('sends nothing for a late run, so an outage never wakes anyone at night', async () => {
+      await overBudget();
+      const sent: PushMessage[] = [];
+      const evening = new Date('2026-12-03T18:00:00Z');
+      expect(
+        await sendPushAlerts(db, accepting(sent), { scheduledAt: MORNING, now: evening }),
+      ).toEqual({ sent: 0, failed: 0, removed: 0 });
+      expect(sent).toHaveLength(0);
+    });
+  });
+
+  describe('as things happen on the website', () => {
+    const sofiaToday = () =>
+      new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Sofia' }).format(new Date());
+
+    it('tells the phone the moment a new expense takes a budget over, and only once', async () => {
+      const sent: PushMessage[] = [];
+      const app = await createTestApp(
+        { AUTH_RATE_LIMIT_MAX: '1000' },
+        {
+          mailer: null,
+          pushSender: async (messages) => {
+            sent.push(...messages);
+            return messages.map((): PushTicket => ({ status: 'ok', id: crypto.randomUUID() }));
+          },
+        },
+      );
+      opened.push(app);
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/v1/auth/register',
+        payload: { name: 'Ana', email: 'ana@example.com', password: 'correct horse battery' },
+      });
+      const { accessToken, user } = authResponseSchema.parse(res.json());
+      const business = await db.business.create({
+        data: { ...fixtures.business({ name: 'Corner Shop' }), timezone: 'Europe/Sofia' },
+      });
+      await db.membership.create({ data: { userId: user.id, businessId: business.id } });
+      await db.pushDevice.create({
+        data: { userId: user.id, token: TOKEN_A, platform: 'ios', language: 'en' },
+      });
+      const call = (method: 'POST' | 'PUT', path: string, payload: object) =>
+        app.inject({
+          method,
+          url: `/api/v1/businesses/${business.id}${path}`,
+          headers: { authorization: `Bearer ${accessToken}` },
+          payload,
+        });
+      const spend = (amountCents: number) =>
+        call('POST', '/transactions', {
+          type: 'EXPENSE',
+          amountCents,
+          description: 'Campaign',
+          category: 'Ads',
+          date: sofiaToday(),
+        });
+
+      expect(
+        (await call('PUT', '/budgets', { limits: [{ category: 'Ads', limitCents: 5_000 }] }))
+          .statusCode,
+      ).toBe(200);
+      expect((await spend(3_000)).statusCode).toBe(201);
+      // Under the limit: nothing to say.
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      expect(sent).toHaveLength(0);
+
+      expect((await spend(4_000)).statusCode).toBe(201);
+      await vi.waitFor(() => expect(sent).toHaveLength(1));
+      expect(sent[0]).toMatchObject({
+        to: TOKEN_A,
+        title: 'Ads is over budget',
+        body: '€70 spent of €50 this month',
+        data: { businessId: business.id, screen: 'budgets' },
+      });
+
+      // Further over the same month: already told.
+      expect((await spend(1_000)).statusCode).toBe(201);
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      expect(sent).toHaveLength(1);
+    });
+  });
+
+  it('notices budgets passed and the largest payments due in three days, each by a stable key', () => {
+    const line = (category: string, spentCents: number, limitCents: number) => ({
+      category,
+      spentCents,
+      limitCents,
+      paceCents: 0,
+      history: [],
+      fixed: false,
+    });
+    const pay = (description: string, dueDate: string, amountCents: number, income = false) => ({
+      id: description,
+      dueDate,
+      description,
+      category: 'Bills',
+      type: income ? ('INCOME' as const) : ('EXPENSE' as const),
+      amountCents,
+      certainty: 'scheduled' as const,
+      balanceAfterCents: 0,
+    });
+    const notices = noticesFrom('b1', {
+      today: '2026-12-03',
+      lines: [line('Ads', 9_000, 5_000), line('Rent', 5_000, 5_000)],
+      upcoming: [
+        pay('Rent', '2026-12-05', 120_000),
+        pay('Water', '2026-12-04', 2_000),
+        pay('Phone', '2026-12-06', 3_000),
+        pay('Power', '2026-12-06', 9_000),
+        pay('Salaries', '2026-12-20', 450_000),
+        pay('Client', '2026-12-04', 99_000, true),
+      ],
+    });
+    expect(notices.map((n) => n.key)).toEqual([
+      'over:b1:2026-12:ads',
+      'due:b1:2026-12-05:Rent',
+      'due:b1:2026-12-06:Power',
+      'due:b1:2026-12-06:Phone',
+    ]);
+  });
+});

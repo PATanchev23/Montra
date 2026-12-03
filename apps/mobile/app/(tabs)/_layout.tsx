@@ -1,12 +1,14 @@
 import { NativeTabs } from 'expo-router/native-tabs';
 import { Platform } from 'react-native';
 import { useT } from '../../src/i18n';
+import { usePushTaps } from '../../src/notifications/taps';
 import { useColors } from '../../src/theme';
 
 /** The platform's own tab bar: iOS's, Material's navigation bar on Android. Ink marks where you are. */
 export default function TabsLayout() {
   const t = useT();
   const c = useColors();
+  usePushTaps();
   return (
     <NativeTabs
       tintColor={c.accent}

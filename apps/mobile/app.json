@@ -6,12 +6,18 @@
     "version": "0.1.0",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
+    "icon": "./assets/icon.png",
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.montrafinance.app"
     },
     "android": {
-      "package": "com.montrafinance.app"
+      "package": "com.montrafinance.app",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "monochromeImage": "./assets/adaptive-icon-monochrome.png",
+        "backgroundColor": "#1d1d1f"
+      }
     },
     "extra": {
       "apiUrl": "https://www.montra-finance.com"
@@ -26,7 +32,17 @@
         "expo-splash-screen",
         { "backgroundColor": "#f5f5f7", "dark": { "backgroundColor": "#0b0b0c" } }
       ],
-      "@react-native-community/datetimepicker"
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/notification-icon.png",
+          "largeIcon": "./assets/notification-large-icon.png",
+          "color": "#1d1d1f",
+          "defaultChannel": "alerts"
+        }
+      ],
+      "@react-native-community/datetimepicker",
+      "expo-asset"
     ]
   }
 }

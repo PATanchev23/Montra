@@ -149,15 +149,13 @@ components:
     textColor: '{colors.ink}'
     rounded: '{rounded.panel}'
     padding: '16px'
-  field-group:
-    backgroundColor: '{colors.hover}'
+  field-input:
+    backgroundColor: '{colors.raised}'
     textColor: '{colors.ink}'
     typography: '{typography.body}'
-    rounded: '{rounded.panel}'
-  field-input:
-    textColor: '{colors.ink}'
+    rounded: '{rounded.field}'
     height: '54px'
-    padding: '0 20px'
+    padding: '0 16px'
   list-row:
     textColor: '{colors.ink}'
     padding: '10px 16px'
@@ -222,12 +220,12 @@ The website's monochrome, in its light palette and its dark mirror, with two mon
 
 - **Hover and Pressed** (hover, pressed): the website's secondary button. Round shortcuts, the Home and Settings initials, the business pill, account-type pills, the sign-in error notice, loading bars and the Android segmented track; Pressed is the same button held down.
 - **Selected** (selected): the thumb of a segmented control and the selected month, as on the website.
-- **Control** (control): the outline of the sign-in fields, which sit on Raised as the website's inputs do.
+- **Control** (control): the outline of each sign-in field, which sits on Raised as the website's inputs do.
 - **Canvas** (canvas): the ground of every screen, the sticky day headings, the Android compact bar.
 - **Surface** (surface): every card, list and sheet: white in light, charcoal in dark.
 - **Raised, Sunken, Hover** (raised, sunken, hover): the retry button; category tiles in light (hover in dark), the empty-state disc and the Android tab bar; the error disc, Settings icon discs and the Android tab indicator.
 - **Ink, Ink 2, Muted, Faint** (ink, ink-2, muted, faint): reading text and the hero's figures, quieter sentences and category symbols, labels and chevrons, the Android segmented outline.
-- **Hairlines** (line, line-soft, line-strong): the navigation border, the detail screen's field separators, the budget limit line, sign-in's field rule and unlit gauge dots.
+- **Hairlines** (line, line-soft, line-strong): the navigation border, the detail screen's field separators, the budget limit line, and unlit gauge dots.
 - **Chart Ink, Chart Grey, Chart Track** (chart, chart-2, chart-track): the outlook line and money-in bars, money-out bars, the unfilled part of a ring. As on the website, charts are ink and grey, never green.
 
 ### Named Rules
@@ -292,11 +290,11 @@ No shadows. Depth is tonal and atmospheric: receding dot rows over the flat page
 
 ### Named Rules
 
-**The No Border, No Shadow Rule.** Cards are told apart from the ground by tone. Lines appear only as hairline separators between fields, as chart references, and as the Control outline of the sign-in fields.
+**The No Border, No Shadow Rule.** Cards are told apart from the ground by tone. Lines appear only as hairline separators between fields, as chart references, and as the Control outline of each sign-in field.
 
 ## Shapes
 
-Circles and soft panels. Faces, shortcuts, avatars, icon discs and gauge dots are full circles; pills are fully rounded; cards and lists are 22 corners with continuous fills; the business sheet is 28; notices and selectable sheet rows are 14; a selected month is 12. Chart bars are rounded (12 wide at 6, 16 wide at 4).
+Circles and soft panels. Faces, shortcuts, avatars, icon discs and gauge dots are full circles; pills are fully rounded; cards and lists are 22 corners with continuous fills; the business sheet is 28; sign-in fields, notices and selectable sheet rows are 14; a selected month is 12. Chart bars are rounded (12 wide at 6, 16 wide at 4).
 
 The dot is the recurring mark: the horizon's rows, the dotted outlook, the gauge's arc, the key's swatches. Lines are drawn 2.5 thick with round caps. Solid always means it happened, dotted always means projected, a filled dot is today and a ring is the lowest point ahead.
 
@@ -318,8 +316,8 @@ The dot is the recurring mark: the horizon's rows, the dotted outlook, the gauge
 
 ### Inputs / Fields
 
-- **Style:** sign-in fields stack in one Raised panel with a Control outline (22 corners), each 54 tall, split by a hairline inset 20. Placeholders are Muted, text Ink.
-- **Focus:** the platform's caret and keyboard; next and go move through the fields.
+- **Style:** each sign-in field is its own box, never one combined panel (the owner's call, 2026-12-03): Raised, a 1 Control outline, 14 corners, 54 tall, 16 inside, 8 between boxes. Placeholders are Muted, text Ink.
+- **Focus:** the outline turns Ink; the platform's caret and keyboard; next and go move through the fields.
 - **Error:** a Hover notice with a warning symbol and ink text, announced to screen readers, plus a warning haptic. Never red.
 - **Choices:** account type is two Hover pills; the chosen one gains a check and a 1.5 ink outline.
 

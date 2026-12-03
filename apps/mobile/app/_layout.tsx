@@ -3,11 +3,12 @@ import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { AppState, Platform } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { ApiError } from '../src/api/client';
-import { restoreLanguage, useT } from '../src/i18n';
+import { restoreLanguage, useLanguage, useT } from '../src/i18n';
+import { remotePush, restorePush, syncPush } from '../src/notifications';
 import { restoreSession, useSession } from '../src/session';
 import { restoreAppearance, useColors } from '../src/theme';
 
@@ -39,7 +40,37 @@ export default function RootLayout() {
   const t = useT();
 
   useEffect(() => {
-    Promise.allSettled([restoreLanguage(), restoreAppearance()]).finally(restoreSession);
+    Promise.allSettled([restoreLanguage(), restoreAppearance(), restorePush()]).finally(
+      restoreSession,
+    );
+  }, []);
+
+  // Notifications follow the books and the app's language: at sign-in, on a
+  // language change, and each time the app comes back to the front.
+  const language = useLanguage();
+  const businesses =
+    session.status === 'signedIn' ? session.me.memberships.map((m) => m.business) : null;
+  const latest = useRef(businesses);
+  latest.current = businesses;
+  const businessIds = businesses?.map((b) => b.id).join(',') ?? '';
+  useEffect(() => {
+    if (latest.current) syncPush(latest.current);
+  }, [businessIds, language]);
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (status) => {
+      if (status === 'active' && latest.current) syncPush(latest.current);
+    });
+    // Without the server's push (Expo Go), the phone looks again every minute
+    // while Montra is open, so a change on the website is told soon after.
+    const look = remotePush
+      ? undefined
+      : setInterval(() => {
+          if (AppState.currentState === 'active' && latest.current) syncPush(latest.current);
+        }, 60_000);
+    return () => {
+      sub.remove();
+      if (look) clearInterval(look);
+    };
   }, []);
 
   const ready = fontsLoaded && session.status !== 'loading';

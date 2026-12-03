@@ -18,6 +18,7 @@ import Stripe from 'stripe';
 import type { Env } from './config/env';
 import { AppError } from './lib/app-error';
 import { resendMailer, type Mailer } from './lib/email';
+import { expoPushSender, type PushSender } from './lib/push';
 import { openAiModel, type AssistantModel } from './modules/assistant/model';
 import { assistantRoutes } from './modules/assistant/routes';
 import { clientRoutes, invitationRoutes, memberRoutes } from './modules/members/routes';
@@ -29,6 +30,7 @@ import { financeRoutes } from './modules/finance/routes';
 import { healthRoutes } from './modules/health/routes';
 import { importRoutes, importTemplateRoutes } from './modules/imports/routes';
 import { onboardingRoutes } from './modules/onboarding/routes';
+import { liveAlertsPlugin } from './modules/push/live';
 import { transactionRoutes } from './modules/transactions/routes';
 import { authPlugin } from './plugins/auth';
 import { errorsPlugin } from './plugins/errors';
@@ -70,6 +72,8 @@ export interface AppDependencies {
   assistantModel?: AssistantModel | null;
   /** Replaces the Resend mailer made from RESEND_API_KEY (tests pass one that records). */
   mailer?: Mailer | null;
+  /** Replaces Expo's push service for notifications as things happen; none in tests unless given. */
+  pushSender?: PushSender | null;
 }
 
 /** Builds a fully configured app without listening, so tests can drive it via `app.inject`. */
@@ -92,6 +96,13 @@ export async function buildApp(env: Env, dependencies: AppDependencies = {}) {
       : env.RESEND_API_KEY
         ? resendMailer(env.RESEND_API_KEY, env.EMAIL_FROM)
         : null;
+
+  const pushSender =
+    dependencies.pushSender !== undefined
+      ? dependencies.pushSender
+      : env.NODE_ENV === 'test'
+        ? null
+        : expoPushSender(env.EXPO_ACCESS_TOKEN);
 
   const app = Fastify({
     logger: loggerOptions(env),
@@ -150,6 +161,8 @@ export async function buildApp(env: Env, dependencies: AppDependencies = {}) {
   // staticCSP adds the CSP header swagger-ui needs alongside helmet's defaults.
   await app.register(swaggerUi, { routePrefix: '/api/docs', staticCSP: true });
 
+  // Before the routes, so their writes are watched.
+  if (pushSender) await app.register(liveAlertsPlugin, { send: pushSender });
   await app.register(healthRoutes, { prefix: API_PREFIX, version: VERSION });
   await app.register(authRoutes, { prefix: `${API_PREFIX}/auth`, env, mailer });
   await app.register(onboardingRoutes, { prefix: `${API_PREFIX}/onboarding` });

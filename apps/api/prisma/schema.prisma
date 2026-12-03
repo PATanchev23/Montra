@@ -61,6 +61,10 @@ model User {
   onboarding         OnboardingProgress?
   imports            ImportBatch[]
   invitations        Invitation[]
+  /// Phones that get alerts as push notifications (the mobile app's Settings).
+  pushDevices        PushDevice[]
+  /// Alerts already pushed, so each is told once.
+  pushesSent         PushSent[]
 
   transactionsCreated Transaction[] @relation("TransactionCreatedBy")
   transactionsUpdated Transaction[] @relation("TransactionUpdatedBy")
@@ -102,6 +106,40 @@ model PasswordReset {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+}
+
+/// A phone that gets Montra's alerts as push notifications, switched on in the
+/// mobile app's Settings. The Expo push token names the phone, so it moves to
+/// whoever signs in on it last.
+model PushDevice {
+  id        String   @id @default(cuid())
+  userId    String
+  /// ExponentPushToken[…], from the app.
+  token     String   @unique
+  /// "ios" or "android".
+  platform  String   @db.VarChar(10)
+  /// The app's language on that phone: "en" or "bg".
+  language  String   @default("en") @db.VarChar(2)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+/// An alert already pushed to an account (a payment due, a budget passed, cash
+/// low ahead), named by a key such as "over:<business>:2026-12:Ads". Old rows
+/// are forgotten after a few months.
+model PushSent {
+  userId String
+  key    String
+  sentAt DateTime @default(now()) @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, key])
+  @@index([sentAt])
 }
 
 /// A "confirm your email" link for one address. Only the token's SHA-256 is

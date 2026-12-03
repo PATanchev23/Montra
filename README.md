@@ -101,6 +101,22 @@ nothing twice; a run more than 12 hours late sends nothing. Try it after deployi
 `vercel schedules invoke weekly-summary`, and see past runs with
 `vercel schedules executions list weekly-summary`.
 
+**Push notifications (phone app).** Settings → Notifications → **Alerts on this phone** in the
+mobile app asks the phone's permission and registers its Expo push token
+(`PUT /auth/me/push-device`, with the app's language; `DELETE /auth/me/push-device` when switched
+off and before signing out). Two things are pushed, in the phone's language: a budget going over
+its limit this month, and a payment due in the next 3 days (the 3 largest). They go out as things
+happen: after any successful change to a business's transactions, imports or budgets (from the
+website or anywhere else), `src/modules/push/live.ts` checks that business once the answer has
+been sent (`waitUntil`, so saving never waits on Expo) and pushes what the change brought about to
+its people's phones. Every morning at 08:00 Sofia time a scheduled function
+(`schedules.push-alerts`, built from `apps/api/src/push-alerts.ts`) catches payments that have
+come within 3 days on their own. Each is told once (`PushSent`); a morning run more than 6 hours
+late sends nothing, and phones the app was removed from are dropped. Tapping a
+notification opens its business on Cash flow or Budgets. Delivery goes through Expo's push service
+(no key needed; `EXPO_ACCESS_TOKEN` only if the Expo project turns on enhanced security). Try it
+with `vercel schedules invoke push-alerts`.
+
 | Variable                                        | Default    | Notes                                                  |
 | ----------------------------------------------- | ---------- | ------------------------------------------------------ |
 | `JWT_SECRET`                                    | random     | **Required in production**: 32+ random characters      |
@@ -186,6 +202,22 @@ npm run typecheck
 
 The API address comes from `extra.apiUrl` in `app.json` (`https://www.montra-finance.com`);
 `EXPO_PUBLIC_API_URL` overrides it, e.g. `http://<your-computer's-LAN-IP>:4000` for a local API.
+
+**Notifications work in Expo Go too.** Settings → Notifications → **Alerts on this phone**
+delivers the same two notifications two ways. In Expo Go, which cannot receive server push since
+SDK 53 nor run in the background, the phone works them out itself (`src/notifications/local.ts`):
+when Montra opens and every minute while it is open, it reads the budgets and upcoming payments and
+tells at once a budget gone over or a payment due within 3 days, each once. A change made on the
+website therefore shows up within a minute while the app is open, or the next time it is opened.
+Payments further ahead are scheduled for 08:00 three days before, so those arrive with the app
+closed. They show under Expo Go's name and icon; on iPhone they carry Montra's logo as the picture beside the text
+(`src/notifications/logo.ts`). An installed build tied to an Expo project gets them pushed by the
+server instead, with Montra's icon, the moment the website changes, even with the app closed: run
+`npx eas-cli init` (writes `extra.eas.projectId` into `app.json`), set up push keys with
+`npx eas-cli credentials` (Apple's push key needs an Apple Developer account; Android needs a
+Firebase project's FCM V1 key, with its `google-services.json` in `android.googleServicesFile`),
+then `npx eas-cli build`. The icons are in `assets/` (Android shows the Montra mark in the status
+bar and the full logo beside the text; iOS always shows the app icon).
 
 ## Scripts
 

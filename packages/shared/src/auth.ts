@@ -141,6 +141,26 @@ export const weeklySummaryRequestSchema = z.object({
 });
 export type WeeklySummaryRequest = z.infer<typeof weeklySummaryRequestSchema>;
 
+/** An Expo push token, as the phone app gets it: ExponentPushToken[…]. */
+export const pushTokenSchema = z
+  .string()
+  .trim()
+  .max(200)
+  .regex(/^Expo(nent)?PushToken\[[^\]\s]{8,}\]$/, 'must be an Expo push token');
+
+/** PUT /auth/me/push-device: this phone gets the account's alerts as push notifications. */
+export const pushDeviceRequestSchema = z.object({
+  token: pushTokenSchema,
+  platform: z.enum(['ios', 'android']),
+  /** The language the notifications are written in: the app's, on that phone. */
+  language: emailLanguageSchema,
+});
+export type PushDeviceRequest = z.infer<typeof pushDeviceRequestSchema>;
+
+/** DELETE /auth/me/push-device: this phone stops getting them (switched off, or signing out). */
+export const removePushDeviceRequestSchema = z.object({ token: pushTokenSchema });
+export type RemovePushDeviceRequest = z.infer<typeof removePushDeviceRequestSchema>;
+
 /** POST /auth/verify-email/resend: a new link to the signed-in account's email. */
 export const resendVerificationRequestSchema = z.object({ language: emailLanguageSchema });
 export type ResendVerificationRequest = z.infer<typeof resendVerificationRequestSchema>;
