@@ -2,6 +2,7 @@ import {
   canEditBooks,
   currencySchema,
   REVIEW_DUPLICATE_DAYS,
+  REVIEW_RECEIPT_DATE_DAYS,
   REVIEW_RECEIPT_MIN_CENTS,
   REVIEW_UNUSUAL_TIMES,
   type ClientReview,
@@ -10,7 +11,7 @@ import {
   type Transaction,
 } from '@montra/shared';
 import type { Db } from '../../db';
-import { toDbDate, toTransaction, transactionSelect } from '../transactions/service';
+import { fromDbDate, toDbDate, toTransaction, transactionSelect } from '../transactions/service';
 
 /*
  * The review inbox: for one month of a client's books, what an accountant
@@ -49,11 +50,21 @@ function median(values: number[]): number {
   return sorted.length % 2 ? sorted[mid]! : Math.round((sorted[mid - 1]! + sorted[mid]!) / 2);
 }
 
-/** The flags for one month, given the business's transactions around it. */
+/** What a kept receipt reads: its total and its date, each null when unclear. */
+export interface ReceiptReadout {
+  amountCents: number | null;
+  date: string | null;
+}
+
+/**
+ * The flags for one month, given the business's transactions around it and
+ * what their receipts read (by transaction id).
+ */
 export function reviewItems(
   month: string,
   transactions: Transaction[],
   checked: Set<string>,
+  receipts: ReadonlyMap<string, ReceiptReadout> = new Map(),
 ): ReviewItem[] {
   const from = monthStart(month);
   const to = addDays(monthStart(month, 1), -1);
@@ -109,6 +120,24 @@ export function reviewItems(
     (a, b) => b.date.localeCompare(a.date) || a.id.localeCompare(b.id),
   )) {
     if (flagged.has(t.id)) continue;
+
+    // The receipt kept with it reads another total, or a date days away.
+    const read = receipts.get(t.id);
+    if (read && !isChecked(t, 'RECEIPT_MISMATCH')) {
+      const otherAmount = read.amountCents !== null && read.amountCents !== t.amountCents;
+      const otherDate =
+        read.date !== null &&
+        Math.abs(dayNumber(read.date) - dayNumber(t.date)) > REVIEW_RECEIPT_DATE_DAYS;
+      if (otherAmount || otherDate) {
+        items.push({
+          kind: 'RECEIPT_MISMATCH',
+          id: `RECEIPT_MISMATCH:${t.id}`,
+          transaction: t,
+          receipt: { amountCents: read.amountCents, date: read.date },
+        });
+        continue;
+      }
+    }
 
     // Filed under another category than this shop usually is.
     const shop = shopOf(t.description);
@@ -169,7 +198,13 @@ export function reviewItems(
     }
   }
 
-  const order: ReviewKind[] = ['DUPLICATE', 'CATEGORY', 'UNUSUAL', 'NO_RECEIPT'];
+  const order: ReviewKind[] = [
+    'DUPLICATE',
+    'RECEIPT_MISMATCH',
+    'CATEGORY',
+    'UNUSUAL',
+    'NO_RECEIPT',
+  ];
   return items.sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));
 }
 
@@ -203,10 +238,29 @@ export async function reviewBusiness(
     },
     select: { transactionId: true, kind: true },
   });
+  // What the month's receipts read, where the AI read anything.
+  const read = await db.receipt.findMany({
+    where: {
+      businessId,
+      transactionId: { not: null },
+      OR: [{ readAmountCents: { not: null } }, { readDate: { not: null } }],
+      transaction: { date: { gte: toDbDate(from), lt: toDbDate(monthStart(month, 1)) } },
+    },
+    select: { transactionId: true, readAmountCents: true, readDate: true },
+  });
   return reviewItems(
     month,
     transactions,
     new Set(checks.map((c) => `${c.transactionId}:${c.kind}`)),
+    new Map(
+      read.map((r) => [
+        r.transactionId!,
+        {
+          amountCents: r.readAmountCents,
+          date: r.readDate === null ? null : fromDbDate(r.readDate),
+        },
+      ]),
+    ),
   );
 }
 

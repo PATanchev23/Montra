@@ -12,7 +12,7 @@ import type { Db } from '../../db';
 import { AppError } from '../../lib/app-error';
 import { authOf } from '../../plugins/auth';
 import { editorOnly, requireMembership } from '../businesses/access';
-import { listCategories } from '../transactions/service';
+import { listCategories, toDbDate } from '../transactions/service';
 import type { ReceiptReader, ReceiptReading } from './reader';
 
 export interface ReceiptRoutesOptions {
@@ -175,6 +175,16 @@ export const receiptRoutes: FastifyPluginAsyncZod<ReceiptRoutesOptions> = async 
           language,
         });
         const suggestion = suggestionFrom(reading, { currency, today });
+        // Kept, so the review inbox can tell when the transaction says otherwise.
+        if (suggestion && (suggestion.amountCents !== null || suggestion.date !== null)) {
+          await app.db.receipt.update({
+            where: { id: receiptId },
+            data: {
+              readAmountCents: suggestion.amountCents,
+              readDate: suggestion.date === null ? null : toDbDate(suggestion.date),
+            },
+          });
+        }
         return { receiptId, suggestion, unread: suggestion ? null : 'UNREADABLE' };
       } catch (err) {
         request.log.warn({ err }, 'receipt not read');

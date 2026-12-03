@@ -9,7 +9,13 @@ import { transactionSchema } from './transactions';
  * endpoints, or marked "Looks right", which is remembered.
  */
 
-export const REVIEW_KINDS = ['DUPLICATE', 'CATEGORY', 'UNUSUAL', 'NO_RECEIPT'] as const;
+export const REVIEW_KINDS = [
+  'DUPLICATE',
+  'RECEIPT_MISMATCH',
+  'CATEGORY',
+  'UNUSUAL',
+  'NO_RECEIPT',
+] as const;
 export const reviewKindSchema = z.enum(REVIEW_KINDS);
 export type ReviewKind = z.infer<typeof reviewKindSchema>;
 
@@ -19,6 +25,11 @@ export const REVIEW_DUPLICATE_DAYS = 3;
 export const REVIEW_RECEIPT_MIN_CENTS = 25_000;
 /** Unusual: this many times the category's usual (median) expense. */
 export const REVIEW_UNUSUAL_TIMES = 3;
+/**
+ * A receipt dated this many days from its transaction still matches: a card
+ * payment often reaches the bank a day or two after the shop printed it.
+ */
+export const REVIEW_RECEIPT_DATE_DAYS = 3;
 
 export const reviewMonthSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Use YYYY-MM.');
 
@@ -48,6 +59,19 @@ export const reviewItemSchema = z.discriminatedUnion('kind', [
     kind: z.literal('NO_RECEIPT'),
     id: z.string(),
     transaction: transactionSchema,
+  }),
+  z.object({
+    kind: z.literal('RECEIPT_MISMATCH'),
+    id: z.string(),
+    transaction: transactionSchema,
+    /**
+     * What the receipt kept with it reads: its total and its date, each null
+     * when the AI could not tell. At least one differs from the transaction.
+     */
+    receipt: z.object({
+      amountCents: z.int().positive().nullable(),
+      date: z.iso.date().nullable(),
+    }),
   }),
 ]);
 export type ReviewItem = z.infer<typeof reviewItemSchema>;

@@ -425,16 +425,21 @@ model ImportBatch {
 /// read by the AI to fill in a transaction, then kept with the transaction it
 /// belongs to; one not attached within a day is deleted.
 model Receipt {
-  id            String   @id @default(cuid())
-  businessId    String
+  id              String    @id @default(cuid())
+  businessId      String
   /// Null until the transaction it belongs to is saved.
-  transactionId String?  @unique
+  transactionId   String?   @unique
   /// image/jpeg, image/png, image/webp or application/pdf.
-  mimeType      String   @db.VarChar(40)
-  data          Bytes
-  sizeBytes     Int
-  createdById   String?
-  createdAt     DateTime @default(now()) @db.Timestamptz(3)
+  mimeType        String    @db.VarChar(40)
+  data            Bytes
+  sizeBytes       Int
+  /// What the AI read on it, kept so the review inbox can compare it with the
+  /// transaction: the total in the business currency, and the date. Null when
+  /// it was not read, the total is in another currency, or it was unclear.
+  readAmountCents Int?
+  readDate        DateTime? @db.Date
+  createdById     String?
+  createdAt       DateTime  @default(now()) @db.Timestamptz(3)
 
   business    Business     @relation(fields: [businessId], references: [id], onDelete: Cascade)
   transaction Transaction? @relation(fields: [transactionId], references: [id], onDelete: Cascade)
@@ -455,6 +460,8 @@ enum ReviewKind {
   UNUSUAL
   /// A large expense with no receipt kept.
   NO_RECEIPT
+  /// The receipt kept reads another total, or another date, than the transaction.
+  RECEIPT_MISMATCH
 }
 
 /// "Looks right": a flag someone who keeps the books has checked, so the

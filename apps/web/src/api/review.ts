@@ -43,6 +43,8 @@ export type ReviewFix =
   /** "Looks right": not asked about again. */
   | { kind: 'check'; flag: ReviewKind; transactionIds: string[] }
   | { kind: 'category'; transactionId: string; category: string }
+  /** The receipt's figures in place of the ones typed in. */
+  | { kind: 'correct'; transactionId: string; amountCents?: number; date?: string }
   /** The later copy of a payment entered twice. */
   | { kind: 'delete'; transactionId: string }
   | { kind: 'receipt'; transactionId: string; file: File; language: 'en' | 'bg' };
@@ -72,6 +74,16 @@ export function useReviewFix() {
           await authorizedRequest(transaction(fix.transactionId), {
             method: 'PATCH',
             body: { category: fix.category },
+            schema: transactionSchema,
+          });
+          return null;
+        case 'correct':
+          await authorizedRequest(transaction(fix.transactionId), {
+            method: 'PATCH',
+            body: {
+              ...(fix.amountCents !== undefined && { amountCents: fix.amountCents }),
+              ...(fix.date !== undefined && { date: fix.date }),
+            },
             schema: transactionSchema,
           });
           return null;

@@ -126,6 +126,48 @@ describe('the review rules', () => {
   });
 });
 
+describe('checking receipts against their transactions', () => {
+  it('flags a receipt that reads another total, or a date days away', () => {
+    const paper = tx({ date: '2026-11-10', amountCents: 4_620, receiptId: 'r1' });
+    const posted = tx({ date: '2026-11-12', amountCents: 9_900, receiptId: 'r2' });
+    const old = tx({ date: '2026-11-20', amountCents: 1_500, receiptId: 'r3' });
+    const unread = tx({ date: '2026-11-21', amountCents: 2_500, receiptId: 'r4' });
+    const receipts = new Map([
+      // The total differs.
+      [paper.id, { amountCents: 4_260, date: '2026-11-10' }],
+      // Two days later at the bank: a card payment, not a mistake.
+      [posted.id, { amountCents: 9_900, date: '2026-11-10' }],
+      // A receipt from weeks before.
+      [old.id, { amountCents: 1_500, date: '2026-10-30' }],
+      // Nothing read: nothing to compare.
+      [unread.id, { amountCents: null, date: null }],
+    ]);
+    expect(reviewItems('2026-11', [paper, posted, old, unread], none, receipts)).toEqual([
+      {
+        kind: 'RECEIPT_MISMATCH',
+        id: `RECEIPT_MISMATCH:${old.id}`,
+        transaction: old,
+        receipt: { amountCents: 1_500, date: '2026-10-30' },
+      },
+      {
+        kind: 'RECEIPT_MISMATCH',
+        id: `RECEIPT_MISMATCH:${paper.id}`,
+        transaction: paper,
+        receipt: { amountCents: 4_260, date: '2026-11-10' },
+      },
+    ]);
+    // "Entry is right" is remembered.
+    expect(
+      reviewItems(
+        '2026-11',
+        [paper, posted, old, unread],
+        new Set([`${paper.id}:RECEIPT_MISMATCH`, `${old.id}:RECEIPT_MISMATCH`]),
+        receipts,
+      ),
+    ).toEqual([]);
+  });
+});
+
 describe('the review inbox', () => {
   const db = useTestDb();
   const opened: App[] = [];

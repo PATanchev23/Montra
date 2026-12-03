@@ -177,6 +177,11 @@ async function attachReceipt(
   transactionId: string,
   receiptId: string | null,
 ) {
+  // Another receipt is compared afresh: "Entry is right" was said of the one it had.
+  const current = await db.receipt.findUnique({ where: { transactionId }, select: { id: true } });
+  if (current?.id !== receiptId) {
+    await db.reviewCheck.deleteMany({ where: { transactionId, kind: 'RECEIPT_MISMATCH' } });
+  }
   // The one it had goes first: a transaction holds one receipt.
   await db.receipt.deleteMany({
     where: { transactionId, ...(receiptId !== null && { id: { not: receiptId } }) },

@@ -2,6 +2,7 @@ import {
   apiErrorSchema,
   authResponseSchema,
   receiptUploadResponseSchema,
+  reviewResponseSchema,
   transactionSchema,
 } from '@montra/shared';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -139,6 +140,58 @@ describe('receipts API', () => {
 
     const listed = await call('GET', `/transactions/${transaction.id}`, viewer.token);
     expect(transactionSchema.parse(listed.json()).receiptId).toBe(body.receiptId);
+  });
+
+  it('remembers what a receipt reads, so the review inbox can tell when the entry differs', async () => {
+    const { app, business, call, upload, owner } = await setUp();
+    const { receiptId } = receiptUploadResponseSchema.parse((await upload()).json());
+    // Typed in as 46.20; the receipt reads 42.60.
+    const saved = transactionSchema.parse(
+      (
+        await call('POST', '/transactions', owner.token, {
+          type: 'EXPENSE',
+          amountCents: 4_620,
+          description: 'Office Depot, printer paper',
+          category: 'Supplies',
+          date: '2026-11-28',
+          receiptId,
+        })
+      ).json(),
+    );
+    const review = async () => {
+      const res = await app.inject({
+        method: 'GET',
+        url: '/api/v1/clients/review?month=2026-11',
+        headers: { authorization: `Bearer ${owner.token}` },
+      });
+      return reviewResponseSchema.parse(res.json()).clients[0]!.items;
+    };
+    expect(await review()).toEqual([
+      {
+        kind: 'RECEIPT_MISMATCH',
+        id: `RECEIPT_MISMATCH:${saved.id}`,
+        transaction: saved,
+        receipt: { amountCents: 4_260, date: '2026-11-28' },
+      },
+    ]);
+
+    // "Entry is right" holds for this receipt...
+    const checked = await app.inject({
+      method: 'PUT',
+      url: `/api/v1/businesses/${business.id}/review/checks`,
+      headers: { authorization: `Bearer ${owner.token}` },
+      payload: { kind: 'RECEIPT_MISMATCH', transactionIds: [saved.id], checked: true },
+    });
+    expect(checked.statusCode).toBe(204);
+    expect(await review()).toEqual([]);
+
+    // ...and a different receipt is compared afresh.
+    const second = receiptUploadResponseSchema.parse((await upload()).json());
+    const patched = await call('PATCH', `/transactions/${saved.id}`, owner.token, {
+      receiptId: second.receiptId,
+    });
+    expect(patched.statusCode).toBe(200);
+    expect((await review()).map((item) => item.kind)).toEqual(['RECEIPT_MISMATCH']);
   });
 
   it('keeps the receipt without reading it when no AI is set up', async () => {
