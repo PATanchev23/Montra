@@ -1,19 +1,15 @@
-import * as Haptics from 'expo-haptics';
 import { useEffect, useState } from 'react';
 import { AccessibilityInfo, StyleSheet, View } from 'react-native';
 import Animated, {
   Easing,
   FadeIn,
-  FadeInDown,
   FadeOut,
-  FadeOutUp,
   interpolateColor,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
   withDelay,
   withSequence,
-  withSpring,
   withTiming,
 } from 'react-native-reanimated';
 import type { BalanceChange } from '../balanceChange';
@@ -22,17 +18,18 @@ import { useFormat } from '../i18n/format';
 import { radius, tabular, type, useColors } from '../theme';
 import { Text } from './Text';
 
-/** How long the figure takes to move from the old balance to the new one. */
-const ROLL_MS = 900;
+/** How long the figure takes to count from the old balance to the new one. */
+const ROLL_MS = 1100;
 /** How long the amount added stays in place of the label. */
-const SHOW_MS = 2400;
+const SHOW_MS = 2600;
 
 /**
  * Home's balance, with its label above. When a transaction was just added
- * (`change`), it shows it once: the amount, green for money in and red for
- * money out, rises into the label's place; the figure counts from the old
- * balance to the new one, swells a little and glows in the same colour, then
- * settles. With reduced motion the amount still shows, without movement.
+ * (`change`), it shows it once and quietly: the amount, green for money in
+ * and red for money out, fades in where the label was; the figure counts
+ * smoothly from the old balance to the new one, its colour easing towards
+ * the same green or red and back. Nothing moves or bounces. With reduced
+ * motion the amount still shows, and the figure simply changes.
  */
 export function BalanceFigure({
   cents,
@@ -52,8 +49,7 @@ export function BalanceFigure({
   // The figure while it counts; the balance itself the rest of the time.
   const [rolling, setRolling] = useState<number | null>(null);
   const [shown, setShown] = useState<BalanceChange | null>(null);
-  const glow = useSharedValue(0);
-  const scale = useSharedValue(1);
+  const tint = useSharedValue(0);
   const tone = shown?.type === 'INCOME' ? c.positive : c.negative;
 
   useEffect(() => {
@@ -66,14 +62,10 @@ export function BalanceFigure({
     const hide = setTimeout(() => setShown(null), SHOW_MS);
     if (reduced) return () => clearTimeout(hide);
 
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-    glow.value = withSequence(
-      withTiming(1, { duration: 240 }),
-      withDelay(ROLL_MS, withTiming(0, { duration: 700 })),
-    );
-    scale.value = withSequence(
-      withTiming(1.06, { duration: 220, easing: Easing.out(Easing.quad) }),
-      withSpring(1, { damping: 11, stiffness: 170 }),
+    const ease = Easing.inOut(Easing.cubic);
+    tint.value = withSequence(
+      withTiming(1, { duration: 400, easing: ease }),
+      withDelay(ROLL_MS, withTiming(0, { duration: 900, easing: ease })),
     );
 
     // Counts only when the balance moved (a transaction dated ahead does not move it).
@@ -83,7 +75,8 @@ export function BalanceFigure({
       const start = Date.now();
       const tick = () => {
         const p = Math.min(1, (Date.now() - start) / ROLL_MS);
-        const eased = 1 - Math.pow(1 - p, 3);
+        // Ease in and out, so the count starts and lands softly.
+        const eased = p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
         setRolling(p < 1 ? Math.round(from + (cents - from) * eased) : null);
         if (p < 1) frame = requestAnimationFrame(tick);
       };
@@ -99,8 +92,7 @@ export function BalanceFigure({
   }, [change]);
 
   const figureStyle = useAnimatedStyle(() => ({
-    color: interpolateColor(glow.value, [0, 1], [c.ink, tone]),
-    transform: [{ scale: scale.value }],
+    color: interpolateColor(tint.value, [0, 1], [c.ink, tone]),
   }));
 
   const parts = f.moneyParts(rolling ?? cents, currency);
@@ -112,19 +104,22 @@ export function BalanceFigure({
         {shown && signed !== null ? (
           <Animated.View
             key="change"
-            entering={reduced ? undefined : FadeInDown.springify().damping(14)}
-            exiting={reduced ? undefined : FadeOutUp.duration(260)}
-            style={[styles.chip, { backgroundColor: c.hover }]}
+            entering={reduced ? undefined : FadeIn.duration(400)}
+            exiting={reduced ? undefined : FadeOut.duration(400)}
+            style={styles.layer}
           >
-            <Text variant="subhead" weight="600" numeric style={{ color: tone }}>
-              {f.money(signed, currency, { sign: true })}
-            </Text>
+            <View style={[styles.chip, { backgroundColor: c.hover }]}>
+              <Text variant="subhead" weight="600" numeric style={{ color: tone }}>
+                {f.money(signed, currency, { sign: true })}
+              </Text>
+            </View>
           </Animated.View>
         ) : (
           <Animated.View
             key="label"
-            entering={reduced ? undefined : FadeIn.duration(260)}
-            exiting={reduced ? undefined : FadeOut.duration(160)}
+            entering={reduced ? undefined : FadeIn.duration(400)}
+            exiting={reduced ? undefined : FadeOut.duration(400)}
+            style={styles.layer}
           >
             <Text variant="subhead" style={{ color: c.muted }}>
               {label}
@@ -147,7 +142,17 @@ export function BalanceFigure({
 }
 
 const styles = StyleSheet.create({
-  // The label's line, kept the same height whichever of the two is in it.
-  slot: { minHeight: 26, alignItems: 'center', justifyContent: 'center' },
+  // The label's line: a fixed height, the label and the amount laid over each
+  // other, so the crossfade between them moves nothing.
+  slot: { height: 26, alignSelf: 'stretch' },
+  layer: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   chip: { paddingHorizontal: 10, paddingVertical: 2, borderRadius: radius.pill },
 });
