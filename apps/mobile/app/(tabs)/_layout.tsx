@@ -40,6 +40,13 @@ export default function TabsLayout() {
           md="show_chart"
         />
       </NativeTabs.Trigger>
+      <NativeTabs.Trigger name="ask">
+        <NativeTabs.Trigger.Label>{t.tabs.ask}</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Icon
+          sf={{ default: 'waveform', selected: 'waveform' }}
+          md="graphic_eq"
+        />
+      </NativeTabs.Trigger>
     </NativeTabs>
   );
 }

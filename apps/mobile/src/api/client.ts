@@ -64,20 +64,34 @@ export function onSessionEnd(handler: () => void) {
 
 async function send(
   path: string,
-  { method = 'GET', body, auth = true }: { method?: string; body?: unknown; auth?: boolean },
+  {
+    method = 'GET',
+    body,
+    auth = true,
+    accept = 'application/json',
+    signal,
+  }: {
+    method?: string;
+    body?: unknown;
+    auth?: boolean;
+    accept?: string;
+    signal?: AbortSignal;
+  },
 ): Promise<Response> {
   try {
     return await fetch(`${API}${path}`, {
       method,
       credentials: 'include',
+      signal,
       headers: {
-        Accept: 'application/json',
+        Accept: accept,
         ...(body !== undefined && { 'Content-Type': 'application/json' }),
         ...(auth && accessToken && { Authorization: `Bearer ${accessToken}` }),
       },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
-  } catch {
+  } catch (error) {
+    if (signal?.aborted) throw error;
     throw new ApiError(0, 'NETWORK', 'Network request failed');
   }
 }
@@ -133,6 +147,30 @@ export async function api<S extends z.ZodType>(
   }
   if (!response.ok) throw await failure(response);
   return parse(response, schema);
+}
+
+/**
+ * A POST whose answer arrives in pieces (Ask Montra): the response itself, to
+ * read as it comes. On the phone, fetch is Expo's, which streams the body.
+ */
+export async function apiStream(
+  path: string,
+  body: unknown,
+  signal: AbortSignal,
+): Promise<Response> {
+  const options = { method: 'POST', body, accept: 'application/x-ndjson', signal };
+  let response = await send(path, options);
+  if (response.status === 401) {
+    try {
+      await refreshSession();
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) onSessionEnded();
+      throw error;
+    }
+    response = await send(path, options);
+  }
+  if (!response.ok) throw await failure(response);
+  return response;
 }
 
 /** Calls made before signing in (sign-in itself). */

@@ -94,9 +94,14 @@ export const assistantRoutes: FastifyPluginAsyncZod<AssistantRoutesOptions> = as
           'Ask Montra is not switched on for this server.',
         );
       }
+      const { messages, language, page, client } = request.body;
+      const onPhone = client === 'phone';
       const canAct = canEditBooks(role);
+      // The phone has no Simulations page, so it is never offered a scenario to save.
+      const proposals = onPhone
+        ? PROPOSE_TOOLS.filter((tool) => tool.name !== 'propose_scenario')
+        : PROPOSE_TOOLS;
       const now = new Date();
-      const { messages, language, page } = request.body;
       const snapshot = await businessSnapshot(app.db, businessId, role, now);
 
       // The reader stopping the answer closes the connection: stop paying for the rest.
@@ -107,10 +112,13 @@ export const assistantRoutes: FastifyPluginAsyncZod<AssistantRoutesOptions> = as
 
       const events = runAssistant({
         model,
-        instructions: instructions({ snapshot, language, page, canAct }),
+        instructions: instructions({ snapshot, language, page, canAct, onPhone }),
         history: messages.slice(-(ASSISTANT_HISTORY_MAX + 1)),
-        tools: canAct ? [...READ_TOOLS, ...PROPOSE_TOOLS] : READ_TOOLS,
-        runTool: (name, args) => runTool({ db: app.db, businessId, now }, name, args, canAct),
+        tools: canAct ? [...READ_TOOLS, ...proposals] : READ_TOOLS,
+        runTool: (name, args) =>
+          onPhone && name === 'propose_scenario'
+            ? Promise.resolve({ output: { error: 'Scenarios are saved in Montra on the web.' } })
+            : runTool({ db: app.db, businessId, now }, name, args, canAct),
         signal: controller.signal,
         // Token counts only: never the conversation or the figures.
         onUsage: (usage) =>

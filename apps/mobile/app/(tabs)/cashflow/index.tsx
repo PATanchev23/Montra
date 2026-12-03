@@ -3,7 +3,7 @@ import { useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useCashFlow } from '../../../src/api/queries';
 import { CategoryTile } from '../../../src/components/CategoryTile';
-import { MonthBars, OutlookLine } from '../../../src/components/charts';
+import { MonthBars, OutlookLine, type OutlookPoint } from '../../../src/components/charts';
 import { HeroScreen } from '../../../src/components/HeroScreen';
 import { Icon } from '../../../src/components/Icon';
 import { Press } from '../../../src/components/Pressable';
@@ -33,6 +33,7 @@ export default function CashFlow() {
   const cash = useCashFlow(membership.business.id);
   const [picked, setPicked] = useState<string | null>(null);
   const [all, setAll] = useState(false);
+  const [scrubbed, setScrubbed] = useState<OutlookPoint | null>(null);
   const whole = (cents: number, sign = false) => f.money(cents, currency, { whole: true, sign });
 
   const d = cash.data && cash.data.transactionCount > 0 ? cash.data : undefined;
@@ -73,14 +74,21 @@ export default function CashFlow() {
                 lowIndex={outlook.lowIndex}
                 lowIsWarning={warning}
                 height={104}
+                onScrub={setScrubbed}
                 label={t.home.outlookLabel(
                   whole(d.stats.lowestCents),
                   f.dayMonth(d.stats.lowestDate),
                 )}
               />
             )}
-            <Text variant="subhead" tone="muted" numeric>
-              {t.home.lowestAround(f.dayMonth(d.stats.lowestDate))}
+            <Text variant="subhead" tone={scrubbed ? 'ink' : 'muted'} numeric>
+              {scrubbed
+                ? t.cashFlow.on(
+                    f.weekdayDayMonth(scrubbed.date),
+                    whole(scrubbed.cents),
+                    scrubbed.projected,
+                  )
+                : t.home.lowestAround(f.dayMonth(d.stats.lowestDate))}
             </Text>
           </View>
         </Section>

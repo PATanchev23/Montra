@@ -7,7 +7,7 @@ import {
   type AssistantEvent,
 } from '@montra/shared';
 import { APIError } from 'openai';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import type { App } from '../src/app';
 import type {
   AssistantModel,
@@ -160,17 +160,28 @@ describe('assistant API', () => {
     return { app, requests: script?.requests ?? [] };
   }
 
+  // Each test's app closed after it, so the database's connections are not all held at once.
   const opened: App[] = [];
-  afterAll(async () => {
-    await Promise.all(opened.map((app) => app.close()));
+  afterEach(async () => {
+    await Promise.all(opened.splice(0).map((app) => app.close()));
   });
 
-  async function ask(app: App, token: string, question: string, history: object[] = []) {
+  async function ask(
+    app: App,
+    token: string,
+    question: string,
+    history: object[] = [],
+    extra: object = {},
+  ) {
     const res = await app.inject({
       method: 'POST',
       url: `/api/v1/businesses/${business.id}/assistant/chat`,
       headers: { authorization: `Bearer ${token}` },
-      payload: { messages: [...history, { role: 'user', text: question }], language: 'en' },
+      payload: {
+        messages: [...history, { role: 'user', text: question }],
+        language: 'en',
+        ...extra,
+      },
     });
     const events: AssistantEvent[] =
       res.statusCode === 200
@@ -288,6 +299,41 @@ describe('assistant API', () => {
     expect(outputOf(requests[1]!, 'call_1_0')).toEqual({
       error: 'You can view this business but not change it.',
     });
+  });
+
+  it('offers an owner changes in the phone app, except saving a scenario', async () => {
+    const { app, requests } = await setUp([
+      {
+        calls: [
+          {
+            name: 'propose_scenario',
+            args: { name: 'Hire', rule: { kind: 'monthlyCost', amountCents: 100_000 } },
+          },
+        ],
+      },
+      { text: 'Scenarios are saved on the web.' },
+    ]);
+
+    const { actions, text } = await ask(app, owner.token, 'Plan a hire', [], {
+      client: 'phone',
+    });
+
+    const tools = requests[0]!.tools.map((t) => t.name);
+    expect(tools).toContain('propose_budget_changes');
+    expect(tools).toContain('propose_transaction_delete');
+    expect(tools).not.toContain('propose_scenario');
+    expect(requests[0]!.instructions).toContain('on a phone: keep answers short');
+    expect(actions).toEqual([]);
+    expect(outputOf(requests[1]!, 'call_1_0')).toEqual({
+      error: 'Scenarios are saved in Montra on the web.',
+    });
+    expect(text).toBe('Scenarios are saved on the web.');
+  });
+
+  it('still gives a viewer on the phone the reading tools only', async () => {
+    const { app, requests } = await setUp([{ text: 'Only the owner can change that.' }]);
+    await ask(app, viewer.token, 'Delete the ads', [], { client: 'phone' });
+    expect(requests[0]!.tools.map((t) => t.name)).not.toContain('propose_budget_changes');
   });
 
   it('looks transactions up for the model, then answers', async () => {

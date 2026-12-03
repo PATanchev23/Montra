@@ -24,6 +24,9 @@ const glyphs = {
   offline: { sf: 'wifi.exclamationmark', md: 'wifi-off' },
   bell: { sf: 'bell', md: 'notifications-none' },
   settings: { sf: 'gear', md: 'settings' },
+  compose: { sf: 'square.and.pencil', md: 'edit' },
+  send: { sf: 'arrow.up', md: 'arrow-upward' },
+  stop: { sf: 'stop.fill', md: 'stop' },
 } as const;
 
 export type IconName = keyof typeof glyphs;

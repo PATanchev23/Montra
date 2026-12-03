@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import * as Haptics from 'expo-haptics';
+import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import Animated, {
   Easing,
@@ -8,6 +9,12 @@ import Animated, {
   withDelay,
   withTiming,
 } from 'react-native-reanimated';
+import {
+  GestureDetector,
+  useExclusiveGestures,
+  usePanGesture,
+  useTapGesture,
+} from 'react-native-gesture-handler';
 import Svg, { Circle, Defs, Line, LinearGradient, Path, Stop } from 'react-native-svg';
 import { radius, useColors } from '../theme';
 import { Press } from './Pressable';
@@ -33,6 +40,53 @@ export function useReveal(delay = 0, duration = 700) {
 }
 
 export type OutlookPoint = { date: string; cents: number; projected: boolean };
+
+/**
+ * Reading a line with a finger: drag sideways along it (or tap) and the point
+ * under the finger is picked, with a light tick at each new one. A vertical
+ * drag still scrolls the page. The pick fades a moment after the finger lifts.
+ */
+export function useScrub(count: number, indexAt: (x: number) => number) {
+  const [index, setIndex] = useState<number | null>(null);
+  const at = useRef(indexAt);
+  at.current = indexAt;
+  const last = useRef<number | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const show = (x: number) => {
+    clearTimeout(timer.current);
+    if (count < 2) return;
+    const i = Math.min(count - 1, Math.max(0, at.current(x)));
+    if (i !== last.current) {
+      last.current = i;
+      Haptics.selectionAsync().catch(() => {});
+    }
+    setIndex(i);
+  };
+  const hideSoon = (ms: number) => {
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      last.current = null;
+      setIndex(null);
+    }, ms);
+  };
+  const pan = usePanGesture({
+    runOnJS: true,
+    activeOffsetX: [-6, 6],
+    failOffsetY: [-12, 12],
+    onActivate: (e) => show(e.x),
+    onUpdate: (e) => show(e.x),
+    onFinalize: () => hideSoon(1500),
+  });
+  const tap = useTapGesture({
+    runOnJS: true,
+    onActivate: (e) => {
+      show(e.x);
+      hideSoon(2500);
+    },
+  });
+  return { gesture: useExclusiveGestures(pan, tap), index };
+}
 
 /** A smooth curve's segments through the points, never swinging past them (monotone cubic). */
 export function segments(pts: { x: number; y: number }[]): string[] {
@@ -63,12 +117,15 @@ export function OutlookLine({
   lowIsWarning,
   height = 88,
   label,
+  onScrub,
 }: {
   points: OutlookPoint[];
   lowIndex: number;
   lowIsWarning: boolean;
   height?: number;
   label: string;
+  /** The point under the reader's finger, or null once it has gone. */
+  onScrub?: (point: OutlookPoint | null) => void;
 }) {
   const c = useColors();
   const [width, setWidth] = useState(0);
@@ -94,75 +151,107 @@ export function OutlookLine({
   // One curve for the whole line, so past and outlook meet without a kink.
   const curve = segments(at);
   const zero = min < 0 && max > 0 ? padY + (max / (max - min)) * (height - padY * 2) : null;
+  const step = points.length < 2 ? 1 : (width - padX * 2) / (points.length - 1);
+  const { gesture, index } = useScrub(points.length, (x) => Math.round((x - padX) / step));
+  const picked = index === null ? undefined : at[index];
+  // Told only when the pick moves: the parent's points are rebuilt on each of its renders.
+  const latest = useRef({ onScrub, points });
+  latest.current = { onScrub, points };
+  useEffect(() => {
+    const { onScrub: report, points: all } = latest.current;
+    report?.(index === null ? null : (all[index] ?? null));
+  }, [index]);
 
   return (
-    <View
-      onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)}
-      style={{ height }}
-      accessible
-      accessibilityRole="image"
-      accessibilityLabel={label}
-    >
-      {width > 0 && points.length > 1 && first && today && low && last && (
-        <Animated.View style={[StyleSheet.absoluteFill, styles.clip, clip]}>
-          <Svg width={width} height={height}>
-            <Defs>
-              <LinearGradient id="outlook" x1="0" y1="0" x2="0" y2="1">
-                <Stop offset="0" stopColor={stroke} stopOpacity={0.16} />
-                <Stop offset="1" stopColor={stroke} stopOpacity={0} />
-              </LinearGradient>
-            </Defs>
-            <Path
-              d={`M ${first.x} ${first.y} ${curve.join(' ')} L ${last.x} ${height} L ${first.x} ${height} Z`}
-              fill="url(#outlook)"
-            />
-            {zero !== null && (
-              <Line
-                x1={0}
-                x2={width}
-                y1={zero}
-                y2={zero}
-                stroke={c.lineStrong}
-                strokeDasharray="2 4"
-                strokeWidth={1}
+    <GestureDetector gesture={gesture}>
+      <View
+        onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)}
+        style={{ height }}
+        accessible
+        accessibilityRole="image"
+        accessibilityLabel={label}
+      >
+        {width > 0 && points.length > 1 && first && today && low && last && (
+          <Animated.View style={[StyleSheet.absoluteFill, styles.clip, clip]}>
+            <Svg width={width} height={height}>
+              <Defs>
+                <LinearGradient id="outlook" x1="0" y1="0" x2="0" y2="1">
+                  <Stop offset="0" stopColor={stroke} stopOpacity={0.16} />
+                  <Stop offset="1" stopColor={stroke} stopOpacity={0} />
+                </LinearGradient>
+              </Defs>
+              <Path
+                d={`M ${first.x} ${first.y} ${curve.join(' ')} L ${last.x} ${height} L ${first.x} ${height} Z`}
+                fill="url(#outlook)"
               />
-            )}
-            <Path
-              d={`M ${first.x} ${first.y} ${curve.slice(0, todayIndex).join(' ')}`}
-              fill="none"
-              stroke={stroke}
-              strokeWidth={2.5}
-              strokeLinecap="round"
-            />
-            <Path
-              d={`M ${today.x} ${today.y} ${curve.slice(todayIndex).join(' ')}`}
-              fill="none"
-              stroke={stroke}
-              strokeOpacity={0.75}
-              strokeWidth={2.5}
-              strokeDasharray="0.5 6"
-              strokeLinecap="round"
-            />
-            <Circle
-              cx={today.x}
-              cy={today.y}
-              r={6}
-              fill={stroke}
-              stroke={ground}
-              strokeWidth={2.5}
-            />
-            <Circle
-              cx={low.x}
-              cy={low.y}
-              r={5}
-              fill={lowIsWarning ? c.negative : ground}
-              stroke={lowIsWarning ? ground : stroke}
-              strokeWidth={2.5}
-            />
-          </Svg>
-        </Animated.View>
-      )}
-    </View>
+              {zero !== null && (
+                <Line
+                  x1={0}
+                  x2={width}
+                  y1={zero}
+                  y2={zero}
+                  stroke={c.lineStrong}
+                  strokeDasharray="2 4"
+                  strokeWidth={1}
+                />
+              )}
+              <Path
+                d={`M ${first.x} ${first.y} ${curve.slice(0, todayIndex).join(' ')}`}
+                fill="none"
+                stroke={stroke}
+                strokeWidth={2.5}
+                strokeLinecap="round"
+              />
+              <Path
+                d={`M ${today.x} ${today.y} ${curve.slice(todayIndex).join(' ')}`}
+                fill="none"
+                stroke={stroke}
+                strokeOpacity={0.75}
+                strokeWidth={2.5}
+                strokeDasharray="0.5 6"
+                strokeLinecap="round"
+              />
+              <Circle
+                cx={today.x}
+                cy={today.y}
+                r={6}
+                fill={stroke}
+                stroke={ground}
+                strokeWidth={2.5}
+              />
+              <Circle
+                cx={low.x}
+                cy={low.y}
+                r={5}
+                fill={lowIsWarning ? c.negative : ground}
+                stroke={lowIsWarning ? ground : stroke}
+                strokeWidth={2.5}
+              />
+              {picked && (
+                <>
+                  <Line
+                    x1={picked.x}
+                    x2={picked.x}
+                    y1={0}
+                    y2={height}
+                    stroke={c.lineStrong}
+                    strokeWidth={1}
+                  />
+                  <Circle
+                    cx={picked.x}
+                    cy={picked.y}
+                    r={6}
+                    fill={stroke}
+                    stroke={ground}
+                    strokeWidth={2.5}
+                  />
+                </>
+              )}
+            </Svg>
+          </Animated.View>
+        )}
+      </View>
+    </GestureDetector>
   );
 }
 

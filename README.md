@@ -203,6 +203,8 @@ npm run typecheck
 The API address comes from `extra.apiUrl` in `app.json` (`https://www.montra-finance.com`);
 `EXPO_PUBLIC_API_URL` overrides it, e.g. `http://<your-computer's-LAN-IP>:4000` for a local API.
 
+**Ask Montra on the phone.** The app's **Ask** tab is the website's assistant: the same streamed answers and charts from `POST /businesses/:id/assistant/chat`, sent with `client: 'phone'` (shorter answers). An owner or accountant can ask it for a change (a budget, a transaction, the bank balance or warning level); it arrives as a card with **Apply** and **Dismiss**, and Apply makes it through the same endpoints the website uses. Saving a scenario stays on the web (the phone has no Simulations page). It needs `OPENAI_API_KEY` on the server like the website's; without one the tab says it is not switched on yet. The balance lines on Cash flow and in Ask Montra's charts can be read with a finger: drag along one (or tap it) to see the day and the balance.
+
 **Notifications work in Expo Go too.** Settings → Notifications → **Alerts on this phone**
 delivers the same two notifications two ways. In Expo Go, which cannot receive server push since
 SDK 53 nor run in the background, the phone works them out itself (`src/notifications/local.ts`):

@@ -55,6 +55,12 @@ export const assistantChatRequestSchema = z.object({
   language: z.enum(['en', 'bg']),
   /** The page the reader has open, e.g. "/budgets". */
   page: z.string().max(80).optional(),
+  /**
+   * Where the question is asked. On the phone answers are kept short and no
+   * scenario is offered (it has no Simulations page); other changes are
+   * offered as on the web.
+   */
+  client: z.enum(['web', 'phone']).optional(),
 });
 export type AssistantChatRequest = z.infer<typeof assistantChatRequestSchema>;
 

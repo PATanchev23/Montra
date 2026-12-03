@@ -327,7 +327,7 @@ The iOS system control in the phone's appearance; on Android the website's contr
 
 ### Navigation
 
-- **Tab bar:** the platform's own, with Home, Transactions, Budgets and Cash flow. Ink marks where you are. Android uses Sunken with a Hover indicator.
+- **Tab bar:** the platform's own, with Home, Transactions, Budgets, Cash flow and Ask (Ask Montra, a waveform icon). Ink marks where you are. Android uses Sunken with a Hover indicator.
 - **Pushes and sheets:** a transaction and Settings are native pushes; the business list is a native form sheet with a grabber. Settings opens from the initial at Home's top left.
 - **Icons:** SF Symbols on iOS, Material icons on Android, from one named set.
 
@@ -351,9 +351,14 @@ Thirty-seven dots on an arc a little past a half circle, at most 300 across. Dot
 
 Fifteen rows of ink dots, fading as they recede, echo the nearest ridge, which is the owner's cash outlook. The page colour under the ridge keeps the words below legible. The rows drift a few points over 7 to 9 seconds and hold still under Reduce Motion or when Home is not in front. Without an outlook only resting dots show; sign-in uses a fixed decorative shape with no figures. Screen readers skip it and hear the sentence.
 
+### Ask Montra
+
+The website's assistant on its own tab. Its top line is the four-capsule pulse mark (breathing when idle, a wave while reading the figures, a flutter while writing) and the title; a round Hover button starts a new conversation. Empty, it greets the reader by first name, says what it does in one Muted line and offers the website's four questions as Surface rows (14 corners) with a chevron. A question sits right in a Hover bubble; the answer is plain text on the page (paragraphs, bullets, bold), with any chart below in a Surface card drawn in ink and greys (red only for a budget gone over). A proposed change is a Raised card (14 corners, hairline Line outline): a Muted "Proposed change" caption, the change as a Headline, rows of label and new value (today's value struck through in Muted beside it), then an Accent pill Apply and a Hover pill Dismiss; once applied, a check and "Applied". The composer is a Raised field (24 corners, Line Strong outline) with a round send button (Accent when there is text) that becomes Stop while answering, and one Muted caption under it. Saving a scenario is the web's alone.
+
 ### Charts
 
-Small and inline: the outlook line at 104 tall and six paired month bars (ink in, grey out, as on the website), one selected and the rest stepped back to 70%. Each draws in once (550 to 900ms, cubic-bezier(0.22, 1, 0.36, 1)) and simply appears under Reduce Motion. Charts carry a spoken summary or a spoken label per bar.
+- **Reading a line:** drag sideways along a balance line (or tap it) and the week under the finger is picked: a Line Strong rule, a ringed dot and the day with its balance in words below ("Wed 30 Dec · €12,118, forecast"), with a selection tick at each new point. A vertical drag still scrolls; the pick fades 1.5 s after the finger lifts.
+  Small and inline: the outlook line at 104 tall and six paired month bars (ink in, grey out, as on the website), one selected and the rest stepped back to 70%. Each draws in once (550 to 900ms, cubic-bezier(0.22, 1, 0.36, 1)) and simply appears under Reduce Motion. Charts carry a spoken summary or a spoken label per bar.
 
 ### States
 
