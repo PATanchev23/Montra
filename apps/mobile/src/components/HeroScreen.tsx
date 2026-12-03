@@ -29,6 +29,7 @@ export function HeroScreen({
   title,
   figure,
   onRefresh,
+  still = false,
   children,
 }: {
   hero: ReactNode;
@@ -36,6 +37,8 @@ export function HeroScreen({
   title: string;
   figure?: string;
   onRefresh: () => Promise<unknown>;
+  /** Another page (MAI) is in front: this one takes no scrolling, not even the status bar's tap to the top. */
+  still?: boolean;
   children: ReactNode;
 }) {
   const c = useColors();
@@ -80,6 +83,8 @@ export function HeroScreen({
         onLayout={(e) => setView(e.nativeEvent.layout.height)}
         onContentSizeChange={(_, h) => setTotal(h)}
         scrollEventThrottle={16}
+        scrollEnabled={!still}
+        scrollsToTop={!still}
         showsVerticalScrollIndicator={false}
         contentInsetAdjustmentBehavior="never"
         refreshControl={

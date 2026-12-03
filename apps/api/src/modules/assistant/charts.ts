@@ -1,6 +1,7 @@
 import {
   assistantChartSchema,
   DEFAULT_TIMEZONE,
+  FORECAST_DAYS,
   isoAddDays,
   scenarioRuleSchema,
   todayIn,
@@ -44,7 +45,8 @@ export const CHART_TOOL: FunctionTool = {
     'kinds: balance_forecast = the balance over recent weeks and the next 90 days (give what-if fields to compare a change against the current plan);',
     'money_in_out = income and expenses per month, the last `months` months then a 3-month forecast;',
     'spending_by_category = where money went (EXPENSE) or came from (INCOME) between `from` and `to` (leave both null for the last 30 days, as the dashboard shows them);',
-    'budgets = a month’s budgets, spent against each limit.',
+    'budgets = a month’s budgets, spent against each limit;',
+    'payment_impact = a ring of one payment against the balance today (what it takes or adds, what is left) with the lowest balance ahead with and without it: give oneOffType and oneOffAmount (oneOffDate null for today), or monthlyCost for a cost that repeats. Use it when the reader asks how a payment, purchase or cost affects their balance or cash now.',
     'Fields a kind does not use must be null. The result tells you what the chart shows; mention its key point briefly instead of repeating every number.',
   ].join(' '),
   parameters: {
@@ -52,7 +54,13 @@ export const CHART_TOOL: FunctionTool = {
     properties: {
       kind: {
         type: 'string',
-        enum: ['balance_forecast', 'money_in_out', 'spending_by_category', 'budgets'],
+        enum: [
+          'balance_forecast',
+          'money_in_out',
+          'spending_by_category',
+          'budgets',
+          'payment_impact',
+        ],
       },
       title: {
         type: 'string',
@@ -81,10 +89,12 @@ export const CHART_TOOL: FunctionTool = {
       oneOffType: {
         type: ['string', 'null'],
         enum: ['INCOME', 'EXPENSE', null],
-        description: 'balance_forecast what-if: a single payment in or out.',
+        description: 'balance_forecast or payment_impact: a single payment in or out.',
       },
       oneOffAmount: nullable('number', { description: 'In currency units.' }),
-      oneOffDate: nullable('string', { description: 'YYYY-MM-DD' }),
+      oneOffDate: nullable('string', {
+        description: 'YYYY-MM-DD; null, or today, counts the payment from tomorrow.',
+      }),
     },
     required: [
       'kind',
@@ -115,8 +125,50 @@ const fail = (error: string): ChartOutcome => ({ output: { error } });
 const isDate = (value: unknown): value is string =>
   typeof value === 'string' && z.iso.date().safeParse(value).success;
 
+/** Today in the business's own time zone. */
+export async function businessToday(ctx: ToolContext) {
+  const business = await ctx.db.business.findUniqueOrThrow({
+    where: { id: ctx.businessId },
+    select: { timezone: true },
+  });
+  try {
+    return todayIn(business.timezone, ctx.now);
+  } catch {
+    return todayIn(DEFAULT_TIMEZONE, ctx.now);
+  }
+}
+
+/**
+ * A one-off the forecast can see. The forecast starts tomorrow, so a payment
+ * with no date, or dated today or earlier, would vanish from it and the
+ * what-if would match the current plan: it is counted tomorrow instead, and
+ * a payment with no direction is one going out. Past the forecast it is refused.
+ */
+export function settleOneOff(
+  rule: ScenarioRule,
+  today: string,
+): { rule: ScenarioRule; note?: string } | { error: string } {
+  if (rule.oneOffCents === undefined) return { rule };
+  const tomorrow = isoAddDays(today, 1);
+  const last = isoAddDays(today, FORECAST_DAYS);
+  const settled: ScenarioRule = { ...rule, oneOffType: rule.oneOffType ?? 'EXPENSE' };
+  if (rule.oneOffDate !== undefined && rule.oneOffDate > last) {
+    return {
+      error: `The forecast covers the next ${FORECAST_DAYS} days, to ${last}. Choose a date within it, or tell the reader the payment falls after the forecast.`,
+    };
+  }
+  if (rule.oneOffDate === undefined || rule.oneOffDate <= today) {
+    settled.oneOffDate = tomorrow;
+    return {
+      rule: settled,
+      note: `The payment is counted on ${tomorrow}, the forecast's first day: it starts tomorrow, so a payment today shows from then.`,
+    };
+  }
+  return { rule: settled };
+}
+
 /** The what-if fields, or none when the model gave no change. */
-function ruleOf(args: Args): ScenarioRule | null {
+export function ruleOf(args: Args): ScenarioRule | null {
   const rule: ScenarioRule = {};
   if (typeof args.incomeChangePct === 'number') rule.incomeChangePct = args.incomeChangePct;
   if (typeof args.expenseChangePct === 'number') rule.expenseChangePct = args.expenseChangePct;
@@ -155,7 +207,9 @@ async function balanceChart(ctx: ToolContext, title: string, args: Args): Promis
     };
   }
 
-  const parsed = scenarioRuleSchema.safeParse(rule);
+  const settled = settleOneOff(rule, cashFlow.today);
+  if ('error' in settled) return fail(settled.error);
+  const parsed = scenarioRuleSchema.safeParse(settled.rule);
   if (!parsed.success) return fail(parsed.error.issues.map((i) => i.message).join('; '));
   const s = await runSimulation(ctx.db, ctx.businessId, parsed.data, ctx.now);
   return {
@@ -168,12 +222,91 @@ async function balanceChart(ctx: ToolContext, title: string, args: Args): Promis
     },
     output: {
       shows: 'balance forecast, current plan against the what-if',
-      in90Days: { currentPlan: units(s.baselineEndCents), withChange: units(s.scenarioEndCents) },
-      lowest: {
-        currentPlan: units(s.baselineLowCents),
-        withChange: units(s.scenarioLowCents),
-        withChangeOn: s.scenarioLowDate,
-      },
+      ...whatIfFigures(s, thresholdCents),
+      ...(settled.note && { note: settled.note }),
+    },
+  };
+}
+
+/** What a what-if does, worked out for the model to quote: never left for it to guess. */
+export function whatIfFigures(
+  s: Awaited<ReturnType<typeof runSimulation>>,
+  thresholdCents: number | null,
+) {
+  const below = (cents: number) => thresholdCents !== null && cents < thresholdCents;
+  return {
+    balanceToday: units(s.baseline[0]?.balanceCents ?? 0),
+    in90Days: { currentPlan: units(s.baselineEndCents), withChange: units(s.scenarioEndCents) },
+    lowest: {
+      currentPlan: units(s.baselineLowCents),
+      withChange: units(s.scenarioLowCents),
+      withChangeOn: s.scenarioLowDate,
+    },
+    difference: {
+      in90Days: units(s.scenarioEndCents - s.baselineEndCents),
+      lowest: units(s.scenarioLowCents - s.baselineLowCents),
+    },
+    warningLevel: thresholdCents === null ? null : units(thresholdCents),
+    belowWarning: {
+      currentPlan: below(s.baselineLowCents),
+      withChange: below(s.scenarioLowCents),
+    },
+    months: s.months.map((m) => ({
+      month: m.month,
+      netWithoutChange: units(m.baselineNetCents),
+      netWithChange: units(m.scenarioNetCents),
+    })),
+  };
+}
+
+/** One payment held against the balance today, as a ring. */
+async function impactChart(ctx: ToolContext, title: string, args: Args): Promise<ChartOutcome> {
+  const monthly = typeof args.monthlyCost === 'number';
+  const amount = monthly ? args.monthlyCost : args.oneOffAmount;
+  if (typeof amount !== 'number' || amount <= 0) {
+    return fail('Give the payment: oneOffAmount (with oneOffType), or monthlyCost.');
+  }
+  const type = monthly ? 'EXPENSE' : args.oneOffType === 'INCOME' ? 'INCOME' : 'EXPENSE';
+  const cashFlow = await getCashFlow(ctx.db, ctx.businessId, ctx.now);
+  const rule: ScenarioRule = monthly
+    ? { monthlyCostCents: cents(amount) }
+    : {
+        oneOffType: type,
+        oneOffCents: cents(amount),
+        ...(isDate(args.oneOffDate) && { oneOffDate: args.oneOffDate }),
+      };
+  const settled = settleOneOff(rule, cashFlow.today);
+  if ('error' in settled) return fail(settled.error);
+  const parsed = scenarioRuleSchema.safeParse(settled.rule);
+  if (!parsed.success) return fail(parsed.error.issues.map((i) => i.message).join('; '));
+  const s = await runSimulation(ctx.db, ctx.businessId, parsed.data, ctx.now);
+  const thresholdCents = cashFlow.settings.lowBalanceThresholdCents;
+  const balanceCents = cashFlow.stats.closingCents;
+  const amountCents = cents(amount);
+  const afterCents = balanceCents + (type === 'INCOME' ? amountCents : -amountCents);
+  return {
+    chart: {
+      kind: 'impact',
+      title,
+      type,
+      amountCents,
+      monthly,
+      date: monthly ? null : (parsed.data.oneOffDate ?? null),
+      balanceCents,
+      afterCents,
+      lowestCents: s.scenarioLowCents,
+      lowestDate: s.scenarioLowDate,
+      baselineLowestCents: s.baselineLowCents,
+      thresholdCents,
+    },
+    output: {
+      shows: `a ring of the payment against today's balance, and the lowest balance ahead with and without it`,
+      payment: units(amountCents),
+      balanceAfterPayment: units(afterCents),
+      shareOfBalanceToday:
+        balanceCents > 0 ? `${Math.round((amountCents / balanceCents) * 100)}%` : null,
+      ...whatIfFigures(s, thresholdCents),
+      ...(settled.note && { note: settled.note }),
     },
   };
 }
@@ -301,7 +434,9 @@ export async function buildChart(ctx: ToolContext, args: Args): Promise<ChartOut
           ? await categoryChart(ctx, title, args)
           : args.kind === 'budgets'
             ? await budgetChart(ctx, title, args)
-            : fail('Unknown chart kind.');
+            : args.kind === 'payment_impact'
+              ? await impactChart(ctx, title, args)
+              : fail('Unknown chart kind.');
   if (!outcome.chart) return outcome;
   const checked = assistantChartSchema.safeParse(outcome.chart);
   if (!checked.success) return fail('That chart could not be drawn.');

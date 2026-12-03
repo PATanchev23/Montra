@@ -236,6 +236,81 @@ function BudgetChart({ chart, m, fmt }: { chart: Of<'budgets'>; m: M; fmt: Money
   );
 }
 
+/**
+ * One payment against the balance today, as a ring: a payment out takes its
+ * share of the ring and the rest is what is left; one coming in adds its share
+ * to what is there. Beside it, the figures, and the lowest point ahead.
+ */
+function ImpactChart({ chart, m, fmt }: { chart: Of<'impact'>; m: M; fmt: Money }) {
+  const out = chart.type === 'EXPENSE';
+  const whole = out ? chart.balanceCents : chart.afterCents;
+  const fits = whole > 0 && (!out || chart.amountCents <= chart.balanceCents);
+  const items = !fits
+    ? [{ id: m.payment, label: m.payment, value: 1, fill: out ? 'fill-negative' : 'fill-chart-1' }]
+    : out
+      ? [
+          { id: m.payment, label: m.payment, value: chart.amountCents, fill: 'fill-chart-1' },
+          { id: m.left, label: m.left, value: Math.max(0, chart.afterCents), fill: 'fill-chart-6' },
+        ]
+      : [
+          {
+            id: m.today,
+            label: m.today,
+            value: Math.max(0, chart.balanceCents),
+            fill: 'fill-chart-6',
+          },
+          { id: m.payment, label: m.payment, value: chart.amountCents, fill: 'fill-chart-1' },
+        ];
+  const share = fits ? Math.round((chart.amountCents / whole) * 100) : null;
+  const below = chart.thresholdCents !== null && chart.lowestCents < chart.thresholdCents;
+  const rows: [string, string, string?][] = [
+    [m.today, fmt(chart.balanceCents)],
+    [
+      chart.monthly ? m.monthly : out ? m.payment : m.paymentIn,
+      `${out ? '−' : '+'}${fmt(chart.amountCents)}`,
+    ],
+    [m.after, fmt(chart.afterCents), chart.afterCents < 0 ? 'text-negative' : undefined],
+  ];
+
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center gap-4">
+        <DonutChart
+          ariaLabel={chart.title}
+          size={112}
+          thickness={13}
+          items={items}
+          center={
+            <>
+              <span className="tabular text-body-sm font-semibold text-ink">
+                {share === null ? '–' : `${share}%`}
+              </span>
+              <span className="max-w-18 truncate text-caption text-muted">
+                {out ? m.ofToday : m.ofAfter}
+              </span>
+            </>
+          }
+        />
+        <dl className="min-w-0 flex-1 space-y-1.5">
+          {rows.map(([label, value, tone]) => (
+            <div key={label} className="flex items-baseline justify-between gap-3 text-body-sm">
+              <dt className="truncate text-ink-2">{label}</dt>
+              <dd className={cn('tabular shrink-0 font-semibold text-ink', tone)}>{value}</dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+      <p className={cn('text-caption', below ? 'text-negative' : 'text-muted')}>
+        {m.lowestAhead(
+          fmt(chart.lowestCents),
+          formatDate(chart.lowestDate, 'd MMM'),
+          fmt(chart.baselineLowestCents),
+        )}
+      </p>
+    </div>
+  );
+}
+
 type Money = (cents: number) => string;
 
 /** One chart in an answer, titled as the assistant named it. */
@@ -264,6 +339,8 @@ export function AssistantChartView({
         <FlowChart chart={chart} m={m} fmt={fmt} />
       ) : chart.kind === 'categories' ? (
         <CategoryChart chart={chart} m={m} fmt={fmt} />
+      ) : chart.kind === 'impact' ? (
+        <ImpactChart chart={chart} m={m} fmt={fmt} />
       ) : (
         <BudgetChart chart={chart} m={m} fmt={fmt} />
       )}

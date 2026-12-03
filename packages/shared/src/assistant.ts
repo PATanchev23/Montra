@@ -207,6 +207,28 @@ export const assistantChartSchema = z.discriminatedUnion('kind', [
       )
       .max(12),
   }),
+  z.object({
+    /**
+     * One payment held against the balance today, drawn as a ring: what it
+     * takes (or adds) and what is left, with the lowest balance over the
+     * forecast with and without it.
+     */
+    kind: z.literal('impact'),
+    title: chartTitleSchema,
+    type: transactionTypeSchema,
+    amountCents: z.int().positive(),
+    /** It repeats every month from the 1st of next month, rather than once on `date`. */
+    monthly: z.boolean(),
+    date: z.iso.date().nullable(),
+    balanceCents: z.int(),
+    /** Today's balance with the payment taken off (or added). */
+    afterCents: z.int(),
+    lowestCents: z.int(),
+    lowestDate: z.iso.date(),
+    /** The lowest point of the current plan, without the payment. */
+    baselineLowestCents: z.int(),
+    thresholdCents: z.int().nullable(),
+  }),
 ]);
 export type AssistantChart = z.infer<typeof assistantChartSchema>;
 

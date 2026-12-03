@@ -147,6 +147,16 @@ export const assistantMessages = defineMessages(
       total: 'Total',
       period: (from: string, to: string) => `${from} – ${to}`,
       of: (spent: string, limit: string) => `${spent} of ${limit}`,
+      today: 'Balance today',
+      payment: 'This payment',
+      paymentIn: 'Coming in',
+      monthly: 'Every month',
+      after: 'After it',
+      left: 'Left',
+      ofToday: 'of today',
+      ofAfter: 'of the new balance',
+      lowestAhead: (amount: string, date: string, without: string) =>
+        `Lowest in the next 90 days: ${amount} on ${date} (${without} without it).`,
     },
     proposal: {
       label: 'Proposed change',
@@ -377,6 +387,16 @@ export const assistantMessages = defineMessages(
       total: 'Общо',
       period: (from: string, to: string) => `${from} – ${to}`,
       of: (spent: string, limit: string) => `${spent} от ${limit}`,
+      today: 'Баланс днес',
+      payment: 'Това плащане',
+      paymentIn: 'Постъпление',
+      monthly: 'Всеки месец',
+      after: 'След него',
+      left: 'Остава',
+      ofToday: 'от днешния',
+      ofAfter: 'от новия баланс',
+      lowestAhead: (amount: string, date: string, without: string) =>
+        `Най-ниско през следващите 90 дни: ${amount} на ${date} (${without} без него).`,
     },
     proposal: {
       label: 'Предложена промяна',

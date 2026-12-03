@@ -586,6 +586,65 @@ describe('assistant API', () => {
     expect(res.statusCode).toBe(404);
   });
 
+  it('counts a what-if payment dated today, and tells the model the difference it makes', async () => {
+    const scenario = (date: string | null) => ({
+      name: 'run_scenario',
+      args: {
+        incomeChangePct: null,
+        expenseChangePct: null,
+        category: null,
+        categoryChangePct: null,
+        monthlyCost: null,
+        oneOffType: 'EXPENSE',
+        oneOffAmount: 2000,
+        oneOffDate: date,
+      },
+    });
+    const { app, requests } = await setUp([
+      { calls: [scenario(today), scenario(null)] },
+      { text: 'It lowers your balance.' },
+    ]);
+
+    await ask(app, owner.token, 'How will a 2000 expense affect the future?');
+
+    // Today and no date alike are counted from tomorrow, never dropped.
+    for (const id of ['call_1_0', 'call_1_1']) {
+      expect(outputOf(requests[1]!, id)).toMatchObject({
+        difference: { in90Days: -2000, lowest: expect.any(Number) },
+        note: expect.stringContaining(isoAddDays(today, 1)),
+      });
+    }
+  });
+
+  it('refuses a what-if payment after the forecast, so the model says so', async () => {
+    const { app, requests } = await setUp([
+      {
+        calls: [
+          {
+            name: 'run_scenario',
+            args: {
+              incomeChangePct: null,
+              expenseChangePct: null,
+              category: null,
+              categoryChangePct: null,
+              monthlyCost: null,
+              oneOffType: 'EXPENSE',
+              oneOffAmount: 2000,
+              oneOffDate: isoAddDays(today, 200),
+            },
+          },
+        ],
+      },
+      { text: 'That is after the forecast.' },
+    ]);
+
+    await ask(app, owner.token, 'What if I pay 2000 in seven months?');
+
+    expect(outputOf(requests[1]!, 'call_1_0')).toMatchObject({
+      error: expect.stringContaining('90 days'),
+    });
+  });
+
   describe('charts', () => {
     /** show_chart's arguments as strict mode sends them: every field, null when unused. */
     const chart = (args: Record<string, unknown>) => ({
@@ -653,6 +712,38 @@ describe('assistant API', () => {
       expect(drawn.scenario!.map((p) => p.date)).toEqual(drawn.points.map((p) => p.date));
       // The hire costs money, so the what-if ends lower.
       expect(drawn.scenario!.at(-1)!.cents).toBeLessThan(drawn.points.at(-1)!.cents);
+    });
+
+    it('holds one payment against the balance today in a ring', async () => {
+      const { app, requests } = await setUp([
+        {
+          calls: [
+            chart({
+              kind: 'payment_impact',
+              title: 'A 2000 payment',
+              oneOffType: 'EXPENSE',
+              oneOffAmount: 2000,
+            }),
+          ],
+        },
+        { text: 'It takes a share of today’s balance.' },
+      ]);
+
+      const { events } = await ask(
+        app,
+        owner.token,
+        'How does paying 2000 affect my balance today?',
+      );
+
+      const [drawn] = chartsOf(events);
+      if (drawn?.kind !== 'impact') throw new Error('expected an impact chart');
+      expect(drawn).toMatchObject({ type: 'EXPENSE', amountCents: 200_000, monthly: false });
+      expect(drawn.afterCents).toBe(drawn.balanceCents - 200_000);
+      expect(drawn.lowestCents).toBeLessThan(drawn.baselineLowestCents);
+      expect(outputOf(requests[1]!, 'call_1_0')).toMatchObject({
+        payment: 2000,
+        difference: { in90Days: -2000 },
+      });
     });
 
     it('breaks spending down by category, merging spellings and summing the rest as other', async () => {

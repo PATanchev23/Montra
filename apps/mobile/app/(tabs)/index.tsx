@@ -80,10 +80,16 @@ export default function Home() {
     orbY.value = size.h / 2;
   }, [size, w, h, orbX, orbY]);
 
-  const settle = (next: number) => setPage(next);
+  // MAI is coming in or going out: Home takes no touches until it is gone again.
+  const [covering, setCovering] = useState(false);
+  const settle = (next: number) => {
+    setPage(next);
+    setCovering(false);
+  };
 
   const bloom = (delay = 0) => {
     'worklet';
+    scheduleOnRN(setCovering, true);
     armed.value = withDelay(delay, withTiming(0, { duration: 300 }));
     open.value = withDelay(
       delay,
@@ -210,7 +216,7 @@ export default function Home() {
       <GestureDetector gesture={pullOut}>
         <Animated.View
           style={[styles.pager, homeStyle]}
-          pointerEvents={page === HOME ? 'auto' : 'none'}
+          pointerEvents={page === HOME && !covering ? 'auto' : 'none'}
           accessibilityElementsHidden={page !== HOME}
           importantForAccessibility={page === HOME ? 'auto' : 'no-hide-descendants'}
         >
@@ -306,6 +312,7 @@ function HomePage({ away, onAsk }: { away: boolean; onAsk: () => void }) {
 
   return (
     <HeroScreen
+      still={away}
       title={membership.business.name}
       figure={data && f.money(data.stats.closingCents, currency)}
       onRefresh={() => Promise.allSettled([cash.refetch(), budgets.refetch()])}

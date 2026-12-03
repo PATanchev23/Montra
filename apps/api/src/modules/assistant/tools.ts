@@ -12,9 +12,15 @@ import {
 import { z } from 'zod';
 import type { Db } from '../../db';
 import { AppError } from '../../lib/app-error';
-import { getBudgetRecommendation, getBudgets, getReport, runSimulation } from '../finance/service';
+import {
+  getBudgetRecommendation,
+  getBudgets,
+  getCashFlow,
+  getReport,
+  runSimulation,
+} from '../finance/service';
 import { getTransaction, listTransactions } from '../transactions/service';
-import { buildChart, CHART_TOOL } from './charts';
+import { buildChart, CHART_TOOL, settleOneOff, whatIfFigures } from './charts';
 import type { FunctionTool } from './model';
 
 /*
@@ -82,9 +88,9 @@ const ruleProperties = {
   monthlyCost: nullable('number', {
     description: 'A new cost every month from the 1st of next month, in currency units.',
   }),
-  oneOffType: typeEnum('A single payment in (INCOME) or out (EXPENSE); needs amount and date.'),
+  oneOffType: typeEnum('A single payment in (INCOME) or out (EXPENSE), with oneOffAmount.'),
   oneOffAmount: nullable('number', { description: 'The single payment, in currency units.' }),
-  oneOffDate: date('When the single payment happens'),
+  oneOffDate: date('When the single payment happens; null, or today, counts it from tomorrow'),
 };
 
 type RuleArgs = {
@@ -145,7 +151,7 @@ export const READ_TOOLS: FunctionTool[] = [
   ),
   fn(
     'run_scenario',
-    'Projects the next 90 days with a what-if applied and without it, to compare. Give at least one change.',
+    'Projects the next 90 days with a what-if applied and without it, from the ledger, and returns both with the difference. Use it for every question about how a purchase, payment, hire, cost or income change would affect the money. Give at least one change.',
     ruleProperties,
   ),
   fn(
@@ -406,25 +412,16 @@ export async function runTool(
       case 'run_scenario': {
         const rule = toRule(args as RuleArgs);
         if (Object.keys(rule).length === 0) return { output: problem('Give at least one change.') };
-        const parsed = scenarioRuleSchema.safeParse(rule);
+        const cashFlow = await getCashFlow(ctx.db, ctx.businessId, ctx.now);
+        const settled = settleOneOff(rule, cashFlow.today);
+        if ('error' in settled) return { output: problem(settled.error) };
+        const parsed = scenarioRuleSchema.safeParse(settled.rule);
         if (!parsed.success) return { output: problem(parsed.error) };
         const s = await runSimulation(ctx.db, ctx.businessId, parsed.data, ctx.now);
         return {
           output: {
-            balanceIn90Days: {
-              withoutChange: units(s.baselineEndCents),
-              withChange: units(s.scenarioEndCents),
-            },
-            lowestBalance: {
-              withoutChange: units(s.baselineLowCents),
-              withChange: units(s.scenarioLowCents),
-              withChangeOn: s.scenarioLowDate,
-            },
-            months: s.months.map((m) => ({
-              month: m.month,
-              netWithoutChange: units(m.baselineNetCents),
-              netWithChange: units(m.scenarioNetCents),
-            })),
+            ...whatIfFigures(s, cashFlow.settings.lowBalanceThresholdCents),
+            ...(settled.note && { note: settled.note }),
           },
         };
       }
