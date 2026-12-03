@@ -1,6 +1,7 @@
 import * as Haptics from 'expo-haptics';
 import { useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
+import Animated, { FadeIn, useReducedMotion } from 'react-native-reanimated';
 import { useCashFlow } from '../../../src/api/queries';
 import { CategoryTile } from '../../../src/components/CategoryTile';
 import { MonthBars, OutlookLine, type OutlookPoint } from '../../../src/components/charts';
@@ -14,6 +15,7 @@ import { useT } from '../../../src/i18n';
 import { outlookOf, outlookStatus } from '../../../src/insights';
 import { useCurrent } from '../../../src/session';
 import { radius, space, touch, useColors } from '../../../src/theme';
+import { useCountTo } from '../../../src/useCountTo';
 
 /*
  * Cash flow: whether a month earns more than it spends (this one first; any of
@@ -42,6 +44,10 @@ export default function CashFlow() {
   const shown = months.find((m) => m.month === picked) ?? now;
   const current = shown?.month === now?.month;
   const profit = shown ? shown.incomeCents - shown.expenseCents : 0;
+  // Picking another month counts the figure over to it, rather than swapping it.
+  const counted = useCountTo(profit);
+  const reduced = useReducedMotion();
+  const fade = reduced ? undefined : FadeIn.duration(300);
   const sentences = current ? t.cashFlow.now : t.cashFlow.then;
 
   const body = () => {
@@ -148,24 +154,29 @@ export default function CashFlow() {
           {shown && (
             <>
               <View style={styles.figure}>
-                <Text variant="subhead" align="center" tone="muted">
-                  {current
-                    ? t.cashFlow.soFar(capitalize(f.month(shown.month)))
-                    : capitalize(f.month(shown.month))}
-                </Text>
+                <Animated.View key={shown.month} entering={fade}>
+                  <Text variant="subhead" align="center" tone="muted">
+                    {current
+                      ? t.cashFlow.soFar(capitalize(f.month(shown.month)))
+                      : capitalize(f.month(shown.month))}
+                  </Text>
+                </Animated.View>
                 <Text
                   variant="balance"
                   numeric
                   align="center"
                   adjustsFontSizeToFit
                   numberOfLines={1}
-                  tone={profit > 0 ? 'positive' : profit < 0 ? 'negative' : 'ink'}
+                  tone={counted > 0 ? 'positive' : counted < 0 ? 'negative' : 'ink'}
+                  accessibilityLabel={whole(profit, true)}
                 >
-                  {whole(profit, true)}
+                  {whole(counted, true)}
                 </Text>
-                <Text variant="headline" align="center">
-                  {profit > 0 ? sentences.ahead : profit < 0 ? sentences.behind : sentences.even}
-                </Text>
+                <Animated.View key={Math.sign(profit)} entering={fade}>
+                  <Text variant="headline" align="center">
+                    {profit > 0 ? sentences.ahead : profit < 0 ? sentences.behind : sentences.even}
+                  </Text>
+                </Animated.View>
               </View>
               <MonthBars
                 months={months.map((m) => ({
@@ -181,7 +192,7 @@ export default function CashFlow() {
                   setPicked(month);
                 }}
               />
-              <Key moneyIn={whole(shown.incomeCents)} moneyOut={whole(shown.expenseCents)} />
+              <Key inCents={shown.incomeCents} outCents={shown.expenseCents} whole={whole} />
             </>
           )}
         </View>
@@ -203,11 +214,23 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-/** The bars' colour key; a tap adds the picked month's two amounts. */
-function Key({ moneyIn, moneyOut }: { moneyIn: string; moneyOut: string }) {
+/** The bars' colour key; a tap adds the picked month's two amounts, which count as months change. */
+function Key({
+  inCents,
+  outCents,
+  whole,
+}: {
+  inCents: number;
+  outCents: number;
+  whole: (cents: number) => string;
+}) {
   const c = useColors();
   const t = useT();
   const [open, setOpen] = useState(false);
+  const countedIn = useCountTo(inCents);
+  const countedOut = useCountTo(outCents);
+  const moneyIn = whole(inCents);
+  const moneyOut = whole(outCents);
   const entry = (color: string, label: string, amount: string) => (
     <View style={styles.entry}>
       <View style={[styles.dot, { backgroundColor: color }]} />
@@ -230,8 +253,8 @@ function Key({ moneyIn, moneyOut }: { moneyIn: string; moneyOut: string }) {
       accessibilityState={{ expanded: open }}
       accessibilityLabel={`${t.cashFlow.moneyIn}: ${moneyIn}. ${t.cashFlow.moneyOut}: ${moneyOut}`}
     >
-      {entry(c.chart, t.cashFlow.moneyIn, moneyIn)}
-      {entry(c.chart2, t.cashFlow.moneyOut, moneyOut)}
+      {entry(c.chart, t.cashFlow.moneyIn, whole(countedIn))}
+      {entry(c.chart2, t.cashFlow.moneyOut, whole(countedOut))}
       <View style={open && styles.turned}>
         <Icon name="chevronDown" size={14} color={c.muted} weight="semibold" />
       </View>
