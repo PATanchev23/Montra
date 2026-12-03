@@ -72,6 +72,13 @@ export default function Budgets() {
           <Text variant="headline" align="center" accessibilityRole="header">
             {t.budgets.title}
           </Text>
+          {!b && !budgets.isError && (
+            // The arc is there at once, with a light passing along it until the budgets arrive.
+            <DotGauge value={0} limit={0} label={t.budgets.loading} loading>
+              <Skeleton width={150} height={34} />
+              <Skeleton width={70} height={12} style={{ marginTop: space.sm }} />
+            </DotGauge>
+          )}
           {b && lines.length > 0 && (
             <>
               <DotGauge

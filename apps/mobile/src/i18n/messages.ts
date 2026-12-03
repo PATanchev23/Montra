@@ -135,6 +135,7 @@ const en = {
   },
   budgets: {
     title: 'Budgets',
+    loading: 'Loading this month’s budgets',
     daysLeft: (n: number) =>
       n === 0 ? 'Last day of the month' : n === 1 ? '1 day left' : `${n} days left`,
     spentOf: (spent: string, limit: string) => `${spent} of ${limit}`,
@@ -485,6 +486,7 @@ const bg: Messages = {
   },
   budgets: {
     title: 'Бюджети',
+    loading: 'Бюджетите за месеца се зареждат',
     daysLeft: (n) =>
       n === 0 ? 'Последен ден от месеца' : n === 1 ? 'Остава 1 ден' : `Остават ${n} дни`,
     spentOf: (spent, limit) => `${spent} от ${limit}`,
