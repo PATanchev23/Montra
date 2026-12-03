@@ -22,7 +22,7 @@ import { common } from '../../i18n/common';
 import { cn } from '../../lib/cn';
 import { formatDate, greeting, money } from '../../lib/format';
 import { useMediaQuery } from '../../lib/useMediaQuery';
-import { primaryNav, secondaryNav } from '../../app/navigation';
+import { allNav } from '../../app/navigation';
 import { firstName } from '../auth/access';
 import { useCurrentMembership, useSignedInUser } from '../auth/currentUser';
 import { useUiStore } from '../../stores/ui';
@@ -209,7 +209,7 @@ function AssistantPanel({ beside, onClose }: { beside: boolean; onClose: () => v
   }, [messages, reduceMotion]);
 
   const page =
-    [...primaryNav, ...secondaryNav].find((item) =>
+    allNav.find((item) =>
       item.to === '/' ? location.pathname === '/' : location.pathname.startsWith(item.to),
     )?.label ?? null;
   const status =

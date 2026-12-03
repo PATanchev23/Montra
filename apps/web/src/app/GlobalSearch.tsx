@@ -23,13 +23,17 @@ import { useBudgets } from '../api/finance';
 import { useTransactionCategories, useTransactionList } from '../api/transactions';
 import { Amount } from '../components/finance/Amount';
 import { SearchField } from '../components/ui/Input';
-import { useBusinessAllowance, useCurrentMembership } from '../features/auth/currentUser';
+import {
+  useBusinessAllowance,
+  useCurrentMembership,
+  useIsAccountant,
+} from '../features/auth/currentUser';
 import { TypeIcon } from '../features/transactions/TypeIcon';
 import { useMessages } from '../i18n';
 import { common } from '../i18n/common';
 import { cn } from '../lib/cn';
 import { formatDate, money } from '../lib/format';
-import { primaryNav, secondaryNav } from './navigation';
+import { accountantNav, clientNav, primaryNav, secondaryNav } from './navigation';
 
 /*
  * The top bar's search. As you type it finds, in this order: pages and the
@@ -107,6 +111,7 @@ function Highlight({ text, query }: { text: string; query: string }) {
 function useResults(query: string, open: boolean) {
   const { business, role } = useCurrentMembership();
   const allowance = useBusinessAllowance();
+  const accountant = useIsAccountant();
   const s = useMessages(common).topBar.search;
   const nav = useMessages(common).nav;
   const q = query.trim();
@@ -137,8 +142,12 @@ function useResults(query: string, open: boolean) {
     const matches = ({ label, keywords }: { label: string; keywords: string }) =>
       !needle || label.includes(needle) || ` ${keywords}`.includes(` ${needle}`);
 
+    // An accountant's own pages and their client's; plans are the owner's.
+    const destinations = accountant
+      ? [...accountantNav, ...clientNav, ...secondaryNav]
+      : [...primaryNav, ...secondaryNav];
     const pages: Result[] = [
-      ...[...primaryNav, ...secondaryNav].map((item) => ({
+      ...destinations.map((item) => ({
         id: `page-${item.to}`,
         group: 'pages' as const,
         title: nav[item.label],
@@ -158,6 +167,7 @@ function useResults(query: string, open: boolean) {
         words: words(`${common.en.topBar.search.plans} ${common.bg.topBar.search.plans}`, 'plans'),
       },
     ]
+      .filter((p) => !(accountant && p.to === '/plans'))
       .filter((p) => matches(p.words))
       .slice(0, q ? PAGE_LIMIT : undefined);
 
@@ -261,6 +271,7 @@ function useResults(query: string, open: boolean) {
     nav,
     s,
     role,
+    accountant,
     allowance.canAdd,
     budgets.data,
     categories.data,

@@ -14,6 +14,15 @@ export function useSignedInUser(): CurrentUserResponse {
 }
 
 /**
+ * Whether this is an accountant's account (chosen at sign-up). The app then
+ * opens on their clients, with its own navigation, and leaves out what only an
+ * owner decides: plans and simulations.
+ */
+export function useIsAccountant(): boolean {
+  return useSignedInUser().user.accountType === 'ACCOUNTANT';
+}
+
+/**
  * The business the app is showing, and the user's role in it: the one last
  * chosen in the business switcher, or the user's first while none is chosen
  * (or the chosen one can no longer be opened). Only inside RequireBusiness,

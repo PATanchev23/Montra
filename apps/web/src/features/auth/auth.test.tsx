@@ -12,6 +12,7 @@ import {
   noBusiness,
   profile,
 } from '../../test/authApi';
+import { ReviewPage } from '../members/ReviewPage';
 import { renderApp } from '../../test/renderApp';
 
 const REFRESH = 'POST /api/v1/auth/refresh';
@@ -479,10 +480,11 @@ describe('registration form', () => {
         return new Response(null, { status: 204 });
       },
     });
-    renderApp('/clients');
+    renderApp('/review', <ReviewPage />);
     const u = user();
 
-    const panel = await screen.findByRole('region', { name: 'To review' });
+    expect(await screen.findByRole('heading', { name: 'To review', level: 1 })).toBeInTheDocument();
+    const panel = document.body;
     expect(
       await within(panel).findByText('2 things to check in', { exact: false }),
     ).toBeInTheDocument();
@@ -510,6 +512,61 @@ describe('registration form', () => {
     expect(await screen.findByText('Copy deleted')).toBeInTheDocument();
     expect(api.calls(`DELETE ${biz}/transactions/t1`)).toEqual([]);
     expect(await within(panel).findByText('All clear', { exact: false })).toBeInTheDocument();
+  });
+
+  it('sums up this month’s review list on the clients page, with the way to it', async () => {
+    const firm = profile().memberships[0]!;
+    const shop = { ...firm, role: 'ACCOUNTANT' as const };
+    const me = profile({
+      user: {
+        id: 'user-3',
+        email: 'anna@books.example',
+        name: 'Anna Ivanova',
+        accountType: 'ACCOUNTANT',
+        emailVerified: true,
+        weeklySummary: false,
+      },
+      memberships: [shop],
+    });
+    const now = new Date();
+    const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    const ads = {
+      id: 't3',
+      type: 'EXPENSE' as const,
+      amountCents: 30_000,
+      description: 'Meta ads, winter',
+      category: 'Rent',
+      date: `${month}-05`,
+      importSource: null,
+      importBatchId: null,
+      externalId: null,
+      createdAt: `${month}-05T09:00:00.000Z`,
+      updatedAt: `${month}-05T09:00:00.000Z`,
+      createdBy: null,
+      updatedBy: null,
+      receiptId: null,
+    };
+    mockApi({
+      [REFRESH]: () => jsonResponse(authBody(me)),
+      [ME]: () => jsonResponse(me),
+      [INVITATIONS]: () => jsonResponse({ invitations: [] }),
+      [CLIENTS]: () => jsonResponse({ clients: [] }),
+      [`GET /api/v1/clients/review?month=${month}`]: () =>
+        jsonResponse({
+          month,
+          clients: [
+            {
+              business: shop.business,
+              role: 'ACCOUNTANT',
+              items: [{ kind: 'NO_RECEIPT', id: 'NO_RECEIPT:t3', transaction: ads }],
+            },
+          ],
+        }),
+    });
+    renderApp('/clients');
+
+    expect(await screen.findByText('1 thing to check in', { exact: false })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open the list' })).toHaveAttribute('href', '/review');
   });
 
   it('accepts an invitation from the clients page and opens the firm', async () => {
@@ -560,7 +617,8 @@ describe('registration form', () => {
     expect(router.state.location.pathname).toBe('/clients');
     await user().click(screen.getByRole('button', { name: 'Accept the invitation to TechStore' }));
 
-    expect(await screen.findByRole('heading', { name: 'App /' })).toBeInTheDocument();
+    // The firm opens on its overview, which for an accountant is /dashboard.
+    expect(await screen.findByRole('heading', { name: 'App /dashboard' })).toBeInTheDocument();
     expect(api.calls('POST /api/v1/invitations/received/inv-1/accept')).toHaveLength(1);
   });
 

@@ -104,9 +104,11 @@ export const memberMessages = defineMessages(
       allClear: 'Nothing needs attention',
       needsAttention: (n: number) =>
         n === 1 ? '1 client needs attention' : `${n} clients need attention`,
+      openReview: 'Open the list',
     },
     review: {
       title: 'To review',
+      description: 'What to check in your clients’ books, month by month.',
       summary: (n: number, month: string) =>
         n === 0
           ? `Nothing to check in ${month}`
@@ -261,9 +263,11 @@ export const memberMessages = defineMessages(
       allClear: 'Нищо не изисква внимание',
       needsAttention: (n: number) =>
         n === 1 ? '1 клиент изисква внимание' : `${n} клиента изискват внимание`,
+      openReview: 'Към списъка',
     },
     review: {
       title: 'За проверка',
+      description: 'Какво да проверите в счетоводството на клиентите си, месец по месец.',
       summary: (n: number, month: string) =>
         n === 0
           ? `Няма нищо за проверка за ${month}`

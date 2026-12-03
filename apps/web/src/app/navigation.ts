@@ -5,8 +5,10 @@ import {
   CircleGauge,
   FileText,
   LayoutDashboard,
+  ListChecks,
   Settings,
   TrendingUp,
+  Users,
   type LucideIcon,
 } from 'lucide-react';
 import type { common } from '../i18n/common';
@@ -55,3 +57,30 @@ export const secondaryNav: NavItem[] = [
 
 /** The phone tab bar: the four destinations used most, plus "More". */
 export const tabBarNav: NavItem[] = [dashboard, transactions, cashFlow, budgets];
+
+/*
+ * An accountant's account has its own navigation: their clients and what to
+ * check in them first, then the open client's books. The client's overview is
+ * at /dashboard, because / is the clients page for them. Simulations stay with
+ * the owner, whose decisions they are.
+ */
+const clients: NavItem = { to: '/clients', label: 'clients', icon: Users };
+const review: NavItem = { to: '/review', label: 'review', tabLabel: 'reviewTab', icon: ListChecks };
+const clientDashboard: NavItem = { ...dashboard, to: '/dashboard' };
+
+/** An accountant's own pages, above the open client's. */
+export const accountantNav: NavItem[] = [clients, review];
+
+/** The open client's books, as an accountant works in them. */
+export const clientNav: NavItem[] = [clientDashboard, transactions, cashFlow, budgets, reports];
+
+/** An accountant's phone tab bar. */
+export const accountantTabBarNav: NavItem[] = [clients, review, transactions, budgets];
+
+/** Every page with a name, for telling which one is open. */
+export const allNav: NavItem[] = [
+  ...primaryNav,
+  ...accountantNav,
+  clientDashboard,
+  ...secondaryNav,
+];

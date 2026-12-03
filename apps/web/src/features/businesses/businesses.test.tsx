@@ -92,6 +92,68 @@ describe('the business switcher', () => {
   });
 });
 
+describe('an accountant’s navigation', () => {
+  it('leads with their clients and what to review, then the open client’s books', async () => {
+    ledgerServer({ role: 'ACCOUNTANT', accountType: 'ACCOUNTANT', otherBusinesses: [corner] });
+    const router = renderTransactions('/settings', sidebar);
+    const u = userEvent.setup();
+
+    const nav = await screen.findByRole('navigation', { name: 'Primary' });
+    expect(
+      within(nav)
+        .getAllByRole('link')
+        .map((link) => link.textContent),
+    ).toEqual([
+      'Clients',
+      'To review',
+      'Dashboard',
+      'Transactions',
+      'Cash flow',
+      'Budgets',
+      'Reports',
+    ]);
+    // The client the links open, by name; the overview is /dashboard, since / is the clients page.
+    expect(within(nav).getByText('TechStore')).toBeInTheDocument();
+    expect(within(nav).getByRole('link', { name: 'Dashboard' })).toHaveAttribute(
+      'href',
+      '/dashboard',
+    );
+    // Plans and simulations are the owner's.
+    expect(screen.queryByRole('button', { name: /Upgrade/ })).not.toBeInTheDocument();
+    expect(within(nav).queryByRole('link', { name: 'Simulations' })).not.toBeInTheDocument();
+
+    // Switching client renames the group.
+    await u.click(await switcher('TechStore'));
+    await u.click(
+      within(await screen.findByRole('menu')).getByRole('menuitemradio', { name: /Corner Café/ }),
+    );
+    expect(await within(nav).findByText('Corner Café')).toBeInTheDocument();
+
+    await u.click(within(nav).getByRole('link', { name: 'Clients' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/clients'));
+  });
+
+  it('opens on the clients page, where an owner’s opens on the dashboard', async () => {
+    ledgerServer({ role: 'ACCOUNTANT', accountType: 'ACCOUNTANT' });
+    const router = renderTransactions('/');
+    expect(await screen.findByText('Clients')).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/clients');
+  });
+
+  it('keeps an owner’s navigation as it was', async () => {
+    ledgerServer();
+    renderTransactions('/settings', sidebar);
+
+    const nav = await screen.findByRole('navigation', { name: 'Primary' });
+    expect(
+      within(nav)
+        .getAllByRole('link')
+        .map((link) => link.textContent),
+    ).toEqual(['Dashboard', 'Transactions', 'Cash flow', 'Budgets', 'Simulations', 'Reports']);
+    expect(screen.getByRole('button', { name: /Upgrade/ })).toBeInTheDocument();
+  });
+});
+
 describe('adding a business', () => {
   it('creates it from the onboarding questions and opens it', async () => {
     const api = ledgerServer({ plan: 'pro' });

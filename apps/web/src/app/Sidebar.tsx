@@ -35,6 +35,7 @@ import { Tooltip } from '../components/ui/Tooltip';
 import {
   useBusinessAllowance,
   useCurrentMembership,
+  useIsAccountant,
   useSignedInUser,
 } from '../features/auth/currentUser';
 import { businessMessages } from '../features/businesses/messages';
@@ -44,7 +45,7 @@ import { LANGUAGE_NAMES, LANGUAGES, useLanguage, useMessages } from '../i18n';
 import { common } from '../i18n/common';
 import { cn } from '../lib/cn';
 import { useUiStore, type ThemePreference } from '../stores/ui';
-import { primaryNav, secondaryNav, type NavItem } from './navigation';
+import { accountantNav, clientNav, primaryNav, secondaryNav, type NavItem } from './navigation';
 
 function SidebarLink({
   item,
@@ -114,6 +115,7 @@ function AccountMenu({ collapsed }: { collapsed: boolean }) {
   const m = useMessages(common);
   const plans = useMessages(plansMessages);
   const { user } = useSignedInUser();
+  const accountant = useIsAccountant();
   const logout = useLogout();
 
   return (
@@ -161,10 +163,12 @@ function AccountMenu({ collapsed }: { collapsed: boolean }) {
           <Settings />
           {m.nav.settings}
         </MenuItem>
-        <MenuItem onSelect={() => navigate('/plans')}>
-          <Sparkles />
-          {plans.title}
-        </MenuItem>
+        {!accountant && (
+          <MenuItem onSelect={() => navigate('/plans')}>
+            <Sparkles />
+            {plans.title}
+          </MenuItem>
+        )}
         <MenuItem onSelect={() => navigate('/status')}>
           <Activity />
           {m.nav.status}
@@ -349,6 +353,22 @@ function UpgradeButton({ collapsed, onNavigate }: { collapsed: boolean; onNaviga
 }
 
 /**
+ * In an accountant's navigation, the name of the client whose books the links
+ * below it open. On the icon rail, a rule.
+ */
+function ClientHeading({ collapsed }: { collapsed: boolean }) {
+  const { business } = useCurrentMembership();
+  const m = useMessages(common);
+  if (collapsed) return <div aria-hidden className="mx-2 my-3 border-t border-line" />;
+  return (
+    <p className="mt-6 mb-1 flex min-w-0 items-baseline gap-1.5 px-3 text-caption">
+      <span className="shrink-0 text-muted">{m.nav.client}</span>
+      <span className="truncate font-medium text-ink-2">{business.name}</span>
+    </p>
+  );
+}
+
+/**
  * The navigation plane: the mark, the destinations in one list, system pages
  * beneath a rule, then the business this session works in and the account at
  * the foot. Collapsed, it is an icon rail with labels in tooltips.
@@ -366,6 +386,10 @@ export function Sidebar({
   className?: string;
 }) {
   const m = useMessages(common);
+  const accountant = useIsAccountant();
+  const link = (item: NavItem) => (
+    <SidebarLink key={item.to} item={item} collapsed={collapsed} onNavigate={onNavigate} />
+  );
 
   return (
     <div className={cn('flex h-full flex-col px-4 pt-6 pb-4', collapsed && 'px-4', className)}>
@@ -388,19 +412,23 @@ export function Sidebar({
       </div>
 
       <nav aria-label={m.nav.primary} className="mt-8 flex flex-col gap-0.5">
-        {primaryNav.map((item) => (
-          <SidebarLink key={item.to} item={item} collapsed={collapsed} onNavigate={onNavigate} />
-        ))}
+        {accountant ? (
+          <>
+            {accountantNav.map(link)}
+            <ClientHeading collapsed={collapsed} />
+            {clientNav.map(link)}
+          </>
+        ) : (
+          primaryNav.map(link)
+        )}
       </nav>
 
       <nav aria-label={m.nav.secondary} className="mt-8 flex flex-col gap-0.5">
-        {secondaryNav.map((item) => (
-          <SidebarLink key={item.to} item={item} collapsed={collapsed} onNavigate={onNavigate} />
-        ))}
+        {secondaryNav.map(link)}
       </nav>
 
       <div className="mt-auto flex flex-col gap-2 pt-6">
-        <UpgradeButton collapsed={collapsed} onNavigate={onNavigate} />
+        {!accountant && <UpgradeButton collapsed={collapsed} onNavigate={onNavigate} />}
         <BusinessSwitcher collapsed={collapsed} onNavigate={onNavigate} />
         <AccountMenu collapsed={collapsed} />
       </div>

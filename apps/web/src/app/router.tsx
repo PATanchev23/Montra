@@ -6,12 +6,22 @@ import { RegisterPage } from '../features/auth/RegisterPage';
 import { DashboardPage } from '../features/dashboard/DashboardPage';
 import { AppLoading } from './AppLoading';
 import { AppShell } from './AppShell';
+import { ClientsFrame, HomePage } from './ClientsFrame';
 import { NotFoundPage } from './NotFoundPage';
 import { RouteError } from './RouteError';
 
 /** The financial app's pages, inside the shell (sidebar and top bar). */
 const appRoutes: RouteObject[] = [
-  { index: true, element: <DashboardPage /> },
+  { index: true, element: <HomePage /> },
+  // The same overview, where an accountant opens a client's (their / is the clients page).
+  { path: 'dashboard', element: <DashboardPage /> },
+  {
+    // What to check in each client's books: an accountant's work list.
+    path: 'review',
+    lazy: async () => ({
+      Component: (await import('../features/members/ReviewPage')).ReviewPage,
+    }),
+  },
   {
     path: 'transactions',
     lazy: async () => ({
@@ -126,11 +136,18 @@ export const router = createBrowserRouter([
             }),
           },
           {
-            // An accountant's firms and invitations; with no business yet, their home.
+            // An accountant's firms and invitations: their home. Inside the app's
+            // frame once they have a client; on its own before that.
             path: 'clients',
-            lazy: async () => ({
-              Component: (await import('../features/members/ClientsPage')).ClientsPage,
-            }),
+            element: <ClientsFrame />,
+            children: [
+              {
+                index: true,
+                lazy: async () => ({
+                  Component: (await import('../features/members/ClientsPage')).ClientsPage,
+                }),
+              },
+            ],
           },
           {
             // An invitation link: signed in, but not yet (or not only) in that business.

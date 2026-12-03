@@ -84,6 +84,8 @@ const ME = { id: 'user-1', name: 'Ana Petrova' };
 
 export interface LedgerOptions {
   role?: MembershipRole;
+  /** What the account signed up as (a business by default). */
+  accountType?: CurrentUserResponse['user']['accountType'];
   /** What other people did lately, for the notification bell. */
   activity?: Activity[];
   currency?: CurrentUserResponse['memberships'][number]['business']['currency'];
@@ -176,6 +178,7 @@ export function ledgerServer(options: LedgerOptions = {}) {
       ...(options.otherBusinesses ?? []),
     ],
   });
+  if (options.accountType) me.user = { ...me.user, accountType: options.accountType };
   const plan = options.plan ?? 'free';
 
   const canWrite = () => canEditBooks(role) && !state.refuseWrites;

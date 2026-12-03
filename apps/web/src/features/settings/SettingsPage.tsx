@@ -14,7 +14,7 @@ import { StatusDot } from '../../components/ui/StatusDot';
 import { Switch } from '../../components/ui/Switch';
 import { cn } from '../../lib/cn';
 import { useUiStore, type NotificationPrefs, type ThemePreference } from '../../stores/ui';
-import { useCurrentMembership, useSignedInUser } from '../auth/currentUser';
+import { useCurrentMembership, useIsAccountant, useSignedInUser } from '../auth/currentUser';
 import { LanguageSwitch } from '../../components/LanguageSwitch';
 import { useMessages } from '../../i18n';
 import {
@@ -147,6 +147,9 @@ export function SettingsPage() {
   const status = deriveStatus(health.data, health.error);
   const { user, memberships } = useSignedInUser();
   const membership = useCurrentMembership();
+  // Plans belong to owners: an accountant's account has nothing to choose there.
+  const accountant = useIsAccountant();
+  const sections = accountant ? SECTIONS.filter((id) => id !== 'plan') : SECTIONS;
   const m = useMessages(settingsMessages);
   const people = useMessages(memberMessages).people;
   const plans = useMessages(plansMessages);
@@ -173,7 +176,7 @@ export function SettingsPage() {
       <div className="grid items-start gap-8 lg:grid-cols-[200px_minmax(0,760px)]">
         <nav aria-label={m.sectionsLabel} className="sticky top-6 hidden lg:block">
           <ul className="flex flex-col gap-0.5 border-l border-line">
-            {SECTIONS.map((id) => (
+            {sections.map((id) => (
               <li key={id}>
                 <a
                   href={`#${id}`}
@@ -228,37 +231,40 @@ export function SettingsPage() {
             </Section>
           )}
 
-          <Section id="plan" title={m.sections.plan} description={m.plan.description}>
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              {billing ? (
-                <div className="min-w-0">
-                  <p className="flex items-center gap-2 font-medium text-ink">
-                    {plans.names[billing.plan]}
-                    <Badge>{plans.current}</Badge>
-                  </p>
-                  <p
-                    className={cn(
-                      'mt-1 max-w-md text-[13px]',
-                      planLine?.warning ? 'text-warning' : 'text-muted',
-                    )}
-                  >
-                    {planLine?.text ?? (billing.configured ? plans.openForNow : plans.earlyAccess)}
-                  </p>
-                </div>
-              ) : (
-                <div className="min-w-0 flex-1 space-y-2">
-                  <Skeleton className="h-4 w-32" />
-                  <Skeleton className="h-3.5 w-64" />
-                </div>
-              )}
-              <Button asChild>
-                <Link to="/plans">
-                  {m.plan.open}
-                  <ArrowUpRight />
-                </Link>
-              </Button>
-            </div>
-          </Section>
+          {!accountant && (
+            <Section id="plan" title={m.sections.plan} description={m.plan.description}>
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                {billing ? (
+                  <div className="min-w-0">
+                    <p className="flex items-center gap-2 font-medium text-ink">
+                      {plans.names[billing.plan]}
+                      <Badge>{plans.current}</Badge>
+                    </p>
+                    <p
+                      className={cn(
+                        'mt-1 max-w-md text-[13px]',
+                        planLine?.warning ? 'text-warning' : 'text-muted',
+                      )}
+                    >
+                      {planLine?.text ??
+                        (billing.configured ? plans.openForNow : plans.earlyAccess)}
+                    </p>
+                  </div>
+                ) : (
+                  <div className="min-w-0 flex-1 space-y-2">
+                    <Skeleton className="h-4 w-32" />
+                    <Skeleton className="h-3.5 w-64" />
+                  </div>
+                )}
+                <Button asChild>
+                  <Link to="/plans">
+                    {m.plan.open}
+                    <ArrowUpRight />
+                  </Link>
+                </Button>
+              </div>
+            </Section>
+          )}
 
           <Section
             id="appearance"

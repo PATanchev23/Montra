@@ -5,11 +5,13 @@ import { createMemoryRouter, Outlet, useLocation } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
 import { useLogout } from '../api/auth';
 import { restoreSession } from '../api/session';
+import { ClientsAlone } from '../app/ClientsFrame';
 import { Providers } from '../app/Providers';
 import { AuthLayout } from '../features/auth/AuthLayout';
 import { ForgotPasswordPage } from '../features/auth/ForgotPasswordPage';
 import { ResetPasswordPage } from '../features/auth/ResetPasswordPage';
 import { VerifyEmailPage } from '../features/auth/VerifyEmailPage';
+import { hasBusinessAccess } from '../features/auth/access';
 import { useSignedInUser } from '../features/auth/currentUser';
 import { GuestOnly, RequireAuth, RequireBusiness } from '../features/auth/guards';
 import { LoginPage } from '../features/auth/LoginPage';
@@ -29,6 +31,11 @@ function AppPage() {
       <button onClick={() => logout.mutate()}>Sign out</button>
     </div>
   );
+}
+
+/** As ClientsFrame, with the shell left out as everywhere here. */
+function ClientsFrame() {
+  return hasBusinessAccess(useSignedInUser()) ? <Outlet /> : <ClientsAlone />;
 }
 
 /** The real guards and pages, with the shell replaced by AppPage (or `page`). */
@@ -61,7 +68,11 @@ export function renderApp(path: string, page: ReactElement = <AppPage />) {
             element: <RequireAuth />,
             children: [
               { path: 'onboarding', element: <OnboardingPage /> },
-              { path: 'clients', element: <ClientsPage /> },
+              {
+                path: 'clients',
+                element: <ClientsFrame />,
+                children: [{ index: true, element: <ClientsPage /> }],
+              },
               {
                 element: <RequireBusiness />,
                 children: [{ element: <Outlet />, children: [{ path: '*', element: page }] }],

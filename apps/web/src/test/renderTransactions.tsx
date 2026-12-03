@@ -9,6 +9,7 @@ import { BudgetsPage } from '../features/budgets/BudgetsPage';
 import { InvitePage } from '../features/members/InvitePage';
 import { CashFlowPage } from '../features/cashflow/CashFlowPage';
 import { NewBusinessPage } from '../features/businesses/NewBusinessPage';
+import { HomePage } from '../app/ClientsFrame';
 import { DashboardPage } from '../features/dashboard/DashboardPage';
 import { ReportsPage } from '../features/reports/ReportsPage';
 import { SimulationsPage } from '../features/simulations/SimulationsPage';
@@ -38,7 +39,10 @@ export function renderTransactions(url = '/transactions', chrome?: ReactNode) {
                   </>
                 ),
                 children: [
-                  { index: true, element: <DashboardPage /> },
+                  { index: true, element: <HomePage /> },
+                  { path: 'dashboard', element: <DashboardPage /> },
+                  // A stand-in for the clients page, which has its own tests.
+                  { path: 'clients', element: <p>Clients</p> },
                   { path: 'transactions', element: <TransactionsPage /> },
                   { path: 'cash-flow', element: <CashFlowPage /> },
                   { path: 'budgets', element: <BudgetsPage /> },

@@ -16,13 +16,15 @@ import { useReview, useReviewFix, type ReviewFix } from '../../api/review';
 import { Button } from '../../components/ui/Button';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { IconButton } from '../../components/ui/IconButton';
-import { Panel, PanelHeader } from '../../components/ui/Panel';
+import { PageHeader } from '../../components/ui/PageHeader';
+import { Panel } from '../../components/ui/Panel';
 import { ErrorState, Skeleton } from '../../components/ui/States';
 import { useLanguage, useMessages, type Translation } from '../../i18n';
 import { decimal, formatDate, money } from '../../lib/format';
 import { showToast } from '../../stores/toasts';
 import { useUiStore } from '../../stores/ui';
 import { memberMessages } from './messages';
+import { monthLabel, shiftMonth, thisMonth } from './month';
 
 type M = Translation<(typeof memberMessages)['en']>['review'];
 
@@ -38,25 +40,14 @@ const ICONS: Record<ReviewItem['kind'], LucideIcon> = {
   NO_RECEIPT: ReceiptText,
 };
 
-function thisMonth(now = new Date()) {
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-}
-function shift(month: string, by: number) {
-  const [y, m] = month.split('-').map(Number) as [number, number];
-  const d = new Date(y, m - 1 + by, 1);
-  return thisMonth(d);
-}
-const monthLabel = (month: string) => formatDate(`${month}-01`, 'LLLL yyyy');
-
 /**
- * The review inbox on the clients page: for a month, what to check in each
- * client's books (payments entered twice, a category that doesn't match the
- * shop's usual one, an unusually large expense, a missing receipt), each
+ * The review inbox, an accountant's work list: for a month, what to check in
+ * each client's books (payments entered twice, a category that doesn't match
+ * the shop's usual one, an unusually large expense, a missing receipt), each
  * fixed or marked "Looks right" where it stands.
  */
-export function ReviewPanel() {
+export function ReviewPage() {
   const m = useMessages(memberMessages).review;
-  const id = useId();
   const current = thisMonth();
   const [month, setMonth] = useState(current);
   const review = useReview(month);
@@ -65,18 +56,17 @@ export function ReviewPanel() {
   const shown = review.data?.month ?? month;
 
   return (
-    <Panel className="p-5" aria-labelledby={`${id}-review`}>
-      <PanelHeader
-        id={`${id}-review`}
+    <div className="flex max-w-5xl flex-col gap-7">
+      <PageHeader
         title={m.title}
-        description={review.data ? m.summary(total, monthLabel(shown)) : undefined}
+        description={review.data ? m.summary(total, monthLabel(shown)) : m.description}
         actions={
           <div className="flex items-center gap-1 rounded-control border border-line bg-surface p-1">
             <IconButton
               label={m.previous}
               size="sm"
-              disabled={month <= shift(current, -MONTHS_BACK)}
-              onClick={() => setMonth(shift(month, -1))}
+              disabled={month <= shiftMonth(current, -MONTHS_BACK)}
+              onClick={() => setMonth(shiftMonth(month, -1))}
             >
               <ChevronLeft />
             </IconButton>
@@ -87,30 +77,32 @@ export function ReviewPanel() {
               label={m.next}
               size="sm"
               disabled={month >= current}
-              onClick={() => setMonth(shift(month, 1))}
+              onClick={() => setMonth(shiftMonth(month, 1))}
             >
               <ChevronRight />
             </IconButton>
           </div>
         }
       />
-      {review.isError && !review.data ? (
-        <ErrorState title={m.loadError} onRetry={() => void review.refetch()} />
-      ) : !review.data ? (
-        <div className="mt-4 space-y-3">
-          <Skeleton className="h-14" />
-          <Skeleton className="h-14" />
-        </div>
-      ) : clients.length === 0 ? (
-        <p className="mt-3 max-w-prose text-body-sm text-muted">{m.allClear}</p>
-      ) : (
-        <div className="mt-2 divide-y divide-line-soft">
-          {clients.map((client) => (
-            <ClientFlags key={client.business.id} client={client} m={m} />
-          ))}
-        </div>
-      )}
-    </Panel>
+      <Panel className="px-5 py-1">
+        {review.isError && !review.data ? (
+          <ErrorState title={m.loadError} onRetry={() => void review.refetch()} />
+        ) : !review.data ? (
+          <div className="space-y-3 py-4">
+            <Skeleton className="h-14" />
+            <Skeleton className="h-14" />
+          </div>
+        ) : clients.length === 0 ? (
+          <p className="max-w-prose py-4 text-body-sm text-muted">{m.allClear}</p>
+        ) : (
+          <div className="divide-y divide-line-soft">
+            {clients.map((client) => (
+              <ClientFlags key={client.business.id} client={client} m={m} />
+            ))}
+          </div>
+        )}
+      </Panel>
+    </div>
   );
 }
 
@@ -122,9 +114,9 @@ function ClientFlags({ client, m }: { client: ClientReview; m: M }) {
   return (
     <section aria-labelledby={id} className="py-4">
       <div className="flex items-baseline justify-between gap-3">
-        <h3 id={id} className="truncate text-body font-medium text-ink">
+        <h2 id={id} className="truncate text-body font-medium text-ink">
           {client.business.name}
-        </h3>
+        </h2>
         <span className="shrink-0 text-caption text-muted">{m.toCheck(client.items.length)}</span>
       </div>
       <ul className="mt-1">
