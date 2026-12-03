@@ -1,4 +1,4 @@
-import type { ClientOverview, MembershipSummary } from '@montra/shared';
+import { canEditBooks, type ClientOverview, type MembershipSummary } from '@montra/shared';
 import { AlertTriangle, ArrowRight, Copy, LogOut, MailOpen, Users } from 'lucide-react';
 import { useId } from 'react';
 import { useNavigate } from 'react-router';
@@ -18,6 +18,7 @@ import { firstName } from '../auth/access';
 import { useSignedInUser } from '../auth/currentUser';
 import { VerifyEmailBanner } from '../auth/VerifyEmailBanner';
 import { memberMessages } from './messages';
+import { ReviewPanel } from './ReviewPanel';
 
 type M = Translation<(typeof memberMessages)['en']>;
 
@@ -286,6 +287,8 @@ export function ClientsPage() {
             </>
           )}
         </Panel>
+
+        {memberships.some((membership) => canEditBooks(membership.role)) && <ReviewPanel />}
       </main>
     </div>
   );

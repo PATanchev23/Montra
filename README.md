@@ -389,6 +389,15 @@ A business can have more people than its owner. Each has a role:
   and out this month, the last entry or edit and who made it, and what needs looking at: a balance
   falling under the warning level (or below zero) in the next 90 days, and budgets already over
   their limit. Firms that need attention come first.
+- **What to review.** Under the clients, **To review** goes through each firm whose books the
+  accountant keeps, a month at a time (`GET /clients/review?month=YYYY-MM`), and lists what to check,
+  worked out from that firm's own history (no AI call, so it is the same each time): a payment
+  entered twice (same amount and type within 3 days, the same shop), a category that doesn't match
+  where that shop was filed before (3 times or more, and 3 times in 4), an expense 3× the usual for
+  its category over the 6 months before, and an expense of €250 or more with no receipt (payments
+  that come back every month, like rent or salaries, are left out). Each is fixed where it stands
+  (**Move to …**, **Delete the copy** after a confirmation, **Add receipt**, or **Open**), or marked
+  **Looks right**, which is remembered (`PUT /businesses/:id/review/checks`).
 - **Who changed what.** Every transaction records who recorded it (by hand, or by confirming its
   import) and who last edited it. The transactions list shows the first name next to the source;
   the transaction's details show both names with the times.

@@ -68,6 +68,7 @@ model User {
 
   transactionsCreated Transaction[] @relation("TransactionCreatedBy")
   receiptsAdded       Receipt[]
+  reviewChecks        ReviewCheck[]
   transactionsUpdated Transaction[] @relation("TransactionUpdatedBy")
 }
 
@@ -206,6 +207,7 @@ model Business {
   budgets      Budget[]
   invitations  Invitation[]
   receipts     Receipt[]
+  reviewChecks ReviewCheck[]
 }
 
 /// Grants a user access to a business. Every business-scoped API request is
@@ -319,12 +321,13 @@ model Transaction {
   createdAt     DateTime        @default(now()) @db.Timestamptz(3)
   updatedAt     DateTime        @updatedAt @db.Timestamptz(3)
 
-  business    Business     @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  createdBy   User?        @relation("TransactionCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
-  updatedBy   User?        @relation("TransactionUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  business     Business      @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  createdBy    User?         @relation("TransactionCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedBy    User?         @relation("TransactionUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
   /// Deleting an import's record keeps the transactions it created.
-  importBatch ImportBatch? @relation(fields: [importBatchId], references: [id], onDelete: SetNull)
-  receipt     Receipt?
+  importBatch  ImportBatch?  @relation(fields: [importBatchId], references: [id], onDelete: SetNull)
+  receipt      Receipt?
+  reviewChecks ReviewCheck[]
 
   @@unique([businessId, externalId])
   // History pages: newest first, ties broken by creation then id.
@@ -438,4 +441,36 @@ model Receipt {
   createdBy   User?        @relation(fields: [createdById], references: [id], onDelete: SetNull)
 
   @@index([businessId, transactionId, createdAt])
+}
+
+// ── Review ───────────────────────────────────────────────────────────────
+
+/// What the review inbox can ask an accountant to look at.
+enum ReviewKind {
+  /// Entered twice: same amount and type, a few days apart, the same shop.
+  DUPLICATE
+  /// Filed under another category than this shop usually is.
+  CATEGORY
+  /// An expense far above the usual for its category.
+  UNUSUAL
+  /// A large expense with no receipt kept.
+  NO_RECEIPT
+}
+
+/// "Looks right": a flag someone who keeps the books has checked, so the
+/// review inbox no longer asks about that transaction.
+model ReviewCheck {
+  id            String     @id @default(cuid())
+  businessId    String
+  transactionId String
+  kind          ReviewKind
+  checkedById   String?
+  createdAt     DateTime   @default(now()) @db.Timestamptz(3)
+
+  business    Business    @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  transaction Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  checkedBy   User?       @relation(fields: [checkedById], references: [id], onDelete: SetNull)
+
+  @@unique([transactionId, kind])
+  @@index([businessId])
 }

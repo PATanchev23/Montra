@@ -105,6 +105,58 @@ export const memberMessages = defineMessages(
       needsAttention: (n: number) =>
         n === 1 ? '1 client needs attention' : `${n} clients need attention`,
     },
+    review: {
+      title: 'To review',
+      summary: (n: number, month: string) =>
+        n === 0
+          ? `Nothing to check in ${month}`
+          : n === 1
+            ? `1 thing to check in ${month}`
+            : `${n} things to check in ${month}`,
+      previous: 'Previous month',
+      next: 'Next month',
+      allClear:
+        'All clear. Montra looks through each client’s books for payments entered twice, categories that don’t match, unusually large expenses and missing receipts.',
+      loadError: 'Could not load what to review',
+      toCheck: (n: number) => `${n} to check`,
+      kinds: {
+        DUPLICATE: 'Possible duplicate',
+        CATEGORY: 'Category to check',
+        UNUSUAL: 'Unusually large',
+        NO_RECEIPT: 'No receipt',
+      },
+      duplicate: (n: number, dates: string) =>
+        `Entered ${n === 2 ? 'twice' : `${n} times`}: ${dates}`,
+      category: (usual: string, seen: number, now: string) =>
+        `Filed under ${usual} ${seen} times before, now under ${now}`,
+      unusual: (times: string, usual: string, category: string) =>
+        `About ${times}× the usual ${usual} for ${category}`,
+      noReceipt: (category: string) => `${category}, kept without a receipt`,
+      deleteCopy: 'Delete the copy',
+      notDuplicate: 'Not a duplicate',
+      moveTo: (category: string) => `Move to ${category}`,
+      looksRight: 'Looks right',
+      addReceipt: 'Add receipt',
+      notNeeded: 'Not needed',
+      open: 'Open',
+      showMore: (n: number) => `Show ${n} more`,
+      showLess: 'Show less',
+      checked: 'Marked as checked',
+      moved: (category: string) => `Moved to ${category}`,
+      deleted: 'Copy deleted',
+      receiptAdded: 'Receipt added',
+      receiptDiffers: (read: string, booked: string) =>
+        `The receipt reads ${read}; the transaction says ${booked}.`,
+      confirmTitle: 'Delete the copy?',
+      confirmBody: (description: string, date: string) =>
+        `“${description}” entered on ${date} will be deleted. The first entry stays.`,
+      confirm: 'Delete',
+      deleting: 'Deleting…',
+      failed: 'That didn’t work. Try again.',
+      receiptType: 'That isn’t a photo or a PDF.',
+      receiptSize: 'That file is too large. Use a photo, or a PDF under 3 MB.',
+      receiptImage: 'That photo couldn’t be opened. Try a JPEG or PNG.',
+    },
   },
   {
     people: {
@@ -209,6 +261,58 @@ export const memberMessages = defineMessages(
       allClear: 'Нищо не изисква внимание',
       needsAttention: (n: number) =>
         n === 1 ? '1 клиент изисква внимание' : `${n} клиента изискват внимание`,
+    },
+    review: {
+      title: 'За проверка',
+      summary: (n: number, month: string) =>
+        n === 0
+          ? `Няма нищо за проверка за ${month}`
+          : n === 1
+            ? `1 нещо за проверка за ${month}`
+            : `${n} неща за проверка за ${month}`,
+      previous: 'Предишен месец',
+      next: 'Следващ месец',
+      allClear:
+        'Всичко е наред. Montra преглежда счетоводството на всеки клиент за плащания, въведени два пъти, несъответстващи категории, необичайно големи разходи и липсващи бележки.',
+      loadError: 'Прегледът не може да се зареди',
+      toCheck: (n: number) => `${n} за проверка`,
+      kinds: {
+        DUPLICATE: 'Възможен дубликат',
+        CATEGORY: 'Категория за проверка',
+        UNUSUAL: 'Необичайно голям',
+        NO_RECEIPT: 'Без бележка',
+      },
+      duplicate: (n: number, dates: string) =>
+        `Въведено ${n === 2 ? 'два пъти' : `${n} пъти`}: ${dates}`,
+      category: (usual: string, seen: number, now: string) =>
+        `Досега ${seen} пъти в ${usual}, сега в ${now}`,
+      unusual: (times: string, usual: string, category: string) =>
+        `Около ${times}× обичайните ${usual} за ${category}`,
+      noReceipt: (category: string) => `${category}, без запазена бележка`,
+      deleteCopy: 'Изтрий копието',
+      notDuplicate: 'Не е дубликат',
+      moveTo: (category: string) => `Премести в ${category}`,
+      looksRight: 'Наред е',
+      addReceipt: 'Добави бележка',
+      notNeeded: 'Не е нужна',
+      open: 'Отвори',
+      showMore: (n: number) => `Покажи още ${n}`,
+      showLess: 'Покажи по-малко',
+      checked: 'Отбелязано като проверено',
+      moved: (category: string) => `Преместено в ${category}`,
+      deleted: 'Копието е изтрито',
+      receiptAdded: 'Бележката е добавена',
+      receiptDiffers: (read: string, booked: string) =>
+        `В бележката пише ${read}, а в транзакцията — ${booked}.`,
+      confirmTitle: 'Да се изтрие ли копието?',
+      confirmBody: (description: string, date: string) =>
+        `„${description}“, въведено на ${date}, ще бъде изтрито. Първият запис остава.`,
+      confirm: 'Изтрий',
+      deleting: 'Изтриване…',
+      failed: 'Не стана. Опитайте отново.',
+      receiptType: 'Това не е снимка или PDF.',
+      receiptSize: 'Файлът е твърде голям. Използвайте снимка или PDF до 3 MB.',
+      receiptImage: 'Снимката не може да се отвори. Опитайте с JPEG или PNG.',
     },
   },
 );

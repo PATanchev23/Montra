@@ -417,6 +417,101 @@ describe('registration form', () => {
     expect(rows.at(-1)).toHaveTextContent('Nothing needs attention');
   });
 
+  it('lists what to check in each client’s books, and fixes it where it stands', async () => {
+    const firm = profile().memberships[0]!;
+    const shop = { ...firm, role: 'ACCOUNTANT' as const };
+    const me = profile({
+      user: {
+        id: 'user-3',
+        email: 'anna@books.example',
+        name: 'Anna Ivanova',
+        accountType: 'ACCOUNTANT',
+        emailVerified: true,
+        weeklySummary: false,
+      },
+      memberships: [shop],
+    });
+    const now = new Date();
+    const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    const t = (
+      id: string,
+      description: string,
+      amountCents: number,
+      category: string,
+      day: string,
+    ) => ({
+      id,
+      type: 'EXPENSE' as const,
+      amountCents,
+      description,
+      category,
+      date: `${month}-${day}`,
+      importSource: null,
+      importBatchId: null,
+      externalId: null,
+      createdAt: `${month}-${day}T09:00:00.000Z`,
+      updatedAt: `${month}-${day}T09:00:00.000Z`,
+      createdBy: null,
+      updatedBy: null,
+      receiptId: null,
+    });
+    const first = t('t1', 'Speedy courier', 8_400, 'Shipping', '10');
+    const copy = t('t2', 'Speedy courier', 8_400, 'Shipping', '11');
+    const ads = t('t3', 'Meta ads, winter', 30_000, 'Rent', '05');
+    let items: object[] = [
+      { kind: 'DUPLICATE', id: 'DUPLICATE:t1', transactions: [first, copy] },
+      { kind: 'CATEGORY', id: 'CATEGORY:t3', transaction: ads, suggested: 'Advertising', seen: 9 },
+    ];
+    const biz = `/api/v1/businesses/${shop.business.id}`;
+    const api = mockApi({
+      [REFRESH]: () => jsonResponse(authBody(me)),
+      [ME]: () => jsonResponse(me),
+      [INVITATIONS]: () => jsonResponse({ invitations: [] }),
+      [CLIENTS]: () => jsonResponse({ clients: [] }),
+      [`GET /api/v1/clients/review?month=${month}`]: () =>
+        jsonResponse({ month, clients: [{ business: shop.business, role: 'ACCOUNTANT', items }] }),
+      [`PATCH ${biz}/transactions/t3`]: () => {
+        items = items.filter((i) => (i as { id: string }).id !== 'CATEGORY:t3');
+        return jsonResponse({ ...ads, category: 'Advertising' });
+      },
+      [`DELETE ${biz}/transactions/t2`]: () => {
+        items = [];
+        return new Response(null, { status: 204 });
+      },
+    });
+    renderApp('/clients');
+    const u = user();
+
+    const panel = await screen.findByRole('region', { name: 'To review' });
+    expect(
+      await within(panel).findByText('2 things to check in', { exact: false }),
+    ).toBeInTheDocument();
+    expect(within(panel).getByRole('heading', { name: 'TechStore' })).toBeInTheDocument();
+    expect(within(panel).getByText('Entered twice: 10 ', { exact: false })).toBeInTheDocument();
+    expect(
+      within(panel).getByText('Filed under Advertising 9 times before, now under Rent', {
+        exact: false,
+      }),
+    ).toBeInTheDocument();
+
+    await u.click(within(panel).getByRole('button', { name: 'Move to Advertising' }));
+    expect(await screen.findByText('Moved to Advertising')).toBeInTheDocument();
+    expect(JSON.parse(api.calls(`PATCH ${biz}/transactions/t3`)[0]![1]!.body as string)).toEqual({
+      category: 'Advertising',
+    });
+    await waitFor(() =>
+      expect(within(panel).queryByText('Meta ads, winter')).not.toBeInTheDocument(),
+    );
+
+    // Deleting the copy asks first, and keeps the first entry.
+    await u.click(within(panel).getByRole('button', { name: 'Delete the copy' }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'Delete the copy?' });
+    await u.click(within(dialog).getByRole('button', { name: 'Delete' }));
+    expect(await screen.findByText('Copy deleted')).toBeInTheDocument();
+    expect(api.calls(`DELETE ${biz}/transactions/t1`)).toEqual([]);
+    expect(await within(panel).findByText('All clear', { exact: false })).toBeInTheDocument();
+  });
+
   it('accepts an invitation from the clients page and opens the firm', async () => {
     let joined = false;
     const firm = profile().memberships[0]!;

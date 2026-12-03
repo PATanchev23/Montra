@@ -411,6 +411,7 @@ describe('write surface of the API', () => {
       'PUT /api/v1/businesses/{businessId}/budgets',
       'PUT /api/v1/businesses/{businessId}/cash-settings',
       'PUT /api/v1/businesses/{businessId}/imports/{importId}/mapping',
+      'PUT /api/v1/businesses/{businessId}/review/checks',
       'PUT /api/v1/onboarding',
     ]);
   });

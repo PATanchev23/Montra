@@ -23,6 +23,7 @@ import { openAiModel, type AssistantModel } from './modules/assistant/model';
 import { assistantRoutes } from './modules/assistant/routes';
 import { openAiReceiptReader, type ReceiptReader } from './modules/receipts/reader';
 import { receiptRoutes } from './modules/receipts/routes';
+import { reviewCheckRoutes, reviewRoutes } from './modules/review/routes';
 import { clientRoutes, invitationRoutes, memberRoutes } from './modules/members/routes';
 import { authRoutes } from './modules/auth/routes';
 import { billingRoutes } from './modules/billing/routes';
@@ -192,6 +193,8 @@ export async function buildApp(env: Env, dependencies: AppDependencies = {}) {
   });
   await app.register(invitationRoutes, { prefix: `${API_PREFIX}/invitations` });
   await app.register(clientRoutes, { prefix: `${API_PREFIX}/clients` });
+  await app.register(reviewRoutes, { prefix: `${API_PREFIX}/clients/review` });
+  await app.register(reviewCheckRoutes, { prefix: `${API_PREFIX}/businesses/:businessId/review` });
   await app.register(assistantRoutes, {
     prefix: `${API_PREFIX}/businesses/:businessId/assistant`,
     model: assistantModel,
