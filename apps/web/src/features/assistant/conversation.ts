@@ -5,9 +5,12 @@ import {
   type AssistantAction,
   type AssistantChatRequest,
   type AssistantTurn,
+  receiptNote,
+  receiptOutcome,
 } from '@montra/shared';
 import { streamAnswer } from '../../api/assistant';
-import { ApiError } from '../../api/client';
+import { ApiError, errorMessage } from '../../api/client';
+import { prepareReceipt, ReceiptFileError, uploadReceipt } from '../../api/receipts';
 import {
   matchIntent,
   useAssistantStore,
@@ -52,7 +55,7 @@ export function describeAction(action: AssistantAction): string {
         .join('; ');
     case 'add_transaction': {
       const t = action.transaction;
-      return `add ${t.type.toLowerCase()} "${t.description}" (${t.category}) of ${units(t.amountCents)} on ${t.date}`;
+      return `add ${t.type.toLowerCase()} "${t.description}" (${t.category}) of ${units(t.amountCents)} on ${t.date}${action.receiptId ? ` with receipt ${action.receiptId}` : ''}`;
     }
     case 'update_transaction':
       return `edit transaction "${action.target.description}" (${action.target.date}): ${JSON.stringify(action.changes)}`;
@@ -74,7 +77,7 @@ export function describeAction(action: AssistantAction): string {
 
 /** A note the app adds to earlier answers for the model (see historyFor), on a line of its own. */
 const NOTE =
-  /^[ \t]*\[(?:Chart shown|Change (?:proposed, not applied|being applied|applied|dismissed|failed)):[^\n]*\][ \t]*$/gm;
+  /^[ \t]*\[(?:Chart shown|Receipt added|Change (?:proposed, not applied|being applied|applied|dismissed|failed)):[^\n]*\][ \t]*$/gm;
 
 /**
  * An answer without the notes the model sometimes copies from earlier turns
@@ -114,6 +117,7 @@ export function historyFor(
       if (text) turns.push({ role: 'assistant', text });
     } else {
       const notes = [
+        ...(message.receipt ? [message.receipt.note] : []),
         ...message.charts.map((c) => `[Chart shown: ${c.chart.title}]`),
         ...message.proposals.map((p) => `[${OUTCOME[p.status]}: ${describeAction(p.action)}]`),
       ];
@@ -205,6 +209,104 @@ export function askAssistant({
       // A stopped answer was already ended by stopAssistant.
       if (!controller.signal.aborted) finish(id, failure, failures);
     });
+  return id;
+}
+
+/** What the reader is told after a receipt is read, in their language. */
+export interface ReceiptMessages {
+  read: string;
+  missing: string;
+  otherCurrency: (theirs: string, ours: string) => string;
+  unreadable: string;
+  unavailable: string;
+  disabled: string;
+  wrongType: string;
+  tooLarge: string;
+  badImage: string;
+  failed: string;
+}
+
+/**
+ * A receipt added in the conversation: kept and read by the API as on the
+ * transaction form, then answered with an "add this transaction" change to
+ * apply (the receipt attached), or with what is missing, which the reader
+ * can then give the model in words.
+ */
+export function addReceipt({
+  businessId,
+  file,
+  question,
+  preview,
+  currency,
+  language,
+  texts,
+}: {
+  businessId: string;
+  file: File;
+  question: string;
+  preview: string;
+  currency: string;
+  language: AssistantChatRequest['language'];
+  texts: ReceiptMessages;
+}): string {
+  const store = useAssistantStore.getState();
+  const id = store.askReceipt(businessId, question, preview);
+  const controller = new AbortController();
+  controllers.set(id, controller);
+  const say = (text: string) =>
+    useAssistantStore.getState().receive(id, { type: 'text', delta: text });
+
+  void (async () => {
+    try {
+      const prepared = await prepareReceipt(file);
+      const { receiptId, suggestion, unread } = await uploadReceipt(
+        businessId,
+        prepared,
+        language,
+        controller.signal,
+      );
+      if (controller.signal.aborted) return;
+      const response = { receiptId, suggestion, unread };
+      useAssistantStore
+        .getState()
+        .setReceipt(id, { id: receiptId, note: receiptNote(receiptId, response) });
+      const outcome = receiptOutcome(response, currency);
+      if (outcome.kind === 'ready') {
+        say(texts.read);
+        useAssistantStore.getState().receive(id, {
+          type: 'action',
+          id: `${id}-receipt`,
+          action: { kind: 'add_transaction', transaction: outcome.transaction, receiptId },
+        });
+      } else if (outcome.kind === 'otherCurrency') {
+        say(texts.otherCurrency(outcome.currency, currency));
+      } else if (outcome.kind === 'missing') {
+        say(texts.missing);
+      } else {
+        say(
+          outcome.reason === 'DISABLED'
+            ? texts.disabled
+            : outcome.reason === 'UNREADABLE'
+              ? texts.unreadable
+              : texts.unavailable,
+        );
+      }
+      useAssistantStore.getState().endAi(id, 'done');
+    } catch (err) {
+      if (controller.signal.aborted) return;
+      useAssistantStore
+        .getState()
+        .endAi(
+          id,
+          'failed',
+          err instanceof ReceiptFileError
+            ? { type: texts.wrongType, size: texts.tooLarge, image: texts.badImage }[err.reason]
+            : errorMessage(err, texts.failed),
+        );
+    } finally {
+      controllers.delete(id);
+    }
+  })();
   return id;
 }
 

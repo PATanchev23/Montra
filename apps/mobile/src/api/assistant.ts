@@ -50,11 +50,14 @@ const OUTCOME: Record<ProposalStatus, string> = {
 };
 
 export type Turn =
-  | { id: string; role: 'user'; text: string }
+  /** `receipt`: a receipt photo the reader added, to show. */
+  | { id: string; role: 'user'; text: string; receipt?: string }
   | {
       id: string;
       role: 'assistant';
       text: string;
+      /** The note that tells the model about a receipt this answer read. */
+      receiptNote?: string;
       charts: { id: string; chart: AssistantChart }[];
       proposals: Proposal[];
       step: AssistantStep | null;
@@ -71,6 +74,7 @@ export function historyFor(turns: Turn[]): AssistantTurn[] {
     else {
       const text = [
         turn.text.trim(),
+        ...(turn.receiptNote ? [turn.receiptNote] : []),
         ...turn.charts.map((c) => `[Chart shown: ${c.chart.title}]`),
         ...turn.proposals.map((p) => `[${OUTCOME[p.status]}: ${describeAction(p.action)}]`),
       ]

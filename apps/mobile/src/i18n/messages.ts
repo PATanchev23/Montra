@@ -250,6 +250,7 @@ const en = {
       recommending: 'Working out suggested limits',
       proposing: 'Reading your figures',
       charting: 'Drawing the chart',
+      receipt: 'Reading the receipt',
     },
     placeholder: 'Ask about your cash…',
     send: 'Send',
@@ -257,6 +258,25 @@ const en = {
     stopped: 'Stopped.',
     note: 'AI answers from your figures and can be wrong.',
     noteAct: 'AI answers from your figures and can be wrong. Changes always wait for you.',
+    receipt: {
+      add: 'Add a receipt',
+      question: 'Add this receipt',
+      camera: 'Take a photo',
+      library: 'Choose a photo',
+      cancel: 'Cancel',
+      read: 'Here’s what I read from the receipt. Check it, then apply it: the receipt is kept with the transaction.',
+      missing:
+        'I couldn’t read everything on this receipt. Tell me what’s missing (the amount, date, shop or category) and I’ll prepare it with the receipt kept on it.',
+      otherCurrency: (theirs: string, ours: string) =>
+        `The receipt is in ${theirs}, and your books are in ${ours}. Tell me the amount in ${ours} and I’ll prepare it with the receipt kept on it.`,
+      unreadable:
+        'I couldn’t read this receipt. Try a sharper photo, or tell me the details and I’ll prepare it.',
+      unavailable:
+        'I couldn’t read the receipt just now. Tell me the details and I’ll prepare it, or add it again in a moment.',
+      disabled: 'Receipts can’t be read yet. Add it from Transactions and fill in the details.',
+      denied: 'Allow Montra to use the camera or photos in Settings to add a receipt.',
+      failed: 'The receipt couldn’t be added. Try again.',
+    },
     off: 'Ask Montra isn’t switched on yet',
     offBody:
       'It answers once the AI assistant is turned on for Montra. Until then it’s on the web.',
@@ -310,6 +330,8 @@ const en = {
       notSet: 'Not set',
       scenario: 'Save a scenario',
       onWeb: 'Scenarios are saved in Montra on the web.',
+      receipt: 'Receipt',
+      kept: 'Kept with it',
     },
   },
   notify: {
@@ -573,6 +595,7 @@ const bg: Messages = {
       recommending: 'Изчислявам препоръчани лимити',
       proposing: 'Чета цифрите ви',
       charting: 'Чертая графиката',
+      receipt: 'Чета бележката',
     },
     placeholder: 'Попитайте за парите си…',
     send: 'Изпрати',
@@ -580,6 +603,27 @@ const bg: Messages = {
     stopped: 'Спряно.',
     note: 'AI отговаря по вашите цифри и може да греши.',
     noteAct: 'AI отговаря по вашите цифри и може да греши. Промените винаги чакат вас.',
+    receipt: {
+      add: 'Добави бележка',
+      question: 'Добави тази бележка',
+      camera: 'Снимай',
+      library: 'Избери снимка',
+      cancel: 'Отказ',
+      read: 'Ето какво прочетох от бележката. Проверете и приложете: бележката се запазва с транзакцията.',
+      missing:
+        'Не успях да прочета всичко от бележката. Кажете ми какво липсва (сумата, датата, магазина или категорията) и ще я подготвя с бележката към нея.',
+      otherCurrency: (theirs: string, ours: string) =>
+        `Бележката е в ${theirs}, а счетоводството ви е в ${ours}. Кажете ми сумата в ${ours} и ще я подготвя с бележката към нея.`,
+      unreadable:
+        'Не успях да прочета бележката. Опитайте с по-ясна снимка или ми кажете данните и ще я подготвя.',
+      unavailable:
+        'Не успях да прочета бележката сега. Кажете ми данните и ще я подготвя или я добавете отново след малко.',
+      disabled:
+        'Бележките още не могат да се четат. Добавете я от „Транзакции“ и попълнете данните.',
+      denied:
+        'Разрешете на Montra достъп до камерата или снимките от Настройки, за да добавите бележка.',
+      failed: 'Бележката не може да се добави. Опитайте отново.',
+    },
     off: '„Попитай Montra“ още не е включено',
     offBody: 'Ще отговаря, щом AI асистентът бъде включен за Montra. Дотогава е в уеб.',
     errors: {
@@ -632,6 +676,8 @@ const bg: Messages = {
       notSet: 'Не е зададено',
       scenario: 'Запазване на сценарий',
       onWeb: 'Сценариите се запазват в Montra в уеб.',
+      receipt: 'Бележка',
+      kept: 'Запазва се с нея',
     },
   },
   notify: {

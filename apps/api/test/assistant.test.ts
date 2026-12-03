@@ -467,6 +467,50 @@ describe('assistant API', () => {
     expect(await db.transaction.count({ where: { businessId: business.id } })).toBe(2);
   });
 
+  it('keeps a receipt from the conversation with a proposed transaction', async () => {
+    const proposal = (receiptId: string | null) => ({
+      name: 'propose_new_transaction',
+      args: {
+        type: 'EXPENSE',
+        amount: 42.6,
+        description: 'Office Depot',
+        category: 'Supplies',
+        date: today,
+        receiptId,
+      },
+    });
+    const { app } = await setUp([
+      { calls: [proposal('rcpt_from_chat'), proposal(null)] },
+      { text: 'Ready to add.' },
+    ]);
+
+    const { actions } = await ask(app, owner.token, 'The receipt is from Office Depot, add it');
+
+    expect(actions.map((a) => a.action)).toEqual([
+      {
+        kind: 'add_transaction',
+        transaction: {
+          type: 'EXPENSE',
+          amountCents: 4260,
+          description: 'Office Depot',
+          category: 'Supplies',
+          date: today,
+        },
+        receiptId: 'rcpt_from_chat',
+      },
+      {
+        kind: 'add_transaction',
+        transaction: {
+          type: 'EXPENSE',
+          amountCents: 4260,
+          description: 'Office Depot',
+          category: 'Supplies',
+          date: today,
+        },
+      },
+    ]);
+  });
+
   it('shows which transaction a deletion is about, and refuses one from another business', async () => {
     // The script is read as the model is called, so later rounds can use ids made after setUp.
     const rounds: Round[] = [];

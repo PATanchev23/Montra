@@ -333,7 +333,13 @@ export default function AddTransaction() {
             placeholderTextColor={c.faint}
             keyboardType="decimal-pad"
             accessibilityLabel={`${a.amount}, ${currency}`}
-            style={[type.balance, tabular, styles.amountInput, { color: c.ink }]}
+            style={[
+              type.balance,
+              tabular,
+              styles.amountInput,
+              amountSize(amount),
+              { color: c.ink },
+            ]}
           />
           {errors.amount && (
             <Text variant="footnote" tone="negative" align="center">
@@ -362,6 +368,9 @@ export default function AddTransaction() {
             accessibilityLabel={a.description}
             returnKeyType="next"
             onSubmitEditing={() => categoryRef.current?.focus()}
+            multiline
+            scrollEnabled={false}
+            submitBehavior="submit"
             maxLength={200}
             {...field('description')}
           />
@@ -381,6 +390,9 @@ export default function AddTransaction() {
             placeholderTextColor={c.muted}
             accessibilityLabel={a.category}
             returnKeyType="done"
+            multiline
+            scrollEnabled={false}
+            submitBehavior="blurAndSubmit"
             maxLength={60}
             {...field('category')}
           />
@@ -415,7 +427,7 @@ export default function AddTransaction() {
           )}
 
           <View style={[styles.dateRow, { backgroundColor: c.surface, borderColor: c.line }]}>
-            <Text variant="body" tone="muted">
+            <Text variant="body" tone="muted" style={styles.dateLabel}>
               {a.date}
             </Text>
             {Platform.OS === 'ios' ? (
@@ -435,8 +447,9 @@ export default function AddTransaction() {
                 hitSlop={8}
                 accessibilityRole="button"
                 accessibilityLabel={a.date}
+                style={styles.dateValue}
               >
-                <Text variant="body" numeric>
+                <Text variant="body" numeric align="right" numberOfLines={2}>
                   {f.fullDate(date)}
                 </Text>
               </Press>
@@ -469,6 +482,14 @@ export default function AddTransaction() {
       </ScrollView>
     </>
   );
+}
+
+/** The amount's size: the full figure size for an everyday total, smaller as it gets longer. */
+function amountSize(amount: string) {
+  const fits = 8;
+  if (amount.length <= fits) return null;
+  const fontSize = Math.max(30, Math.floor((type.balance.fontSize * fits) / amount.length));
+  return { fontSize, lineHeight: type.balance.lineHeight, letterSpacing: -fontSize * 0.036 };
 }
 
 const styles = StyleSheet.create({
@@ -510,6 +531,10 @@ const styles = StyleSheet.create({
   input: {
     minHeight: 54,
     paddingHorizontal: space.lg,
+    // One line sits in the middle of the box; more lines grow it.
+    paddingTop: 16,
+    paddingBottom: 16,
+    textAlignVertical: 'top',
     borderWidth: 1,
     borderRadius: radius.field,
     ...type.body,
@@ -533,6 +558,8 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: space.md,
   },
+  dateLabel: { flexShrink: 0 },
+  dateValue: { flexShrink: 1 },
   save: {
     minHeight: 54,
     borderRadius: radius.pill,

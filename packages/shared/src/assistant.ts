@@ -3,6 +3,7 @@ import { cashSettingsRequestSchema, scenarioRuleSchema } from './finance';
 import {
   amountCentsSchema,
   createTransactionRequestSchema,
+  receiptIdSchema,
   transactionCategorySchema,
   transactionDateSchema,
   transactionTypeSchema,
@@ -109,6 +110,8 @@ export const assistantActionSchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('add_transaction'),
     transaction: createTransactionRequestSchema.omit({ currency: true }),
+    /** A receipt the reader added in the conversation, kept with the transaction. */
+    receiptId: receiptIdSchema.optional(),
   }),
   z.object({
     kind: z.literal('update_transaction'),
@@ -217,6 +220,8 @@ export const ASSISTANT_STEPS = [
   'recommending',
   'proposing',
   'charting',
+  /** Reading a receipt the reader added (the app's own step; the server never sends it). */
+  'receipt',
 ] as const;
 export const assistantStepSchema = z.enum(ASSISTANT_STEPS);
 export type AssistantStep = z.infer<typeof assistantStepSchema>;

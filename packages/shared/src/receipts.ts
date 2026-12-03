@@ -58,3 +58,65 @@ export const receiptUploadResponseSchema = z.object({
   unread: z.enum(RECEIPT_UNREAD_REASONS).nullable(),
 });
 export type ReceiptUploadResponse = z.infer<typeof receiptUploadResponseSchema>;
+
+/** What a read receipt becomes in a conversation with Ask Montra. */
+export type ReceiptOutcome =
+  /** Everything needed: offered as a transaction to apply, with the receipt. */
+  | {
+      kind: 'ready';
+      transaction: {
+        type: 'INCOME' | 'EXPENSE';
+        amountCents: number;
+        description: string;
+        category: string;
+        date: string;
+      };
+    }
+  /** The total is in another currency than the books. */
+  | { kind: 'otherCurrency'; currency: string }
+  /** Read, but something the transaction needs is missing. */
+  | { kind: 'missing' }
+  /** Kept, but not read. */
+  | { kind: 'unread'; reason: (typeof RECEIPT_UNREAD_REASONS)[number] };
+
+export function receiptOutcome(
+  { suggestion: s, unread }: ReceiptUploadResponse,
+  currency: string,
+): ReceiptOutcome {
+  if (!s) return { kind: 'unread', reason: unread ?? 'UNAVAILABLE' };
+  if (s.amountCents !== null && s.description && s.category && s.date) {
+    return {
+      kind: 'ready',
+      transaction: {
+        type: s.type,
+        amountCents: s.amountCents,
+        description: s.description,
+        category: s.category,
+        date: s.date,
+      },
+    };
+  }
+  if (s.amountCents === null && s.currency && s.currency !== currency) {
+    return { kind: 'otherCurrency', currency: s.currency };
+  }
+  return { kind: 'missing' };
+}
+
+/**
+ * What was read off a receipt, for the model in later turns (in English, like
+ * its instructions), so it can propose the transaction with the receipt.
+ */
+export function receiptNote(receiptId: string, { suggestion: s }: ReceiptUploadResponse): string {
+  const read = s
+    ? [
+        s.type.toLowerCase(),
+        s.amountCents !== null
+          ? (s.amountCents / 100).toFixed(2)
+          : `amount not read${s.currency ? ` (the receipt is in ${s.currency})` : ''}`,
+        s.description ? `"${s.description}"` : 'no description',
+        s.category ?? 'no category',
+        s.date ?? 'no date',
+      ].join(', ')
+    : 'nothing could be read';
+  return `[Receipt added: receiptId ${receiptId}; read as ${read}]`;
+}

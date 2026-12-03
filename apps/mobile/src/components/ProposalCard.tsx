@@ -173,6 +173,7 @@ function useLines(action: AssistantAction, businessId: string, currency: string)
         { label: p.type, after: kind(t.type) },
         { label: p.category, after: t.category },
         { label: p.date, after: f.dayMonth(t.date) },
+        ...(action.receiptId ? [{ label: p.receipt, after: p.kept }] : []),
       ];
     }
     case 'update_transaction': {

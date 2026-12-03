@@ -185,6 +185,10 @@ export const PROPOSE_TOOLS: FunctionTool[] = [
     description: { type: 'string' },
     category: { type: 'string', description: 'Prefer a category the business already uses.' },
     date: { type: 'string', description: 'YYYY-MM-DD' },
+    receiptId: nullable('string', {
+      description:
+        'The receiptId of a receipt the reader added in this conversation (from a [Receipt added] note), so it is kept with the transaction; null when there is none.',
+    }),
   }),
   fn(
     'propose_transaction_update',
@@ -469,6 +473,8 @@ export async function runTool(
             category: args.category,
             date: args.date,
           },
+          ...(typeof args.receiptId === 'string' &&
+            args.receiptId.trim() !== '' && { receiptId: args.receiptId.trim() }),
         });
 
       case 'propose_transaction_update': {

@@ -10,7 +10,7 @@ import { Text } from './Text';
 
 /** Notes the app adds to earlier answers for the model ("[Chart shown: …]"); the reader never sees them. */
 const NOTE =
-  /^[ \t]*\[(?:Chart shown|Change (?:proposed, not applied|being applied|applied|dismissed|failed)):[^\n]*\][ \t]*$/gm;
+  /^[ \t]*\[(?:Chart shown|Receipt added|Change (?:proposed, not applied|being applied|applied|dismissed|failed)):[^\n]*\][ \t]*$/gm;
 export const withoutNotes = (text: string) =>
   text
     .replace(NOTE, '')

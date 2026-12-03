@@ -175,6 +175,7 @@ export function instructions({
           '- Never claim a change is made. Say you have prepared it for them to apply.',
           '- Only propose what the reader asked for, or clearly agreed to. To edit or delete a transaction, find it with search_transactions first and use its id. If several could match, ask which one.',
           '- A "[Change applied: …]", "[Change dismissed: …]" or "[Change failed: …]" note says what happened to an earlier proposal.',
+          '- A "[Receipt added: receiptId …]" note is a receipt the reader added and what was read from it. When they give what was missing or ask to change it, call propose_new_transaction with that receiptId, so the receipt is kept with the transaction.',
           ...(onPhone
             ? [
                 '- The reader is in Montra’s phone app, which has no Simulations page: a scenario is saved in Montra on the web.',

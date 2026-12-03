@@ -123,6 +123,7 @@ export const assistantMessages = defineMessages(
         recommending: 'Working out suggested limits',
         proposing: 'Preparing the change',
         charting: 'Drawing the chart',
+        receipt: 'Reading the receipt',
       },
       standIn: 'The AI assistant isn’t available right now, so here is the built-in answer.',
       empty: 'I couldn’t put an answer together. Try asking another way.',
@@ -207,6 +208,28 @@ export const assistantMessages = defineMessages(
     },
     stopped: 'Stopped.',
     you: 'You',
+    receipt: {
+      add: 'Add a receipt',
+      question: 'Add this receipt',
+      pdf: 'PDF receipt',
+      attached: 'Receipt',
+      kept: 'Kept with it',
+      read: 'Here’s what I read from the receipt. Check it, then apply it: the receipt is kept with the transaction.',
+      missing:
+        'I couldn’t read everything on this receipt. Tell me what’s missing (the amount, date, shop or category) and I’ll prepare the transaction with the receipt kept on it.',
+      otherCurrency: (theirs: string, ours: string) =>
+        `The receipt is in ${theirs}, and your books are in ${ours}. Tell me the amount in ${ours} and I’ll prepare the transaction with the receipt kept on it.`,
+      unreadable:
+        'I couldn’t read this receipt. Try a sharper photo, or tell me the details and I’ll prepare the transaction with it.',
+      unavailable:
+        'I couldn’t read the receipt just now. Tell me the details and I’ll prepare the transaction with it, or add it again in a moment.',
+      disabled:
+        'Receipts can’t be read here yet. Add it from New transaction and fill in the details.',
+      wrongType: 'That isn’t a photo or a PDF. Choose a photo or a PDF of the receipt.',
+      tooLarge: 'That file is too large. Use a photo, or a PDF under 3 MB.',
+      badImage: 'That photo couldn’t be opened. Try a JPEG or PNG.',
+      failed: 'The receipt couldn’t be added. Try again.',
+    },
   },
   {
     name: 'Попитай Montra',
@@ -329,6 +352,7 @@ export const assistantMessages = defineMessages(
         recommending: 'Изчислявам препоръчани лимити',
         proposing: 'Подготвям промяната',
         charting: 'Чертая графиката',
+        receipt: 'Чета бележката',
       },
       standIn: 'AI асистентът не е достъпен в момента, затова ето вградения отговор.',
       empty: 'Не успях да съставя отговор. Опитайте да попитате по друг начин.',
@@ -414,5 +438,27 @@ export const assistantMessages = defineMessages(
     },
     stopped: 'Спряно.',
     you: 'Вие',
+    receipt: {
+      add: 'Добави бележка',
+      question: 'Добави тази бележка',
+      pdf: 'Бележка в PDF',
+      attached: 'Бележка',
+      kept: 'Запазва се с нея',
+      read: 'Ето какво прочетох от бележката. Проверете и приложете: бележката се запазва с транзакцията.',
+      missing:
+        'Не успях да прочета всичко от бележката. Кажете ми какво липсва (сумата, датата, магазина или категорията) и ще подготвя транзакцията с бележката към нея.',
+      otherCurrency: (theirs: string, ours: string) =>
+        `Бележката е в ${theirs}, а счетоводството ви е в ${ours}. Кажете ми сумата в ${ours} и ще подготвя транзакцията с бележката към нея.`,
+      unreadable:
+        'Не успях да прочета бележката. Опитайте с по-ясна снимка или ми кажете данните и ще подготвя транзакцията с нея.',
+      unavailable:
+        'Не успях да прочета бележката сега. Кажете ми данните и ще подготвя транзакцията с нея или я добавете отново след малко.',
+      disabled:
+        'Бележките още не могат да се четат тук. Добавете я от „Нова транзакция“ и попълнете данните.',
+      wrongType: 'Това не е снимка или PDF. Изберете снимка или PDF на бележката.',
+      tooLarge: 'Файлът е твърде голям. Използвайте снимка или PDF до 3 MB.',
+      badImage: 'Снимката не може да се отвори. Опитайте с JPEG или PNG.',
+      failed: 'Бележката не може да се добави. Опитайте отново.',
+    },
   },
 );

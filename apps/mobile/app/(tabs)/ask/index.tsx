@@ -1,8 +1,15 @@
-import { ASSISTANT_ERROR_CODES, ASSISTANT_QUESTION_MAX } from '@montra/shared';
+import {
+  ASSISTANT_ERROR_CODES,
+  ASSISTANT_QUESTION_MAX,
+  receiptNote,
+  receiptOutcome,
+} from '@montra/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
+  Alert,
+  Image,
   Keyboard,
   KeyboardAvoidingView,
   Platform,
@@ -25,6 +32,7 @@ import {
 } from '../../../src/api/assistant';
 import { applyAction } from '../../../src/api/apply';
 import { errorText } from '../../../src/api/client';
+import { pickReceipt, uploadReceipt, type ReceiptSource } from '../../../src/api/receipts';
 import { AskChart } from '../../../src/components/AskChart';
 import { Icon } from '../../../src/components/Icon';
 import { Press } from '../../../src/components/Pressable';
@@ -164,6 +172,97 @@ export default function Ask() {
       });
   };
 
+  /** A receipt photo, read by Montra, answered with a transaction to apply (receipt attached). */
+  const addReceipt = async (source: ReceiptSource) => {
+    const r = a.receipt;
+    let photo: Awaited<ReturnType<typeof pickReceipt>>;
+    try {
+      photo = await pickReceipt(source);
+    } catch {
+      Alert.alert(r.add, r.failed);
+      return;
+    }
+    if (photo === 'denied') {
+      Alert.alert(r.add, r.denied);
+      return;
+    }
+    if (!photo) return;
+    const id = nextId();
+    setTurns((all) => [
+      ...all,
+      { id: nextId(), role: 'user', text: r.question, receipt: photo.uri },
+      {
+        id,
+        role: 'assistant',
+        text: '',
+        charts: [],
+        proposals: [],
+        step: 'receipt',
+        state: 'answering',
+      },
+    ]);
+    const stop = new AbortController();
+    controller.current = stop;
+    try {
+      const response = await uploadReceipt(businessId, photo, language);
+      if (stop.signal.aborted) return;
+      const outcome = receiptOutcome(response, currency);
+      const text =
+        outcome.kind === 'ready'
+          ? r.read
+          : outcome.kind === 'otherCurrency'
+            ? r.otherCurrency(outcome.currency, currency)
+            : outcome.kind === 'missing'
+              ? r.missing
+              : outcome.reason === 'DISABLED'
+                ? r.disabled
+                : outcome.reason === 'UNREADABLE'
+                  ? r.unreadable
+                  : r.unavailable;
+      update(id, (x) => ({
+        ...x,
+        text,
+        receiptNote: receiptNote(response.receiptId, response),
+        proposals:
+          outcome.kind === 'ready'
+            ? [
+                {
+                  id: `${id}-receipt`,
+                  action: {
+                    kind: 'add_transaction',
+                    transaction: outcome.transaction,
+                    receiptId: response.receiptId,
+                  },
+                  status: 'pending',
+                },
+              ]
+            : [],
+        step: null,
+        state: 'done',
+      }));
+      AccessibilityInfo.announceForAccessibility(text);
+    } catch (error) {
+      if (stop.signal.aborted) return;
+      update(id, (x) => ({
+        ...x,
+        step: null,
+        state: 'failed',
+        failure: errorText(error) || r.failed,
+      }));
+    }
+  };
+
+  const chooseReceipt = () => {
+    if (answering) return;
+    // The browser has one file picker; a phone asks which.
+    if (Platform.OS === 'web') return void addReceipt('library');
+    Alert.alert(a.receipt.add, undefined, [
+      { text: a.receipt.camera, onPress: () => void addReceipt('camera') },
+      { text: a.receipt.library, onPress: () => void addReceipt('library') },
+      { text: a.receipt.cancel, style: 'cancel' },
+    ]);
+  };
+
   const stopAnswer = () => {
     controller.current?.abort();
     setTurns((all) =>
@@ -283,9 +382,19 @@ export default function Ask() {
                   <Animated.View
                     key={turn.id}
                     entering={FadeInDown.duration(220)}
-                    style={[styles.question, { backgroundColor: c.hover }]}
+                    style={styles.asked}
                   >
-                    <Text>{turn.text}</Text>
+                    {turn.receipt && (
+                      <Image
+                        source={{ uri: turn.receipt }}
+                        style={[styles.receipt, { backgroundColor: c.sunken, borderColor: c.line }]}
+                        accessibilityLabel={a.receipt.question}
+                        accessibilityIgnoresInvertColors
+                      />
+                    )}
+                    <View style={[styles.question, { backgroundColor: c.hover }]}>
+                      <Text>{turn.text}</Text>
+                    </View>
                   </Animated.View>
                 ) : (
                   <AnswerView
@@ -304,7 +413,27 @@ export default function Ask() {
 
         {!off && (
           <View style={[styles.composer, { backgroundColor: c.canvas }]}>
-            <View style={[styles.field, { backgroundColor: c.raised, borderColor: c.lineStrong }]}>
+            <View
+              style={[
+                styles.field,
+                { backgroundColor: c.raised, borderColor: c.lineStrong },
+                canAct && styles.fieldWithReceipt,
+              ]}
+            >
+              {canAct && (
+                <Press
+                  haptic
+                  onPress={chooseReceipt}
+                  disabled={answering}
+                  hitSlop={6}
+                  accessibilityRole="button"
+                  accessibilityLabel={a.receipt.add}
+                  accessibilityState={{ disabled: answering }}
+                  style={[styles.sendButton, { opacity: answering ? 0.4 : 1 }]}
+                >
+                  <Icon name="receipt" size={18} color={c.ink} />
+                </Press>
+              )}
               <TextInput
                 value={draft}
                 onChangeText={setDraft}
@@ -450,9 +579,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: space.md,
   },
+  asked: { alignSelf: 'flex-end', alignItems: 'flex-end', maxWidth: '86%', gap: 6 },
+  receipt: {
+    width: 132,
+    height: 176,
+    borderRadius: 16,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
   question: {
-    alignSelf: 'flex-end',
-    maxWidth: '86%',
     borderRadius: 20,
     borderBottomRightRadius: 6,
     paddingHorizontal: space.lg,
@@ -471,6 +605,7 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     gap: space.sm,
   },
+  fieldWithReceipt: { paddingLeft: 6 },
   input: { flex: 1, maxHeight: 120, paddingTop: 7, paddingBottom: 7 },
   sendButton: {
     width: 34,

@@ -330,6 +330,67 @@ describe('Ask Montra with the language model', () => {
     ]);
   });
 
+  it('adds a transaction from a receipt in the conversation, with the receipt kept on it', async () => {
+    const api = ledgerServer({
+      transactions: shop(),
+      receiptSuggestion: {
+        type: 'EXPENSE',
+        amountCents: 4_260,
+        description: 'Office Depot, printer paper',
+        category: 'Supplies',
+        date: '2026-11-08',
+        currency: 'EUR',
+      },
+      assistant: { answer: () => [{ type: 'text', delta: 'Done.' }, { type: 'done' }] },
+    });
+    renderTransactions('/settings', topBar);
+    const { u, panel } = await openPanel();
+
+    const pdf = new File(['%PDF-1.4 receipt'], 'receipt.pdf', { type: 'application/pdf' });
+    expect(within(panel).getByRole('button', { name: 'Add a receipt' })).toBeInTheDocument();
+    await u.upload(panel.querySelector<HTMLInputElement>('input[type=file]')!, pdf);
+
+    expect(within(panel).getByText('Add this receipt')).toBeInTheDocument();
+    const card = await within(panel).findByRole('region', {
+      name: 'Proposed change: Add a transaction',
+    });
+    expect(within(card).getByText('Office Depot, printer paper')).toBeInTheDocument();
+    expect(within(card).getByText('Kept with it')).toBeInTheDocument();
+    // The receipt was read, not yet saved as a transaction.
+    expect(api.bodies('POST', /\/receipts$/)).toHaveLength(1);
+    expect(api.bodies('POST', /\/transactions$/)).toEqual([]);
+
+    await u.click(within(card).getByRole('button', { name: 'Apply' }));
+    expect(await within(card).findByText('Applied')).toBeInTheDocument();
+    expect(api.bodies('POST', /\/transactions$/)).toEqual([
+      {
+        type: 'EXPENSE',
+        amountCents: 4_260,
+        description: 'Office Depot, printer paper',
+        category: 'Supplies',
+        date: '2026-11-08',
+        receiptId: 'rcpt-1',
+      },
+    ]);
+
+    // The model hears about the receipt, so a correction can keep it attached.
+    await u.type(within(panel).getByRole('textbox', { name: 'Ask a question' }), 'Thanks{Enter}');
+    await within(panel).findByText('Done.');
+    const history = chats(api)[0]!
+      .messages.map((turn) => turn.text)
+      .join('\n');
+    expect(history).toContain('[Receipt added: receiptId rcpt-1;');
+    expect(history).toContain('[Change applied: add expense "Office Depot, printer paper"');
+  });
+
+  it('offers no receipt button to a viewer', async () => {
+    ledgerServer({ transactions: shop(), role: 'VIEWER', assistant: { answer: () => [] } });
+    renderTransactions('/settings', topBar);
+    const { panel } = await openPanel();
+    await within(panel).findByPlaceholderText('Ask anything, or ask for a change…');
+    expect(within(panel).queryByRole('button', { name: 'Add a receipt' })).not.toBeInTheDocument();
+  });
+
   it('saves a proposed scenario for the Simulations page', async () => {
     ledgerServer({
       transactions: shop(),

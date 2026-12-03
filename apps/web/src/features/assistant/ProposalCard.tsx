@@ -100,7 +100,10 @@ function useApply(businessId: string) {
         return;
       }
       case 'add_transaction':
-        await createTransaction.mutateAsync(action.transaction);
+        await createTransaction.mutateAsync({
+          ...action.transaction,
+          ...(action.receiptId && { receiptId: action.receiptId }),
+        });
         return;
       case 'update_transaction':
         await updateTransaction.mutateAsync({ id: action.target.id, changes: action.changes });
@@ -157,10 +160,9 @@ function ruleLines(rule: ScenarioRule, m: M, fmt: (cents: number) => string): st
 function Row({ label, from, to }: { label: string; from?: string; to: string }) {
   return (
     <div className="flex items-baseline justify-between gap-3 py-1.5">
-      <dt className="min-w-0 truncate text-body-sm text-ink-2" title={label}>
-        {label}
-      </dt>
-      <dd className="tabular shrink-0 text-right text-body-sm text-ink">
+      <dt className="shrink-0 text-body-sm text-ink-2">{label}</dt>
+      {/* A long description (from a receipt, say) wraps under itself, inside the card. */}
+      <dd className="tabular min-w-0 text-right text-body-sm break-words text-ink">
         {from !== undefined && (
           <>
             <span className="text-muted line-through decoration-1">{from}</span>
@@ -215,6 +217,7 @@ function Details({
             to={fmt(t.type === 'EXPENSE' ? -t.amountCents : t.amountCents)}
           />
           <Row label={type(t.type)} to={`${t.category} · ${formatDate(t.date)}`} />
+          {action.receiptId && <Row label={m.receipt.attached} to={m.receipt.kept} />}
         </dl>
       );
     }

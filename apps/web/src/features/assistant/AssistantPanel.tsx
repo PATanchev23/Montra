@@ -1,4 +1,4 @@
-import { ArrowUp, ArrowUpRight, Square, SquarePen, X } from 'lucide-react';
+import { ArrowUp, ArrowUpRight, FileText, Receipt, Square, SquarePen, X } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Dialog } from 'radix-ui';
 import {
@@ -28,7 +28,7 @@ import { useCurrentMembership, useSignedInUser } from '../auth/currentUser';
 import { useUiStore } from '../../stores/ui';
 import { AiAnswerView } from './AiAnswer';
 import { Answer } from './answers';
-import { askAssistant, historyFor, stopAssistant } from './conversation';
+import { addReceipt, askAssistant, historyFor, stopAssistant } from './conversation';
 import { assistantMessages } from './messages';
 import { PulseMark, type PulseMood } from './PulseMark';
 import { replyText } from './replies';
@@ -153,7 +153,11 @@ function AssistantPanel({ beside, onClose }: { beside: boolean; onClose: () => v
   const [scrolled, setScrolled] = useState(false);
 
   // With the model switched on, free text goes to it; until that is known, built-in replies.
-  const ai = useAssistantStatus(business.id).data?.enabled === true;
+  const assistant = useAssistantStatus(business.id).data;
+  const ai = assistant?.enabled === true;
+  // Only someone who keeps the books can add a transaction from a receipt.
+  const receipts = ai && assistant?.canAct === true;
+  const receiptInput = useRef<HTMLInputElement>(null);
   const language = useUiStore((s) => s.language);
 
   const locals = messages.filter(
@@ -247,6 +251,20 @@ function AssistantPanel({ beside, onClose }: { beside: boolean; onClose: () => v
       failures: { ...m.ai.errors, empty: m.ai.empty },
     });
     clearDraft();
+  };
+
+  /** A receipt added in the conversation: read, then offered as a transaction to apply. */
+  const sendReceipt = (file: File) => {
+    if (busy) return;
+    addReceipt({
+      businessId: business.id,
+      file,
+      question: m.receipt.question,
+      preview: file.type === 'application/pdf' ? 'pdf' : URL.createObjectURL(file),
+      currency: business.currency,
+      language,
+      texts: m.receipt,
+    });
   };
 
   const submit = () => {
@@ -384,10 +402,25 @@ function AssistantPanel({ beside, onClose }: { beside: boolean; onClose: () => v
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ duration: 0.3, ease: EASE }}
                 >
-                  <p className="max-w-[85%] rounded-[18px] bg-hover px-3.5 py-2 text-body break-words whitespace-pre-wrap text-ink">
-                    <span className="sr-only">{m.you}: </span>
-                    {message.text}
-                  </p>
+                  <div className="flex max-w-[85%] flex-col items-end gap-1.5">
+                    {message.receipt &&
+                      (message.receipt === 'pdf' ? (
+                        <span className="flex items-center gap-2 rounded-[14px] border border-line-soft bg-sunken px-3 py-2.5 text-body-sm text-ink-2">
+                          <FileText className="size-4 text-muted" strokeWidth={1.7} aria-hidden />
+                          {m.receipt.pdf}
+                        </span>
+                      ) : (
+                        <img
+                          src={message.receipt}
+                          alt={m.receipt.attached}
+                          className="max-h-44 w-auto rounded-[14px] border border-line-soft object-cover"
+                        />
+                      ))}
+                    <p className="rounded-[18px] bg-hover px-3.5 py-2 text-body break-words whitespace-pre-wrap text-ink">
+                      <span className="sr-only">{m.you}: </span>
+                      {message.text}
+                    </p>
+                  </div>
                 </motion.li>
               ) : message.kind === 'ai' ? (
                 // Announced once it is written, not word by word.
@@ -400,9 +433,12 @@ function AssistantPanel({ beside, onClose }: { beside: boolean; onClose: () => v
                     cash={cashFlow.data?.settings}
                     onNavigate={beside ? undefined : onClose}
                     retry={
-                      <SuggestionChip disabled={busy} onClick={() => sendAi(message.question)}>
-                        {m.answers.retry}
-                      </SuggestionChip>
+                      // A receipt is added again with the button, not asked again.
+                      message.step === 'receipt' ? null : (
+                        <SuggestionChip disabled={busy} onClick={() => sendAi(message.question)}>
+                          {m.answers.retry}
+                        </SuggestionChip>
+                      )
                     }
                   />
                 </li>
@@ -474,6 +510,32 @@ function AssistantPanel({ beside, onClose }: { beside: boolean; onClose: () => v
             'focus-within:border-control focus-within:shadow-[0_0_0_4px_var(--hover)]',
           )}
         >
+          {receipts && (
+            <>
+              <IconButton
+                label={m.receipt.add}
+                size="sm"
+                onClick={() => receiptInput.current?.click()}
+                disabled={busy}
+                className="-ml-2.5 self-end"
+              >
+                <Receipt />
+              </IconButton>
+              <input
+                ref={receiptInput}
+                type="file"
+                accept="image/*,application/pdf"
+                aria-hidden
+                className="sr-only"
+                tabIndex={-1}
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  event.target.value = '';
+                  if (file) sendReceipt(file);
+                }}
+              />
+            </>
+          )}
           <textarea
             ref={input}
             rows={1}

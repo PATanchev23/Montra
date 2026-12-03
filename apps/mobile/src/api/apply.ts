@@ -50,7 +50,10 @@ export async function applyAction(
       break;
     }
     case 'add_transaction':
-      await api(`${b}/transactions`, done, { method: 'POST', body: action.transaction });
+      await api(`${b}/transactions`, done, {
+        method: 'POST',
+        body: { ...action.transaction, ...(action.receiptId && { receiptId: action.receiptId }) },
+      });
       break;
     case 'update_transaction':
       await api(`${b}/transactions/${encodeURIComponent(action.target.id)}`, done, {
@@ -101,7 +104,7 @@ export function describeAction(action: AssistantAction): string {
         .join('; ');
     case 'add_transaction': {
       const t = action.transaction;
-      return `add ${t.type.toLowerCase()} "${t.description}" (${t.category}) of ${units(t.amountCents)} on ${t.date}`;
+      return `add ${t.type.toLowerCase()} "${t.description}" (${t.category}) of ${units(t.amountCents)} on ${t.date}${action.receiptId ? ` with receipt ${action.receiptId}` : ''}`;
     }
     case 'update_transaction':
       return `edit transaction "${action.target.description}" (${action.target.date}): ${JSON.stringify(action.changes)}`;

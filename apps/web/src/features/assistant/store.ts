@@ -78,9 +78,20 @@ export interface AiAnswer {
   proposals: Proposal[];
   /** Why it failed, for the reader. */
   error?: string;
+  /** A receipt this answer read: its id, and the note that tells the model what was read. */
+  receipt?: { id: string; note: string };
 }
 
-export type ChatMessage = { id: string; role: 'user'; text: string } | LocalAnswer | AiAnswer;
+export type ChatMessage =
+  | {
+      id: string;
+      role: 'user';
+      text: string;
+      /** A receipt the reader added, as a picture to show (an object URL), or 'pdf'. */
+      receipt?: string;
+    }
+  | LocalAnswer
+  | AiAnswer;
 
 interface AssistantState {
   open: boolean;
@@ -95,6 +106,10 @@ interface AssistantState {
   markRead: (id: string) => void;
   /** A question for the language model; its answer fills in through `receive`. */
   askAi: (businessId: string, text: string) => string;
+  /** A receipt the reader added; the answer that reads it fills in through `receive`. */
+  askReceipt: (businessId: string, text: string, preview: string) => string;
+  /** Records the receipt an answer read. */
+  setReceipt: (id: string, receipt: { id: string; note: string }) => void;
   receive: (id: string, event: AssistantEvent) => void;
   /** Ends an answer from the model: done, stopped by the reader, or failed with a reason. */
   endAi: (id: string, state: 'done' | 'stopped' | 'failed', error?: string) => void;
@@ -135,15 +150,26 @@ const live = (m: AiAnswer) => m.state === 'thinking' || m.state === 'writing';
  * with the conversation before it.
  */
 export const useAssistantStore = create<AssistantState>((set) => {
-  const start = (businessId: string, text: string, answer: ChatMessage) =>
+  const start = (businessId: string, text: string, answer: ChatMessage, receipt?: string) =>
     set((state) => ({
       businessId,
       messages: [
         ...(state.businessId === businessId ? state.messages : []),
-        { id: id(), role: 'user', text },
+        { id: id(), role: 'user', text, ...(receipt && { receipt }) },
         answer,
       ],
     }));
+  const aiAnswer = (answerId: string, question: string, step: AiAnswer['step']): AiAnswer => ({
+    id: answerId,
+    role: 'assistant',
+    kind: 'ai',
+    question,
+    state: 'thinking',
+    step,
+    text: '',
+    charts: [],
+    proposals: [],
+  });
 
   return {
     open: false,
@@ -176,19 +202,18 @@ export const useAssistantStore = create<AssistantState>((set) => {
       })),
     askAi: (businessId, text) => {
       const answerId = id();
-      start(businessId, text, {
-        id: answerId,
-        role: 'assistant',
-        kind: 'ai',
-        question: text,
-        state: 'thinking',
-        step: 'reading',
-        text: '',
-        charts: [],
-        proposals: [],
-      });
+      start(businessId, text, aiAnswer(answerId, text, 'reading'));
       return answerId;
     },
+    askReceipt: (businessId, text, preview) => {
+      const answerId = id();
+      start(businessId, text, aiAnswer(answerId, text, 'receipt'), preview);
+      return answerId;
+    },
+    setReceipt: (messageId, receipt) =>
+      set((state) => ({
+        messages: update(state.messages, messageId, 'ai', (m) => ({ ...m, receipt })),
+      })),
     receive: (messageId, event) =>
       set((state) => ({
         messages: update(state.messages, messageId, 'ai', (m) => {
