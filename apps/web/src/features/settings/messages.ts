@@ -113,7 +113,13 @@ export const settingsMessages = defineMessages(
       apiVersion: 'API version',
       financialData: 'Financial data',
       sampleData: 'Your transactions',
-      open: 'Open system status',
+      headline: {
+        unreachable: 'The API is unreachable',
+        erroring: 'The API is returning errors',
+        checking: 'Checking connections…',
+        databaseDown: 'The database is unreachable',
+        operational: 'All systems operational',
+      },
     },
     deleteAccount: {
       description: 'Remove your account and everything it owns from Montra.',
@@ -243,7 +249,13 @@ export const settingsMessages = defineMessages(
       apiVersion: 'Версия на API',
       financialData: 'Финансови данни',
       sampleData: 'Вашите транзакции',
-      open: 'Отвори състоянието на системата',
+      headline: {
+        unreachable: 'Няма връзка с API',
+        erroring: 'API връща грешки',
+        checking: 'Връзките се проверяват…',
+        databaseDown: 'Няма връзка с базата данни',
+        operational: 'Всички системи работят',
+      },
     },
     deleteAccount: {
       description: 'Премахнете профила си и всичко, което притежава, от Montra.',

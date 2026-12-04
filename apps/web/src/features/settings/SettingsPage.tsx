@@ -24,7 +24,7 @@ import {
 } from '../notifications/desktop';
 import { plansMessages } from '../plans/messages';
 import { subscriptionLine } from '../plans/subscription';
-import { deriveStatus } from '../status/deriveStatus';
+import { deriveStatus } from './systemStatus';
 import { DeleteAccountDialog } from './DeleteAccountDialog';
 import { PasswordForm, ProfileForm } from './ProfileForms';
 import { WeeklySummarySwitch } from './WeeklySummarySwitch';
@@ -379,12 +379,6 @@ export function SettingsPage() {
                 </dd>
               </div>
             </dl>
-            <Button asChild size="sm" className="mt-3">
-              <Link to="/status">
-                {m.system.open}
-                <ArrowUpRight />
-              </Link>
-            </Button>
           </Section>
 
           <Section

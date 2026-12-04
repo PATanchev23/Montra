@@ -1,5 +1,4 @@
 import {
-  Activity,
   Check,
   Plus,
   Languages,
@@ -169,10 +168,6 @@ function AccountMenu({ collapsed }: { collapsed: boolean }) {
             {plans.title}
           </MenuItem>
         )}
-        <MenuItem onSelect={() => navigate('/status')}>
-          <Activity />
-          {m.nav.status}
-        </MenuItem>
         <MenuSeparator />
         <MenuItem disabled={logout.isPending} onSelect={() => logout.mutate()}>
           <LogOut />

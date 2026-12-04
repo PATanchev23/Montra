@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ApiError } from '../../api/client';
 import type { HealthSnapshot } from '../../api/health';
-import { deriveStatus, formatUptime } from './deriveStatus';
+import { deriveStatus } from './systemStatus';
 
 const healthy: HealthSnapshot = {
   status: 'ok',
@@ -42,14 +42,5 @@ describe('deriveStatus', () => {
     const status = deriveStatus(healthy, new ApiError(0, 'NETWORK_ERROR', 'down'));
     expect(status).toMatchObject({ overall: 'offline', api: 'down', database: 'unknown' });
     expect(status.headline).toMatch(/unreachable/);
-  });
-});
-
-describe('formatUptime', () => {
-  it('uses the two most significant units', () => {
-    expect(formatUptime(12)).toBe('12s');
-    expect(formatUptime(125)).toBe('2m');
-    expect(formatUptime(3 * 3600 + 12 * 60)).toBe('3h 12m');
-    expect(formatUptime(2 * 86_400 + 5 * 3600)).toBe('2d 5h');
   });
 });

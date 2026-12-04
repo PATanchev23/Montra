@@ -2,7 +2,7 @@ import { ApiError } from '../../api/client';
 import type { HealthSnapshot } from '../../api/health';
 import type { Status } from '../../components/ui/StatusDot';
 import { messagesFor } from '../../i18n';
-import { statusMessages } from './messages';
+import { settingsMessages } from './messages';
 
 export type Overall = 'checking' | 'operational' | 'degraded' | 'offline';
 
@@ -13,9 +13,9 @@ export interface SystemStatus {
   database: Status;
 }
 
-/** Maps the latest health query result to what each tier of the stack is doing. */
+/** Maps the latest health query result to what each tier of the stack is doing, for Settings. */
 export function deriveStatus(data: HealthSnapshot | undefined, error: unknown): SystemStatus {
-  const m = messagesFor(statusMessages).headline;
+  const m = messagesFor(settingsMessages).system.headline;
   if (error) {
     const unreachable = !(error instanceof ApiError) || error.status === 0;
     return {
@@ -42,15 +42,4 @@ export function deriveStatus(data: HealthSnapshot | undefined, error: unknown): 
     };
   }
   return { overall: 'operational', headline: m.operational, api: 'up', database: 'up' };
-}
-
-export function formatUptime(seconds: number): string {
-  const d = Math.floor(seconds / 86_400);
-  const h = Math.floor((seconds % 86_400) / 3600);
-  const m = Math.floor((seconds % 3600) / 60);
-  const u = messagesFor(statusMessages).uptime;
-  if (d > 0) return u.days(d, h);
-  if (h > 0) return u.hours(h, m);
-  if (m > 0) return u.minutes(m);
-  return u.seconds(seconds);
 }

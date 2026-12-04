@@ -1,5 +1,4 @@
 import {
-  Activity,
   ArrowLeftRight,
   BarChart3,
   CircleGauge,
@@ -50,10 +49,7 @@ export const navGroups: NavGroup[] = [
 
 export const primaryNav: NavItem[] = navGroups.flatMap((group) => group.items);
 
-export const secondaryNav: NavItem[] = [
-  { to: '/status', label: 'status', icon: Activity },
-  { to: '/settings', label: 'settings', icon: Settings },
-];
+export const secondaryNav: NavItem[] = [{ to: '/settings', label: 'settings', icon: Settings }];
 
 /** The phone tab bar: the four destinations used most, plus "More". */
 export const tabBarNav: NavItem[] = [dashboard, transactions, cashFlow, budgets];

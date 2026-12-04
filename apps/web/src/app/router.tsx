@@ -70,12 +70,6 @@ const appRoutes: RouteObject[] = [
       Component: (await import('../features/businesses/NewBusinessPage')).NewBusinessPage,
     }),
   },
-  {
-    path: 'status',
-    lazy: async () => ({
-      Component: (await import('../features/status/SystemStatusPage')).SystemStatusPage,
-    }),
-  },
   { path: '*', element: <NotFoundPage /> },
 ];
 

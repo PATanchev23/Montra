@@ -193,7 +193,7 @@ imported twice. Records without one that match an existing transaction's date, t
 description are flagged as possible duplicates and left out unless the owner includes them. The
 template is at `/api/v1/imports/template?format=xlsx` (or `csv`).
 
-Open http://localhost:5173/status to see the web app, API, and database talking to each other.
+Settings → System shows whether the web app can reach the API and the database.
 The interactive API reference is at http://localhost:5173/api/docs.
 
 ## Mobile app
