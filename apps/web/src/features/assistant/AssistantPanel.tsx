@@ -106,9 +106,9 @@ const Launcher = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTMLButtonEl
  * MAI (Montra AI): a conversation about the business's own figures, opened
  * from the top bar on every page, drawn as the phone draws it: the name, the
  * dot waveform that shows what MAI is doing, and the conversation on the
- * page's canvas. From 1024px it floats beside the page without
- * covering it in a scrim, so the reader can keep using the page; below that
- * it is a sheet, and on phones it fills the screen.
+ * page's canvas. From 1024px it floats beside the page without covering it
+ * in a scrim; below that it is a sheet, and on phones it fills the screen.
+ * A touch or click anywhere outside it closes it (the conversation is kept).
  *
  * With a language model on the server, free text goes to it: it answers
  * from the business's figures and can propose changes, which wait for the
@@ -303,8 +303,8 @@ function AssistantPanel({ beside, onClose }: { beside: boolean; onClose: () => v
         if (beside) input.current?.focus();
         else panel.current?.focus();
       }}
-      onInteractOutside={(event) => {
-        // Beside the page, working on the page keeps the conversation open.
+      onFocusOutside={(event) => {
+        // A touch or click outside closes it; focus moving to the page (Tab) does not.
         if (beside) event.preventDefault();
       }}
       className={cn(

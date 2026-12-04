@@ -130,6 +130,31 @@ describe('MAI', () => {
     expect(within(panel).getByRole('button', { name: 'New conversation' })).toBeEnabled();
   });
 
+  it('closes beside the page when the reader touches outside it', async () => {
+    ledgerServer({ transactions: shop() });
+    // A desktop window: the panel floats beside the page, with no scrim.
+    window.matchMedia = (query: string) => ({
+      ...matchMedia(query),
+      matches: query.includes('prefers-reduced-motion') || query.includes('min-width'),
+    });
+    try {
+      renderTransactions('/settings', topBar);
+      const { u, panel } = await openPanel();
+
+      // Inside, it stays open.
+      await u.click(within(panel).getByRole('textbox'));
+      expect(screen.getByRole('dialog', { name: 'MAI' })).toBeInTheDocument();
+
+      await u.click(document.body);
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    } finally {
+      window.matchMedia = (query: string) => ({
+        ...matchMedia(query),
+        matches: query.includes('prefers-reduced-motion'),
+      });
+    }
+  });
+
   it('keeps the conversation when the panel closes, and starts over on New conversation', async () => {
     ledgerServer({ transactions: shop() });
     renderTransactions('/settings', topBar);
