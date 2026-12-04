@@ -127,7 +127,7 @@ export function AssistantLauncher() {
       </Dialog.Trigger>
       <Dialog.Portal>
         {!beside && (
-          <Dialog.Overlay className="fixed inset-0 z-40 bg-overlay data-[state=closed]:animate-[fade-out_160ms_ease-in_forwards] data-[state=open]:animate-[fade-in_160ms_ease-out]" />
+          <Dialog.Overlay className="fixed inset-0 z-40 bg-overlay data-[state=closed]:animate-[fade-out_260ms_ease-in_forwards] data-[state=open]:animate-[fade-in_160ms_ease-out]" />
         )}
         <AssistantPanel beside={beside} onClose={() => setOpen(false)} />
       </Dialog.Portal>
@@ -308,10 +308,11 @@ function AssistantPanel({ beside, onClose }: { beside: boolean; onClose: () => v
         if (beside) event.preventDefault();
       }}
       className={cn(
-        'fixed inset-0 z-50 flex flex-col overflow-hidden bg-canvas shadow-pop outline-none',
-        'pt-[env(safe-area-inset-top)] data-[state=closed]:animate-[fade-out_160ms_ease-in_forwards] data-[state=open]:animate-[slide-in-up_280ms_var(--ease-out-soft)]',
+        'fixed inset-0 z-50 flex origin-top-right flex-col overflow-hidden bg-canvas shadow-pop outline-none',
+        // Closing, it folds back towards its button in the top bar (see mai-out).
+        'pt-[env(safe-area-inset-top)] data-[state=closed]:animate-[mai-out_260ms_cubic-bezier(0.5,0,0.75,0)_forwards] data-[state=open]:animate-[slide-in-up_280ms_var(--ease-out-soft)]',
         'sm:inset-auto sm:top-3 sm:right-3 sm:bottom-3 sm:w-[408px] sm:rounded-panel sm:border sm:border-line sm:pt-0',
-        'sm:data-[state=closed]:animate-[slide-out-right_160ms_ease-in_forwards] sm:data-[state=open]:animate-[slide-in-right_280ms_var(--ease-out-soft)]',
+        'sm:data-[state=open]:animate-[slide-in-right_280ms_var(--ease-out-soft)]',
       )}
     >
       {/* Top line: the name, and round buttons for a new conversation and closing. */}

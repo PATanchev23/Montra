@@ -408,6 +408,25 @@
   }
 }
 
+/*
+ * MAI closing: it folds back towards its button in the top bar's right
+ * corner, as the phone's MAI folds back into its orb. It shrinks first and
+ * fades in the second half, so the fold reads before it is gone.
+ */
+@keyframes mai-out {
+  0% {
+    transform: none;
+    opacity: 1;
+  }
+  45% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(8px, -16px) scale(0.86);
+    opacity: 0;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
