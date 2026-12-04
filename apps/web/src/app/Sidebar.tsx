@@ -44,7 +44,7 @@ import { LANGUAGE_NAMES, LANGUAGES, useLanguage, useMessages } from '../i18n';
 import { common } from '../i18n/common';
 import { cn } from '../lib/cn';
 import { useUiStore, type ThemePreference } from '../stores/ui';
-import { accountantNav, clientNav, primaryNav, secondaryNav, type NavItem } from './navigation';
+import { accountantNav, clientNav, primaryNav, type NavItem } from './navigation';
 
 function SidebarLink({
   item,
@@ -364,9 +364,10 @@ function ClientHeading({ collapsed }: { collapsed: boolean }) {
 }
 
 /**
- * The navigation plane: the mark, the destinations in one list, system pages
- * beneath a rule, then the business this session works in and the account at
- * the foot. Collapsed, it is an icon rail with labels in tooltips.
+ * The navigation plane: the mark, the destinations in one list, then the
+ * business this session works in and the account at the foot. Settings open
+ * from the account menu only, so there is one way in. Collapsed, it is an icon
+ * rail with labels in tooltips.
  */
 export function Sidebar({
   collapsed = false,
@@ -416,10 +417,6 @@ export function Sidebar({
         ) : (
           primaryNav.map(link)
         )}
-      </nav>
-
-      <nav aria-label={m.nav.secondary} className="mt-8 flex flex-col gap-0.5">
-        {secondaryNav.map(link)}
       </nav>
 
       <div className="mt-auto flex flex-col gap-2 pt-6">

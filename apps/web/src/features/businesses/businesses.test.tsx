@@ -203,3 +203,20 @@ describe('adding a business', () => {
     expect(screen.queryByRole('button', { name: 'Create business' })).not.toBeInTheDocument();
   });
 });
+
+describe('the way to settings', () => {
+  it('is the account menu only: the sidebar ends at Reports', async () => {
+    ledgerServer();
+    const router = renderTransactions('/', sidebar);
+    const u = userEvent.setup();
+
+    const nav = await screen.findByRole('navigation', { name: 'Primary' });
+    expect(within(nav).getAllByRole('link').at(-1)).toHaveTextContent('Reports');
+    expect(screen.getAllByRole('navigation')).toHaveLength(1);
+    expect(screen.queryByRole('link', { name: 'Settings' })).not.toBeInTheDocument();
+
+    await u.click(screen.getByRole('button', { name: 'Account, appearance and language' }));
+    await u.click(await screen.findByRole('menuitem', { name: 'Settings' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/settings'));
+  });
+});

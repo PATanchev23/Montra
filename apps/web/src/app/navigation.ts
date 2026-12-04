@@ -49,6 +49,7 @@ export const navGroups: NavGroup[] = [
 
 export const primaryNav: NavItem[] = navGroups.flatMap((group) => group.items);
 
+/** Pages outside the sidebar (Settings opens from the account menu), still found by search. */
 export const secondaryNav: NavItem[] = [{ to: '/settings', label: 'settings', icon: Settings }];
 
 /** The phone tab bar: the four destinations used most, plus "More". */

@@ -188,7 +188,8 @@ export interface UploadInput {
 
 /** Validates and parses an upload, and stores it awaiting mapping or confirmation. */
 export async function uploadImport(db: Db, input: UploadInput): Promise<ImportDetail> {
-  const { businessId, userId, source, fileName, file, language = 'en' } = input;
+  const { businessId, userId, fileName, file, language = 'en' } = input;
+  let { source } = input;
   if (file.length === 0)
     throw new AppError(400, IMPORT_ERROR_CODES.FILE_EMPTY, 'The file is empty.');
   if (!(IMPORT_FILE_EXTENSIONS as readonly string[]).includes(extname(fileName).toLowerCase())) {
@@ -229,16 +230,21 @@ export async function uploadImport(db: Db, input: UploadInput): Promise<ImportDe
 
   const currency = await businessCurrency(db, businessId);
   let mapping: ColumnMapping;
-  if (source === 'REVOLUT_STATEMENT') {
-    const revolut = readRevolutStatement(table, currency, language);
-    if (!revolut.ok) {
-      if (revolut.reason === 'empty') {
-        throw new AppError(
-          422,
-          IMPORT_ERROR_CODES.FILE_UNREADABLE,
-          `This statement has no completed transactions in ${currency} to import.`,
-        );
-      }
+  // A generic file with a Revolut statement's columns is read as one: no mapping to check.
+  const revolut =
+    source === 'MONTRA_TEMPLATE' ? null : readRevolutStatement(table, currency, language);
+  if (revolut && (revolut.ok || revolut.reason === 'empty')) source = 'REVOLUT_STATEMENT';
+  if (source === 'REVOLUT_STATEMENT' && revolut) {
+    if (revolut.ok) {
+      table = revolut.table;
+      mapping = templateMapping(table.columns).mapping;
+    } else if (revolut.reason === 'empty') {
+      throw new AppError(
+        422,
+        IMPORT_ERROR_CODES.FILE_UNREADABLE,
+        `This statement has no completed transactions in ${currency} to import.`,
+      );
+    } else {
       throw new AppError(
         422,
         IMPORT_ERROR_CODES.COLUMNS_MISSING,
@@ -246,8 +252,6 @@ export async function uploadImport(db: Db, input: UploadInput): Promise<ImportDe
         { details: { missing: revolut.missing } },
       );
     }
-    table = revolut.table;
-    mapping = templateMapping(table.columns).mapping;
   } else if (source === 'MONTRA_TEMPLATE') {
     const template = templateMapping(table.columns);
     if (template.absent.length > 0) {

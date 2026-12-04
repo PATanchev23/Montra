@@ -1,9 +1,10 @@
 import { IMPORT_ERROR_CODES, IMPORT_MAX_ROWS, type ImportDetail } from '@montra/shared';
-import { Download, FileSpreadsheet, UploadCloud } from 'lucide-react';
-import { useId, useState, type DragEvent } from 'react';
+import { Download, FileSpreadsheet, Info, UploadCloud } from 'lucide-react';
+import { useId, useState, type DragEvent, type ReactNode } from 'react';
 import { ApiError, errorMessage } from '../../api/client';
 import { templateUrl, useUploadImport } from '../../api/imports';
 import { Button } from '../../components/ui/Button';
+import { Tooltip } from '../../components/ui/Tooltip';
 import { cn } from '../../lib/cn';
 import { useLanguage, useMessages } from '../../i18n';
 import { count } from '../../lib/format';
@@ -25,6 +26,7 @@ function KindOption({
   onChange,
   title,
   body,
+  info,
 }: {
   name: string;
   value: Kind;
@@ -32,6 +34,8 @@ function KindOption({
   onChange: (kind: Kind) => void;
   title: string;
   body: string;
+  /** More about the option, beside its title. */
+  info?: ReactNode;
 }) {
   return (
     <label
@@ -49,7 +53,10 @@ function KindOption({
         className="mt-0.5 size-4 accent-[var(--accent)]"
       />
       <span className="min-w-0">
-        <span className="block text-[13px] font-medium text-ink">{title}</span>
+        <span className="flex items-center gap-1.5 text-[13px] font-medium text-ink">
+          {title}
+          {info}
+        </span>
         <span className="mt-0.5 block text-[12px] leading-snug text-muted">{body}</span>
       </span>
     </label>
@@ -96,8 +103,8 @@ export function UploadStep({
         await upload.mutateAsync({
           file,
           source: sourceFor(kind, file.name),
-          // Only a Revolut statement gets category names from Montra, in the reader's language.
-          ...(kind === 'revolut' && { language }),
+          // A Revolut statement gets its category names from Montra, in the reader's language.
+          language,
         }),
       );
     } catch {
@@ -106,14 +113,14 @@ export function UploadStep({
   }
 
   const uploadError = upload.error && errorMessage(upload.error, m.uploadFailed);
-  const columnsMissing =
+  const notTemplate =
     upload.error instanceof ApiError && upload.error.code === IMPORT_ERROR_CODES.COLUMNS_MISSING;
 
   return (
     <div className="flex flex-col gap-6 px-6 pt-6 pb-8">
       <fieldset className="flex flex-col gap-2">
         <legend className="mb-2 text-[13px] font-medium text-ink-2">{m.what}</legend>
-        <div className="grid gap-2 sm:grid-cols-3">
+        <div className="grid gap-2 sm:grid-cols-2">
           <KindOption
             name={kindName}
             value="generic"
@@ -121,6 +128,17 @@ export function UploadStep({
             onChange={setKind}
             title={m.genericTitle}
             body={m.genericBody}
+            info={
+              <Tooltip content={m.revolutTip}>
+                <button
+                  type="button"
+                  aria-label={m.revolutInfo}
+                  className="inline-flex size-4 items-center justify-center rounded-full text-muted transition-colors hover:text-ink focus-visible:text-ink focus-visible:outline-2 focus-visible:outline-accent"
+                >
+                  <Info className="size-3.5" strokeWidth={2} />
+                </button>
+              </Tooltip>
+            }
           />
           <KindOption
             name={kindName}
@@ -130,38 +148,26 @@ export function UploadStep({
             title={m.templateTitle}
             body={m.templateBody}
           />
-          <KindOption
-            name={kindName}
-            value="revolut"
-            checked={kind === 'revolut'}
-            onChange={setKind}
-            title={m.revolutTitle}
-            body={m.revolutBody}
-          />
         </div>
-        {kind === 'revolut' ? (
-          <p className="mt-1 text-[12px] text-muted">{m.revolutHow}</p>
-        ) : (
-          <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-muted">
-            <span>{m.download}</span>
-            <a
-              className="inline-flex items-center gap-1 text-accent hover:underline"
-              href={templateUrl('xlsx', language)}
-              download
-            >
-              <Download className="size-3.5" strokeWidth={2} />
-              Excel (.xlsx)
-            </a>
-            <a
-              className="inline-flex items-center gap-1 text-accent hover:underline"
-              href={templateUrl('csv')}
-              download
-            >
-              <Download className="size-3.5" strokeWidth={2} />
-              CSV
-            </a>
-          </p>
-        )}
+        <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-muted">
+          <span>{m.download}</span>
+          <a
+            className="inline-flex items-center gap-1 text-accent hover:underline"
+            href={templateUrl('xlsx', language)}
+            download
+          >
+            <Download className="size-3.5" strokeWidth={2} />
+            Excel (.xlsx)
+          </a>
+          <a
+            className="inline-flex items-center gap-1 text-accent hover:underline"
+            href={templateUrl('csv')}
+            download
+          >
+            <Download className="size-3.5" strokeWidth={2} />
+            CSV
+          </a>
+        </p>
       </fieldset>
 
       <div>
@@ -218,11 +224,8 @@ export function UploadStep({
       {uploadError && (
         <FormNotice tone="negative">
           {uploadError}
-          {columnsMissing && kind === 'template' && (
+          {notTemplate && kind === 'template' && (
             <span className="mt-1 block text-ink-2">{m.notTemplateHint}</span>
-          )}
-          {columnsMissing && kind === 'revolut' && (
-            <span className="mt-1 block text-ink-2">{m.notRevolutHint}</span>
           )}
         </FormNotice>
       )}

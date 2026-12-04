@@ -157,7 +157,7 @@ describe('importing a file', () => {
       ([input, i]) => i?.method === 'POST' && String(input).includes('/imports?'),
     )!;
     expect(api.requests()).toContain(
-      'POST /api/v1/businesses/biz-1/imports?source=GENERIC_CSV&fileName=statement.csv',
+      'POST /api/v1/businesses/biz-1/imports?source=GENERIC_CSV&fileName=statement.csv&language=en',
     );
     expect(init!.body).toBe(file);
     expect((init!.headers as Record<string, string>)['Content-Type']).toBe('text/csv');
@@ -383,41 +383,25 @@ describe('importing a file', () => {
       within(sheet).getByText(/choose “A CSV or Excel file” and map its columns/),
     ).toBeInTheDocument();
     expect(api.requests()).toContain(
-      'POST /api/v1/businesses/biz-1/imports?source=MONTRA_TEMPLATE&fileName=October.csv',
+      'POST /api/v1/businesses/biz-1/imports?source=MONTRA_TEMPLATE&fileName=October.csv&language=en',
     );
   });
 
-  it('reads a Revolut statement, with categories in the reader’s language', async () => {
-    const api = ledgerServer({
-      onUpload: () =>
-        apiError(
-          422,
-          'IMPORT_COLUMNS_MISSING',
-          'This is not a Revolut statement. Missing columns: Started Date, State.',
-        ),
-    });
+  it('says beside “A CSV or Excel file” that Revolut statements work too', async () => {
+    ledgerServer();
     renderTransactions();
     const u = userEvent.setup();
 
     await u.click(await screen.findByRole('button', { name: 'Import' }));
     const sheet = await screen.findByRole('dialog', { name: 'Import transactions' });
-    await u.click(within(sheet).getByRole('radio', { name: /A Revolut statement/ }));
-    expect(within(sheet).getByText(/open the account’s statement/)).toBeInTheDocument();
-    expect(within(sheet).queryByText('Download the template:')).not.toBeInTheDocument();
+    expect(within(sheet).getAllByRole('radio')).toHaveLength(2);
 
-    await u.upload(
-      within(sheet).getByLabelText('File to import'),
-      new File(['Date,Amount\n'], 'account-statement.csv', { type: 'text/csv' }),
+    await u.hover(within(sheet).getByRole('button', { name: 'About Revolut statements' }));
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(
+      /Revolut statements work too\. Download one from Revolut as Excel or CSV/,
     );
-    await u.click(within(sheet).getByRole('button', { name: 'Upload and preview' }));
-
-    expect(
-      await within(sheet).findByText(/This is not a Revolut statement. Missing columns/),
-    ).toBeInTheDocument();
-    expect(within(sheet).getByText(/as Excel or CSV \(not PDF\)/)).toBeInTheDocument();
-    expect(api.requests()).toContain(
-      'POST /api/v1/businesses/biz-1/imports?source=REVOLUT_STATEMENT&fileName=account-statement.csv&language=en',
-    );
+    // Hovering the icon does not change the chosen kind of file.
+    expect(within(sheet).getByRole('radio', { name: /A CSV or Excel file/ })).toBeChecked();
   });
 });
 

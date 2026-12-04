@@ -108,12 +108,9 @@ export const importMessages = defineMessages(
       templateTitle: 'The Montra template',
       templateBody:
         'Columns are already in Montra’s format. The Excel file explains how to fill it in, with an example.',
-      revolutTitle: 'A Revolut statement',
-      revolutBody: 'Downloaded from Revolut as CSV or Excel. Read as it is: no columns to check.',
-      revolutHow:
-        'In Revolut, open the account’s statement, choose Excel or CSV and the months, and download it.',
-      notRevolutHint:
-        'Download the statement from Revolut as Excel or CSV (not PDF), or choose “A CSV or Excel file” and map its columns.',
+      revolutInfo: 'About Revolut statements',
+      revolutTip:
+        'Revolut statements work too. Download one from Revolut as Excel or CSV and upload it here: it is recognised by itself, with no columns to check.',
       download: 'Download the template:',
       another: 'Choose another file',
       choose: 'Choose a file or drop it here',
@@ -319,13 +316,9 @@ export const importMessages = defineMessages(
       templateTitle: 'Шаблонът на Montra',
       templateBody:
         'Колоните вече са във формата на Montra. Excel файлът обяснява как да се попълни, с пример.',
-      revolutTitle: 'Извлечение от Revolut',
-      revolutBody:
-        'Изтеглено от Revolut като CSV или Excel. Чете се директно, без колони за проверка.',
-      revolutHow:
-        'В Revolut отворете извлечението на сметката, изберете Excel или CSV и месеците и го изтеглете.',
-      notRevolutHint:
-        'Изтеглете извлечението от Revolut като Excel или CSV (не PDF) или изберете „CSV или Excel файл“ и съпоставете колоните му.',
+      revolutInfo: 'За извлеченията от Revolut',
+      revolutTip:
+        'Работи и с извлечения от Revolut. Изтеглете извлечение от Revolut като Excel или CSV и го качете тук: разпознава се само, без колони за проверка.',
       download: 'Изтеглете шаблона:',
       another: 'Изберете друг файл',
       choose: 'Изберете файл или го пуснете тук',

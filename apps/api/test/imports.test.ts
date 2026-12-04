@@ -477,11 +477,16 @@ describe('imports API', () => {
   });
 
   describe('Revolut statements', () => {
-    const uploadRevolut = (file: Buffer | string, fileName: string, language?: 'en' | 'bg') =>
+    const uploadRevolut = (
+      file: Buffer | string,
+      fileName: string,
+      language?: 'en' | 'bg',
+      source: ImportSource = 'REVOLUT_STATEMENT',
+    ) =>
       app.inject({
         method: 'POST',
         url: `${base()}?${new URLSearchParams({
-          source: 'REVOLUT_STATEMENT',
+          source,
           fileName,
           ...(language && { language }),
         })}`,
@@ -528,6 +533,29 @@ describe('imports API', () => {
         .map((line) => line.split(','));
       const xlsx = detailOf(await uploadRevolut(writeXlsx(rows), 'business.xlsx'));
       expect(xlsx.preview!.summary).toMatchObject({ valid: 0, duplicates: 3 });
+    });
+
+    it('recognises a statement uploaded as a plain CSV or Excel file', async () => {
+      const csv = detailOf(
+        await uploadRevolut(fixture('revolut-personal.csv'), 'a.csv', 'en', 'GENERIC_CSV'),
+      );
+      expect(csv.batch).toMatchObject({ source: 'REVOLUT_STATEMENT', status: 'READY' });
+      expect(csv.preview!.summary).toMatchObject({ total: 6, valid: 6 });
+
+      const rows = fixture('revolut-business.csv')
+        .toString('utf8')
+        .trim()
+        .split('\n')
+        .map((line) => line.split(','));
+      const xlsx = detailOf(await uploadRevolut(writeXlsx(rows), 'b.xlsx', 'bg', 'GENERIC_EXCEL'));
+      expect(xlsx.batch.source).toBe('REVOLUT_STATEMENT');
+      expect(xlsx.preview!.entries[0]!.transaction!.category).toBe('Входящи преводи');
+
+      // Any other file stays a generic one, mapped by its headers.
+      const other = detailOf(
+        await uploadRevolut(fixture('bank-statement.csv'), 'c.csv', 'en', 'GENERIC_CSV'),
+      );
+      expect(other.batch.source).toBe('GENERIC_CSV');
     });
 
     it('refuses a file that is not a Revolut statement, or has nothing to import', async () => {
