@@ -93,8 +93,13 @@ describe('import contracts', () => {
     );
   });
 
-  it('accepts only the template and generic files as sources', () => {
-    expect(importSourceSchema.options).toEqual(['MONTRA_TEMPLATE', 'GENERIC_CSV', 'GENERIC_EXCEL']);
+  it('accepts only the template, generic files and Revolut statements as sources', () => {
+    expect(importSourceSchema.options).toEqual([
+      'MONTRA_TEMPLATE',
+      'GENERIC_CSV',
+      'GENERIC_EXCEL',
+      'REVOLUT_STATEMENT',
+    ]);
     for (const source of ['SHOPIFY', 'WOOCOMMERCE', 'SQUARE']) {
       expect(uploadImportQuerySchema.safeParse({ source, fileName: 'a.csv' }).success).toBe(false);
     }

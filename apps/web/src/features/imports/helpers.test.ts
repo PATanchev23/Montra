@@ -82,6 +82,8 @@ describe('choosing a file', () => {
     expect(sourceFor('template', 'October.xlsx')).toBe('MONTRA_TEMPLATE');
     expect(sourceFor('generic', 'Statement.XLSX')).toBe('GENERIC_EXCEL');
     expect(sourceFor('generic', 'statement.csv')).toBe('GENERIC_CSV');
+    expect(sourceFor('revolut', 'account-statement.xlsx')).toBe('REVOLUT_STATEMENT');
+    expect(sourceFor('revolut', 'account-statement.csv')).toBe('REVOLUT_STATEMENT');
   });
 
   it('spots files the API would refuse', () => {

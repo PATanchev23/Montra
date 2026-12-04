@@ -177,6 +177,12 @@ const EXACT: Record<string, string> = {
   'There is no type column: negative amounts are imported as expenses, others as income.':
     'Няма колона за тип: отрицателните суми се импортират като разходи, останалите като приходи.',
 
+  // Imports: Revolut statements (apps/api/src/modules/imports/revolut.ts)
+  'Revolut’s fees are taken off the amounts they belong to.':
+    'Таксите на Revolut са извадени от сумите, към които се отнасят.',
+  'Categories come from Revolut’s transaction types. You can change them later.':
+    'Категориите идват от типовете транзакции в Revolut. Можете да ги промените по-късно.',
+
   // Imports: duplicates (apps/api/src/modules/imports/duplicates.ts)
   'A transaction with the same date, type, amount and description already exists.':
     'Вече има транзакция със същите дата, тип, сума и описание.',
@@ -190,6 +196,9 @@ const UNITS: Record<string, [one: string, many: string]> = {
   minute: ['минута', 'минути'],
   hour: ['час', 'часа'],
 };
+
+/** "Left out 1 row" / "Left out 3 rows" in Bulgarian. */
+const leftOut = (n: string) => (n === '1' ? 'Пропуснат е 1 ред' : `Пропуснати са ${n} реда`);
 
 const PATTERNS: [RegExp, (...groups: string[]) => string][] = [
   [
@@ -261,6 +270,28 @@ const PATTERNS: [RegExp, (...groups: string[]) => string][] = [
     (c) => `Записите без категория се отнасят към „${c}“.`,
   ],
   [/^Not imported: (.+)\.$/s, (cols) => `Не се импортират: ${cols}.`],
+  [
+    /^This is not a Revolut statement\. Missing columns: (.+)\.$/,
+    (cols) => `Това не е извлечение от Revolut. Липсващи колони: ${cols}.`,
+  ],
+  [
+    /^This statement has no completed transactions in ([A-Z]{3}) to import\.$/,
+    (cur) => `В това извлечение няма завършени транзакции в ${cur} за импортиране.`,
+  ],
+  [
+    /^Left out (\d+) rows? not completed in Revolut \(pending, declined or reverted\)\.$/,
+    (n) =>
+      `${leftOut(n)}, ${n === '1' ? 'който не е завършен' : 'които не са завършени'} в Revolut (чакащи, отказани или върнати).`,
+  ],
+  [
+    /^Left out (\d+) rows? in (.+): this business records amounts in ([A-Z]{3})\.$/,
+    (n, other, cur) => `${leftOut(n)} в ${other}: този бизнес води сумите си в ${cur}.`,
+  ],
+  [
+    /^Left out (\d+) rows? from (.+): only the main account is imported\.$/,
+    (n, from) => `${leftOut(n)} от ${from}: импортира се само основната сметка.`,
+  ],
+  [/^Left out (\d+) rows? with a zero amount\.$/, (n) => `${leftOut(n)} с нулева сума.`],
   [/^Already imported \(id (.+)\)\.$/s, (id) => `Записът вече е импортиран (идентификатор ${id}).`],
   [
     /^The id (.+) appears earlier in this file\.$/s,

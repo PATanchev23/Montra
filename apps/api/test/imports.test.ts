@@ -476,6 +476,81 @@ describe('imports API', () => {
     });
   });
 
+  describe('Revolut statements', () => {
+    const uploadRevolut = (file: Buffer | string, fileName: string, language?: 'en' | 'bg') =>
+      app.inject({
+        method: 'POST',
+        url: `${base()}?${new URLSearchParams({
+          source: 'REVOLUT_STATEMENT',
+          fileName,
+          ...(language && { language }),
+        })}`,
+        headers: {
+          ...auth(owner.token),
+          'content-type': fileName.endsWith('.xlsx') ? XLSX_TYPE : 'text/csv',
+        },
+        payload: file,
+      });
+
+    it('previews a statement with no mapping, and imports it', async () => {
+      const res = await uploadRevolut(fixture('revolut-personal.csv'), 'account-statement.csv');
+      expect(res.statusCode, res.body).toBe(201);
+      const detail = detailOf(res);
+      expect(detail.batch).toMatchObject({ source: 'REVOLUT_STATEMENT', status: 'READY' });
+      expect(detail.missing).toEqual([]);
+      expect(detail.preview!.summary).toMatchObject({ total: 6, valid: 6, invalid: 0 });
+      expect(detail.notices[0]).toBe(
+        'Left out 2 rows not completed in Revolut (pending, declined or reverted).',
+      );
+
+      expect(await confirmed(detail.batch.id)).toMatchObject({ importedRecords: 6 });
+      expect(await db.transaction.count({ where: { importSource: 'REVOLUT_STATEMENT' } })).toBe(6);
+
+      // A statement covering the same days again: its rows have no ids, so they are flagged.
+      const again = detailOf(
+        await uploadRevolut(fixture('revolut-personal.csv'), 'account-statement (1).csv'),
+      );
+      expect(again.preview!.summary).toMatchObject({ valid: 0, possibleDuplicates: 6 });
+    });
+
+    it('recognises Business statement rows by their id, from CSV or Excel', async () => {
+      const csv = await uploadRevolut(fixture('revolut-business.csv'), 'business.csv', 'bg');
+      expect(csv.statusCode, csv.body).toBe(201);
+      await confirmed(detailOf(csv).batch.id);
+      expect(
+        (await db.transaction.findMany({ orderBy: { date: 'asc' } })).map((t) => t.category),
+      ).toEqual(['Входящи преводи', 'Плащания с карта', 'Изходящи преводи']);
+
+      const rows = fixture('revolut-business.csv')
+        .toString('utf8')
+        .trim()
+        .split('\n')
+        .map((line) => line.split(','));
+      const xlsx = detailOf(await uploadRevolut(writeXlsx(rows), 'business.xlsx'));
+      expect(xlsx.preview!.summary).toMatchObject({ valid: 0, duplicates: 3 });
+    });
+
+    it('refuses a file that is not a Revolut statement, or has nothing to import', async () => {
+      const other = await uploadRevolut(fixture('template.csv'), 'a.csv');
+      expect(other.statusCode).toBe(422);
+      expect(errorOf(other)).toMatchObject({
+        code: 'IMPORT_COLUMNS_MISSING',
+        message: 'This is not a Revolut statement. Missing columns: Started Date, State.',
+      });
+
+      const pending = await uploadRevolut(
+        'Started Date,Description,Amount,Currency,State\n2026-11-01,Coffee,-3.20,EUR,PENDING\n',
+        'a.csv',
+      );
+      expect(pending.statusCode).toBe(422);
+      expect(errorOf(pending)).toMatchObject({
+        code: 'IMPORT_FILE_UNREADABLE',
+        message: 'This statement has no completed transactions in EUR to import.',
+      });
+      expect(await db.importBatch.count()).toBe(0);
+    });
+  });
+
   describe('duplicates', () => {
     it('never imports a record with a known external id twice', async () => {
       const importStatement = async (fileName: string) => {

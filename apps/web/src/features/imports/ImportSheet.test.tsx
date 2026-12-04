@@ -386,6 +386,39 @@ describe('importing a file', () => {
       'POST /api/v1/businesses/biz-1/imports?source=MONTRA_TEMPLATE&fileName=October.csv',
     );
   });
+
+  it('reads a Revolut statement, with categories in the reader’s language', async () => {
+    const api = ledgerServer({
+      onUpload: () =>
+        apiError(
+          422,
+          'IMPORT_COLUMNS_MISSING',
+          'This is not a Revolut statement. Missing columns: Started Date, State.',
+        ),
+    });
+    renderTransactions();
+    const u = userEvent.setup();
+
+    await u.click(await screen.findByRole('button', { name: 'Import' }));
+    const sheet = await screen.findByRole('dialog', { name: 'Import transactions' });
+    await u.click(within(sheet).getByRole('radio', { name: /A Revolut statement/ }));
+    expect(within(sheet).getByText(/open the account’s statement/)).toBeInTheDocument();
+    expect(within(sheet).queryByText('Download the template:')).not.toBeInTheDocument();
+
+    await u.upload(
+      within(sheet).getByLabelText('File to import'),
+      new File(['Date,Amount\n'], 'account-statement.csv', { type: 'text/csv' }),
+    );
+    await u.click(within(sheet).getByRole('button', { name: 'Upload and preview' }));
+
+    expect(
+      await within(sheet).findByText(/This is not a Revolut statement. Missing columns/),
+    ).toBeInTheDocument();
+    expect(within(sheet).getByText(/as Excel or CSV \(not PDF\)/)).toBeInTheDocument();
+    expect(api.requests()).toContain(
+      'POST /api/v1/businesses/biz-1/imports?source=REVOLUT_STATEMENT&fileName=account-statement.csv&language=en',
+    );
+  });
 });
 
 describe('viewers and imports', () => {

@@ -92,21 +92,28 @@ export function UploadStep({
   async function submit() {
     if (!file || problem) return;
     try {
-      onUploaded(await upload.mutateAsync({ file, source: sourceFor(kind, file.name) }));
+      onUploaded(
+        await upload.mutateAsync({
+          file,
+          source: sourceFor(kind, file.name),
+          // Only a Revolut statement gets category names from Montra, in the reader's language.
+          ...(kind === 'revolut' && { language }),
+        }),
+      );
     } catch {
       // Shown below from the mutation's error.
     }
   }
 
   const uploadError = upload.error && errorMessage(upload.error, m.uploadFailed);
-  const notTemplate =
+  const columnsMissing =
     upload.error instanceof ApiError && upload.error.code === IMPORT_ERROR_CODES.COLUMNS_MISSING;
 
   return (
     <div className="flex flex-col gap-6 px-6 pt-6 pb-8">
       <fieldset className="flex flex-col gap-2">
         <legend className="mb-2 text-[13px] font-medium text-ink-2">{m.what}</legend>
-        <div className="grid gap-2 sm:grid-cols-2">
+        <div className="grid gap-2 sm:grid-cols-3">
           <KindOption
             name={kindName}
             value="generic"
@@ -123,26 +130,38 @@ export function UploadStep({
             title={m.templateTitle}
             body={m.templateBody}
           />
+          <KindOption
+            name={kindName}
+            value="revolut"
+            checked={kind === 'revolut'}
+            onChange={setKind}
+            title={m.revolutTitle}
+            body={m.revolutBody}
+          />
         </div>
-        <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-muted">
-          <span>{m.download}</span>
-          <a
-            className="inline-flex items-center gap-1 text-accent hover:underline"
-            href={templateUrl('xlsx', language)}
-            download
-          >
-            <Download className="size-3.5" strokeWidth={2} />
-            Excel (.xlsx)
-          </a>
-          <a
-            className="inline-flex items-center gap-1 text-accent hover:underline"
-            href={templateUrl('csv')}
-            download
-          >
-            <Download className="size-3.5" strokeWidth={2} />
-            CSV
-          </a>
-        </p>
+        {kind === 'revolut' ? (
+          <p className="mt-1 text-[12px] text-muted">{m.revolutHow}</p>
+        ) : (
+          <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-muted">
+            <span>{m.download}</span>
+            <a
+              className="inline-flex items-center gap-1 text-accent hover:underline"
+              href={templateUrl('xlsx', language)}
+              download
+            >
+              <Download className="size-3.5" strokeWidth={2} />
+              Excel (.xlsx)
+            </a>
+            <a
+              className="inline-flex items-center gap-1 text-accent hover:underline"
+              href={templateUrl('csv')}
+              download
+            >
+              <Download className="size-3.5" strokeWidth={2} />
+              CSV
+            </a>
+          </p>
+        )}
       </fieldset>
 
       <div>
@@ -199,8 +218,11 @@ export function UploadStep({
       {uploadError && (
         <FormNotice tone="negative">
           {uploadError}
-          {notTemplate && kind === 'template' && (
+          {columnsMissing && kind === 'template' && (
             <span className="mt-1 block text-ink-2">{m.notTemplateHint}</span>
+          )}
+          {columnsMissing && kind === 'revolut' && (
+            <span className="mt-1 block text-ink-2">{m.notRevolutHint}</span>
           )}
         </FormNotice>
       )}

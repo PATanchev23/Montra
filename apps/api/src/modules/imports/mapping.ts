@@ -105,7 +105,7 @@ const CURRENCY_WORDS = new Set([
  * brackets and a trailing currency are ignored, so "Amount (EUR)", "Сума, лв."
  * and "AMOUNT" all read as the amount.
  */
-function headerKey(header: string): string {
+export function headerKey(header: string): string {
   const words = normalizeText(header.replace(/\([^)]*\)|\[[^\]]*\]/g, ' '))
     .split(' ')
     .filter(Boolean);

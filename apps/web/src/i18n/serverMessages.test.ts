@@ -158,6 +158,15 @@ const SERVER_MESSAGES = [
   'Already imported (id TX-1001).',
   'The id X-1 appears earlier in this file.',
   'A transaction with the same date, type, amount and description already exists.',
+  // apps/api: imports, Revolut statements (wording as in apps/api/src/modules/imports/revolut.test.ts)
+  'This is not a Revolut statement. Missing columns: Started Date, State.',
+  'This statement has no completed transactions in EUR to import.',
+  'Left out 2 rows not completed in Revolut (pending, declined or reverted).',
+  'Left out 1 row in USD: this business records amounts in EUR.',
+  'Left out 1 row from Savings: only the main account is imported.',
+  'Left out 1 row with a zero amount.',
+  'Revolut’s fees are taken off the amounts they belong to.',
+  'Categories come from Revolut’s transaction types. You can change them later.',
 ];
 
 describe('server messages in Bulgarian', () => {
@@ -183,6 +192,12 @@ describe('server messages in Bulgarian', () => {
     expect(bulgarianFor('Already imported (id INV (2026) 7).')).toContain('INV (2026) 7');
     expect(bulgarianFor('The id X-1 appears earlier in this file.')).toBe(
       'Идентификаторът X-1 се среща по-рано в този файл.',
+    );
+    expect(bulgarianFor('Left out 1 row with a zero amount.')).toBe(
+      'Пропуснат е 1 ред с нулева сума.',
+    );
+    expect(bulgarianFor('Left out 3 rows in USD, GBP: this business records amounts in EUR.')).toBe(
+      'Пропуснати са 3 реда в USD, GBP: този бизнес води сумите си в EUR.',
     );
   });
 

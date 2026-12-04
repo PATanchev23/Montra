@@ -16,10 +16,15 @@ export type TransactionType = z.infer<typeof transactionTypeSchema>;
 
 /**
  * Mirrors the database's ImportSource enum: where an imported transaction
- * came from. The official template, or any CSV or Excel file read through a
- * column mapping.
+ * came from. The official template, any CSV or Excel file read through a
+ * column mapping, or a statement exported from Revolut (CSV or Excel).
  */
-export const importSourceSchema = z.enum(['MONTRA_TEMPLATE', 'GENERIC_CSV', 'GENERIC_EXCEL']);
+export const importSourceSchema = z.enum([
+  'MONTRA_TEMPLATE',
+  'GENERIC_CSV',
+  'GENERIC_EXCEL',
+  'REVOLUT_STATEMENT',
+]);
 export type ImportSource = z.infer<typeof importSourceSchema>;
 
 export const TRANSACTION_DESCRIPTION_MAX_LENGTH = 255;

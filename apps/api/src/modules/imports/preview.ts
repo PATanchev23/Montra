@@ -28,8 +28,9 @@ export function buildPreview(
   mapping: ColumnMapping | null,
   currency: string,
 ): Preview {
-  // The template always has a type column; generic files may use the amount's sign instead.
-  const requireType = source === 'MONTRA_TEMPLATE';
+  // The template (and a Revolut statement, rewritten as one) always has a type
+  // column; generic files may use the amount's sign instead.
+  const requireType = source === 'MONTRA_TEMPLATE' || source === 'REVOLUT_STATEMENT';
   const resolved = resolveMapping(table, mapping ?? { columns: {} }, { requireType });
   return {
     mapping: resolved.mapping,
@@ -38,7 +39,10 @@ export function buildPreview(
       resolved.missing.length > 0
         ? null
         : mappedEntries(table, resolved.mapping, currency, { requireType }),
-    notices: mappingNotices(table, resolved.mapping, { requireType }),
+    notices: [
+      ...(table.notices ?? []),
+      ...mappingNotices(table, resolved.mapping, { requireType }),
+    ],
   };
 }
 

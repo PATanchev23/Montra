@@ -17,6 +17,8 @@ export interface TableRow {
 export interface ParsedTable {
   columns: string[];
   rows: TableRow[];
+  /** What reading a known format (a Revolut statement) left out or changed, for the owner. */
+  notices?: string[];
 }
 
 export interface EntryIssue {

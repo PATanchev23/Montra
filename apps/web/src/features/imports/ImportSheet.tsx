@@ -110,7 +110,9 @@ function ReviewStep({
     setIncluded(new Set());
   }
 
-  const isTemplate = detail.batch.source === 'MONTRA_TEMPLATE';
+  const { source } = detail.batch;
+  // Both are read by their known columns, with a type column; generic files are mapped.
+  const isTemplate = source === 'MONTRA_TEMPLATE' || source === 'REVOLUT_STATEMENT';
   const [mappingOpen, setMappingOpen] = useState(!isTemplate || detail.missing.length > 0);
   const [confirmingCancel, setConfirmingCancel] = useState(false);
 
@@ -207,7 +209,11 @@ function ReviewStep({
         </div>
         {!mappingOpen ? (
           <p className="px-6 text-[12px] text-muted">
-            {isTemplate ? m.readAsTemplate : m.matchedByHeaders}
+            {source === 'REVOLUT_STATEMENT'
+              ? m.readAsRevolut
+              : isTemplate
+                ? m.readAsTemplate
+                : m.matchedByHeaders}
           </p>
         ) : (
           <div className="px-6">

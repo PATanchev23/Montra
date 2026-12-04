@@ -294,6 +294,8 @@ enum ImportSource {
   GENERIC_CSV
   /// Any other XLSX workbook (first sheet), read through a column mapping.
   GENERIC_EXCEL
+  /// A statement exported from Revolut (CSV or XLSX), read by its known columns.
+  REVOLUT_STATEMENT
 }
 
 /// One movement of money into or out of a business, in the business currency.

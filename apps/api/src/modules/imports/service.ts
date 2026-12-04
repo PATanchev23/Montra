@@ -22,6 +22,7 @@ import { toDbDate } from '../transactions/service';
 import { markDuplicates } from './duplicates';
 import { templateMapping, suggestMapping } from './mapping';
 import { buildPreview, summarize } from './preview';
+import { readRevolutStatement, type CategoryLanguage } from './revolut';
 import { detectFormat, readTable } from './table';
 import { cellText, FileReadError, type ParsedTable } from './types';
 
@@ -181,11 +182,13 @@ export interface UploadInput {
   source: ImportSource;
   fileName: string;
   file: Buffer;
+  /** For category names Montra writes itself (Revolut statements). */
+  language?: CategoryLanguage;
 }
 
 /** Validates and parses an upload, and stores it awaiting mapping or confirmation. */
 export async function uploadImport(db: Db, input: UploadInput): Promise<ImportDetail> {
-  const { businessId, userId, source, fileName, file } = input;
+  const { businessId, userId, source, fileName, file, language = 'en' } = input;
   if (file.length === 0)
     throw new AppError(400, IMPORT_ERROR_CODES.FILE_EMPTY, 'The file is empty.');
   if (!(IMPORT_FILE_EXTENSIONS as readonly string[]).includes(extname(fileName).toLowerCase())) {
@@ -224,8 +227,28 @@ export async function uploadImport(db: Db, input: UploadInput): Promise<ImportDe
     );
   }
 
+  const currency = await businessCurrency(db, businessId);
   let mapping: ColumnMapping;
-  if (source === 'MONTRA_TEMPLATE') {
+  if (source === 'REVOLUT_STATEMENT') {
+    const revolut = readRevolutStatement(table, currency, language);
+    if (!revolut.ok) {
+      if (revolut.reason === 'empty') {
+        throw new AppError(
+          422,
+          IMPORT_ERROR_CODES.FILE_UNREADABLE,
+          `This statement has no completed transactions in ${currency} to import.`,
+        );
+      }
+      throw new AppError(
+        422,
+        IMPORT_ERROR_CODES.COLUMNS_MISSING,
+        `This is not a Revolut statement. Missing columns: ${revolut.missing.join(', ')}.`,
+        { details: { missing: revolut.missing } },
+      );
+    }
+    table = revolut.table;
+    mapping = templateMapping(table.columns).mapping;
+  } else if (source === 'MONTRA_TEMPLATE') {
     const template = templateMapping(table.columns);
     if (template.absent.length > 0) {
       throw new AppError(
@@ -240,7 +263,6 @@ export async function uploadImport(db: Db, input: UploadInput): Promise<ImportDe
     mapping = suggestMapping(table.columns);
   }
 
-  const currency = await businessCurrency(db, businessId);
   const preview = buildPreview(source, table, mapping, currency);
 
   const row = await withImportLock(db, businessId, async (tx) => {

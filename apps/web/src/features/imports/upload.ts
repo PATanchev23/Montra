@@ -2,13 +2,14 @@ import { IMPORT_FILE_EXTENSIONS, IMPORT_MAX_FILE_BYTES, type ImportSource } from
 
 import { messagesFor } from '../../i18n';
 import { importMessages } from './messages';
-export type Kind = 'template' | 'generic';
+export type Kind = 'template' | 'generic' | 'revolut';
 
 export const MAX_MB = IMPORT_MAX_FILE_BYTES / 1024 / 1024;
 
-/** The source the API expects for a file: the template, or a generic CSV or workbook. */
+/** The source the API expects for a file: the template, a Revolut statement, or a generic CSV or workbook. */
 export function sourceFor(kind: Kind, fileName: string): ImportSource {
   if (kind === 'template') return 'MONTRA_TEMPLATE';
+  if (kind === 'revolut') return 'REVOLUT_STATEMENT';
   return fileName.toLowerCase().endsWith('.xlsx') ? 'GENERIC_EXCEL' : 'GENERIC_CSV';
 }
 

@@ -105,6 +105,7 @@ export const importRoutes: FastifyPluginAsyncZod = async (app) => {
         userId: authOf(request).userId,
         source: request.query.source,
         fileName: request.query.fileName,
+        language: request.query.language,
         file: Buffer.isBuffer(body) ? body : Buffer.alloc(0),
       });
       reply.status(201);

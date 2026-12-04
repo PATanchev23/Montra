@@ -84,8 +84,21 @@ function refreshIfStale(queryClient: QueryClient, businessId: string, err: unkno
 export function useUploadImport(businessId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ file, source }: { file: File; source: ImportSource }) => {
-      const query = new URLSearchParams({ source, fileName: file.name });
+    mutationFn: ({
+      file,
+      source,
+      language,
+    }: {
+      file: File;
+      source: ImportSource;
+      /** For category names the API writes itself (Revolut statements). */
+      language?: 'en' | 'bg';
+    }) => {
+      const query = new URLSearchParams({
+        source,
+        fileName: file.name,
+        ...(language && { language }),
+      });
       return authorizedRequest(`${importsPath(businessId)}?${query}`, {
         method: 'POST',
         body: file,

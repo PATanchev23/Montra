@@ -243,13 +243,14 @@ describe('identity and tenancy schema', () => {
   }
 
   describe('import batches', () => {
-    it('come only from the template or generic CSV and Excel files', async () => {
+    it('come only from the template, generic CSV and Excel files or Revolut statements', async () => {
       const values = await db.$queryRaw<{ value: string }[]>`
         SELECT unnest(enum_range(NULL::"ImportSource"))::text AS value`;
       expect(values.map((row) => row.value)).toEqual([
         'MONTRA_TEMPLATE',
         'GENERIC_CSV',
         'GENERIC_EXCEL',
+        'REVOLUT_STATEMENT',
       ]);
 
       const { business } = await ownerWithBusiness();

@@ -16,7 +16,7 @@ export const IMPORT_ERROR_CODES = {
   TOO_MANY_ROWS: 'IMPORT_TOO_MANY_ROWS',
   /** A generic source that does not match the file, e.g. GENERIC_CSV for an .xlsx. */
   SOURCE_MISMATCH: 'IMPORT_SOURCE_MISMATCH',
-  /** The file lacks a column the Montra template requires; `details` lists them. */
+  /** The file lacks a column the Montra template or a Revolut statement requires; `details` lists them. */
   COLUMNS_MISSING: 'IMPORT_COLUMNS_MISSING',
   /** The import has finished, been cancelled or expired, so it can no longer change. */
   NOT_PENDING: 'IMPORT_NOT_PENDING',
@@ -135,6 +135,8 @@ export type ColumnMapping = z.infer<typeof columnMappingSchema>;
 export const uploadImportQuerySchema = z.object({
   source: importSourceSchema,
   fileName: z.string().trim().min(1).max(IMPORT_FILE_NAME_MAX_LENGTH),
+  /** The language categories Montra names itself are written in (Revolut statements); English if left out. */
+  language: z.enum(['en', 'bg']).optional(),
 });
 export type UploadImportQuery = z.infer<typeof uploadImportQuerySchema>;
 

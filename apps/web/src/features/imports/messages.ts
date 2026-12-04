@@ -108,6 +108,12 @@ export const importMessages = defineMessages(
       templateTitle: 'The Montra template',
       templateBody:
         'Columns are already in Montra’s format. The Excel file explains how to fill it in, with an example.',
+      revolutTitle: 'A Revolut statement',
+      revolutBody: 'Downloaded from Revolut as CSV or Excel. Read as it is: no columns to check.',
+      revolutHow:
+        'In Revolut, open the account’s statement, choose Excel or CSV and the months, and download it.',
+      notRevolutHint:
+        'Download the statement from Revolut as Excel or CSV (not PDF), or choose “A CSV or Excel file” and map its columns.',
       download: 'Download the template:',
       another: 'Choose another file',
       choose: 'Choose a file or drop it here',
@@ -158,6 +164,7 @@ export const importMessages = defineMessages(
       reviewMapping: 'Review mapping',
       showMapping: 'Show mapping',
       readAsTemplate: 'Read as the Montra template.',
+      readAsRevolut: 'Read as a Revolut statement.',
       matchedByHeaders: 'Columns matched by their headers.',
       updateToSee: 'Update the preview to see the effect.',
       undo: 'Undo changes',
@@ -312,6 +319,13 @@ export const importMessages = defineMessages(
       templateTitle: 'Шаблонът на Montra',
       templateBody:
         'Колоните вече са във формата на Montra. Excel файлът обяснява как да се попълни, с пример.',
+      revolutTitle: 'Извлечение от Revolut',
+      revolutBody:
+        'Изтеглено от Revolut като CSV или Excel. Чете се директно, без колони за проверка.',
+      revolutHow:
+        'В Revolut отворете извлечението на сметката, изберете Excel или CSV и месеците и го изтеглете.',
+      notRevolutHint:
+        'Изтеглете извлечението от Revolut като Excel или CSV (не PDF) или изберете „CSV или Excel файл“ и съпоставете колоните му.',
       download: 'Изтеглете шаблона:',
       another: 'Изберете друг файл',
       choose: 'Изберете файл или го пуснете тук',
@@ -365,6 +379,7 @@ export const importMessages = defineMessages(
       reviewMapping: 'Прегледай съпоставянето',
       showMapping: 'Покажи съпоставянето',
       readAsTemplate: 'Прочетен като шаблона на Montra.',
+      readAsRevolut: 'Прочетено като извлечение от Revolut.',
       matchedByHeaders: 'Колоните са съпоставени по заглавията им.',
       updateToSee: 'Обновете прегледа, за да видите ефекта.',
       undo: 'Отмени промените',
