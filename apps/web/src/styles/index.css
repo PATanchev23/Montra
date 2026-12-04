@@ -409,10 +409,27 @@
 }
 
 /*
- * MAI closing: it folds back towards its button in the top bar's right
- * corner, as the phone's MAI folds back into its orb. It shrinks first and
- * fades in the second half, so the fold reads before it is gone.
+ * MAI opening and closing, one motion played both ways. Opening, it unfolds
+ * out of its button in the top bar's right corner: it fades in over the
+ * first half while it grows, so it is there before it settles. Closing, it
+ * folds back towards the button, as the phone's MAI folds back into its orb:
+ * it shrinks first and fades in the second half, so the fold reads before it
+ * is gone.
  */
+@keyframes mai-in {
+  0% {
+    transform: translate(8px, -16px) scale(0.86);
+    opacity: 0;
+  }
+  55% {
+    opacity: 1;
+  }
+  100% {
+    transform: none;
+    opacity: 1;
+  }
+}
+
 @keyframes mai-out {
   0% {
     transform: none;

@@ -132,7 +132,7 @@ describe('MAI', () => {
 
   it('stays on the page while it animates closed, then goes', async () => {
     ledgerServer({ transactions: shop() });
-    // The browser's view of the panel's animation: sliding in while open, folding away once closed.
+    // The browser's view of the panel's animation: unfolding while open, folding away once closed.
     const computed = window.getComputedStyle;
     vi.spyOn(window, 'getComputedStyle').mockImplementation((element, pseudo) => {
       const style = computed(element, pseudo);
@@ -141,7 +141,7 @@ describe('MAI', () => {
           get: (target, key) => {
             // Live, as a browser's computed style is: it follows the panel's state.
             if (key === 'animationName') {
-              return element.dataset.state === 'closed' ? 'mai-out' : 'slide-in-right';
+              return element.dataset.state === 'closed' ? 'mai-out' : 'mai-in';
             }
             if (key === 'display') return 'flex';
             const value: unknown = Reflect.get(target, key);
