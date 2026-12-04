@@ -44,7 +44,7 @@ export function PlansDialog({
           >
             <X aria-hidden className="size-4" strokeWidth={2.25} />
           </Dialog.Close>
-          <div className="overflow-y-auto px-5 pt-10 pb-7 sm:px-8 sm:pt-12 sm:pb-8">
+          <div className="[scrollbar-width:none] overflow-y-auto px-5 pt-10 pb-7 sm:px-8 sm:pt-12 sm:pb-8 [&::-webkit-scrollbar]:hidden">
             <div className="mx-auto flex max-w-xl flex-col items-center text-center">
               <Dialog.Title className="text-[1.75rem] leading-tight font-semibold tracking-[-0.03em] text-balance text-ink sm:text-[2rem]">
                 {m.dialog.title}

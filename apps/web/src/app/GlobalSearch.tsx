@@ -497,13 +497,6 @@ export function GlobalSearch({
           aria-activedescendant={activeId}
           autoFocus={variant === 'dialog'}
           autoComplete="off"
-          trailing={
-            variant === 'bar' && (
-              <kbd className="hidden h-6 min-w-6 items-center justify-center rounded-md bg-surface px-1.5 font-mono text-caption text-muted sm:flex">
-                /
-              </kbd>
-            )
-          }
         />
       </div>
       {open && (variant === 'dialog' || anything || q) && panel}

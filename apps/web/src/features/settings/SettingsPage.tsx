@@ -4,13 +4,11 @@ import { Link, useLocation } from 'react-router';
 import { useBusinessProfile } from '../../api/business';
 import { BusinessForm } from './BusinessForm';
 import { useBilling } from '../../api/billing';
-import { useHealth } from '../../api/health';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { Panel, PanelHeader } from '../../components/ui/Panel';
 import { Skeleton } from '../../components/ui/States';
-import { StatusDot } from '../../components/ui/StatusDot';
 import { Switch } from '../../components/ui/Switch';
 import { cn } from '../../lib/cn';
 import { useUiStore, type NotificationPrefs, type ThemePreference } from '../../stores/ui';
@@ -24,7 +22,6 @@ import {
 } from '../notifications/desktop';
 import { plansMessages } from '../plans/messages';
 import { subscriptionLine } from '../plans/subscription';
-import { deriveStatus } from './systemStatus';
 import { DeleteAccountDialog } from './DeleteAccountDialog';
 import { PasswordForm, ProfileForm } from './ProfileForms';
 import { WeeklySummarySwitch } from './WeeklySummarySwitch';
@@ -40,7 +37,6 @@ const SECTIONS = [
   'appearance',
   'language',
   'notifications',
-  'system',
   'deleteAccount',
 ] as const;
 
@@ -143,8 +139,6 @@ export function SettingsPage() {
   const setTheme = useUiStore((s) => s.setTheme);
   const notifications = useUiStore((s) => s.notifications);
   const setNotification = useUiStore((s) => s.setNotification);
-  const health = useHealth();
-  const status = deriveStatus(health.data, health.error);
   const { user, memberships } = useSignedInUser();
   const membership = useCurrentMembership();
   // Plans belong to owners: an accountant's account has nothing to choose there.
@@ -347,38 +341,6 @@ export function SettingsPage() {
               ))}
               <WeeklySummarySwitch />
             </ul>
-          </Section>
-
-          <Section id="system" title={m.sections.system} description={m.system.description}>
-            <dl className="divide-y divide-line-soft text-[13px]">
-              <div className="flex items-center justify-between gap-4 pb-3">
-                <dt className="text-muted">{m.system.status}</dt>
-                <dd className="flex items-center gap-2 text-ink">
-                  <StatusDot
-                    status={
-                      status.overall === 'operational'
-                        ? 'up'
-                        : status.overall === 'checking'
-                          ? 'unknown'
-                          : 'down'
-                    }
-                  />
-                  {status.headline}
-                </dd>
-              </div>
-              <div className="flex items-center justify-between gap-4 py-3">
-                <dt className="text-muted">{m.system.apiVersion}</dt>
-                <dd className="tabular font-mono text-[12px] text-ink">
-                  {health.data?.version ?? '—'}
-                </dd>
-              </div>
-              <div className="flex items-center justify-between gap-4 py-3">
-                <dt className="text-muted">{m.system.financialData}</dt>
-                <dd>
-                  <Badge tone="analytic">{m.system.sampleData}</Badge>
-                </dd>
-              </div>
-            </dl>
           </Section>
 
           <Section

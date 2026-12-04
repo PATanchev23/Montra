@@ -30,7 +30,7 @@ function setup(deleteMe: () => Response) {
 
 async function openDialog() {
   const u = userEvent.setup();
-  await u.click(await screen.findByRole('button', { name: 'Delete account…' }));
+  await u.click(await screen.findByRole('button', { name: 'Delete account' }));
   const dialog = await screen.findByRole('alertdialog', { name: 'Delete your account?' });
   return { u, dialog };
 }

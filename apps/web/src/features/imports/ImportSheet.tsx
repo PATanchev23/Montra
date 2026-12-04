@@ -442,7 +442,7 @@ export function ImportSheet({
       description={
         importId ? (data && isPending(data.batch.status) ? m.reviewHint : undefined) : m.uploadHint
       }
-      className="max-w-3xl"
+      className="max-w-xl"
     >
       {importId === null ? (
         canEdit && (

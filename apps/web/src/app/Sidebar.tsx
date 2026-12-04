@@ -2,7 +2,6 @@ import {
   Check,
   Plus,
   Languages,
-  ChevronsUpDown,
   LogOut,
   Monitor,
   Moon,
@@ -135,9 +134,6 @@ function AccountMenu({ collapsed }: { collapsed: boolean }) {
             <span className="block truncate text-caption text-muted">{user.email}</span>
           </span>
         )}
-        {!collapsed && (
-          <ChevronsUpDown aria-hidden className="size-4 shrink-0 text-muted" strokeWidth={1.75} />
-        )}
       </MenuTrigger>
       <MenuContent side="top" align="start" className="w-60">
         <MenuLabel>{m.account.appearance}</MenuLabel>
@@ -232,7 +228,6 @@ function BusinessSwitcher({
               {m.account[roleLabels[current.role]]} · {current.business.currency}
             </span>
           </span>
-          <ChevronsUpDown aria-hidden className="size-4 shrink-0 text-muted" strokeWidth={1.75} />
         </>
       )}
     </MenuTrigger>
