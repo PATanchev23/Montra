@@ -16,7 +16,7 @@ type M = Translation<(typeof assistantMessages)['en']>['chart'];
 type Of<K extends AssistantChart['kind']> = Extract<AssistantChart, { kind: K }>;
 
 /*
- * The charts Ask Montra draws in its answers, made of the same parts as the
+ * The charts MAI draws in its answers, made of the same parts as the
  * pages (the balance line, the capsule bars, the breakdown ring), sized for
  * the panel. Their figures come from the API, never from the model.
  */
@@ -326,10 +326,7 @@ export function AssistantChartView({
   const captionId = useId();
 
   return (
-    <figure
-      aria-labelledby={captionId}
-      className="rounded-field border border-line-soft bg-raised px-3.5 pt-3 pb-3.5"
-    >
+    <figure aria-labelledby={captionId} className="rounded-[14px] bg-surface px-4 pt-3.5 pb-4">
       <figcaption id={captionId} className="mb-3 text-body-sm font-semibold text-ink">
         {chart.title}
       </figcaption>

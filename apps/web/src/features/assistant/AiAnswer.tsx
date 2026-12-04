@@ -5,7 +5,6 @@ import { cn } from '../../lib/cn';
 import { AssistantChartView } from './AssistantChart';
 import { withoutNotes } from './conversation';
 import { assistantMessages } from './messages';
-import { PulseMark } from './PulseMark';
 import { ProposalCard } from './ProposalCard';
 import type { AiAnswer, ProposalBefore } from './store';
 
@@ -94,12 +93,11 @@ export function RichText({ text }: { text: string }) {
   );
 }
 
-/** Before the first words: the mark's wave, and what the assistant is doing. */
+/** Before the first words: what MAI is doing, in words; the dots above show it moving. */
 function Working({ label }: { label: string }) {
   const reduceMotion = useReducedMotion();
   return (
-    <div className="flex h-6 items-center gap-3">
-      <PulseMark size="sm" mood="thinking" />
+    <div className="flex h-6 items-center">
       <div className="relative h-5 min-w-0 flex-1 overflow-hidden">
         <AnimatePresence initial={false} mode="popLayout">
           <motion.p

@@ -66,11 +66,11 @@ afterEach(resetSessionForTests);
 
 async function openPanel() {
   const u = userEvent.setup();
-  await u.click(await screen.findByRole('button', { name: 'Ask Montra' }));
-  return { u, panel: await screen.findByRole('dialog', { name: 'Ask Montra' }) };
+  await u.click(await screen.findByRole('button', { name: 'MAI' }));
+  return { u, panel: await screen.findByRole('dialog', { name: 'MAI' }) };
 }
 
-describe('Ask Montra', () => {
+describe('MAI', () => {
   it('offers to try again when the budgets cannot be loaded, instead of thinking forever', async () => {
     const api = ledgerServer({
       transactions: shop(),
@@ -140,7 +140,7 @@ describe('Ask Montra', () => {
     const newConversation = within(panel).getByRole('button', { name: 'New conversation' });
     await waitFor(() => expect(newConversation).toBeEnabled(), { timeout: 3000 });
 
-    await u.click(within(panel).getByRole('button', { name: 'Close Ask Montra' }));
+    await u.click(within(panel).getByRole('button', { name: 'Close MAI' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 
     const reopened = (await openPanel()).panel;
@@ -148,11 +148,11 @@ describe('Ask Montra', () => {
 
     await u.click(within(reopened).getByRole('button', { name: 'New conversation' }));
     expect(within(reopened).queryByRole('log')).not.toBeInTheDocument();
-    expect(within(reopened).getByText('Try asking')).toBeInTheDocument();
+    expect(within(reopened).getByRole('button', { name: question })).toBeInTheDocument();
   });
 });
 
-describe('Ask Montra with the language model', () => {
+describe('MAI with the language model', () => {
   afterEach(() => useUiStore.setState({ scenarios: {} }));
 
   /** Opens the panel once it knows the model is on, and types a question. */
@@ -500,7 +500,7 @@ describe('Ask Montra with the language model', () => {
     const { u, panel } = await askAi('Write me a poem about cash');
 
     expect(
-      await within(panel).findByText('Ask Montra is busy right now. Try again in a moment.'),
+      await within(panel).findByText('MAI is busy right now. Try again in a moment.'),
     ).toBeInTheDocument();
     await u.click(within(panel).getByRole('button', { name: 'Try again' }));
     expect(await within(panel).findByText('Here it is.')).toBeInTheDocument();

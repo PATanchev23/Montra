@@ -381,7 +381,7 @@ export function ProposalCard({
     <section
       aria-label={`${p.label}: ${p[TITLE[action.kind]] as string}`}
       className={cn(
-        'rounded-field border bg-raised px-3.5 py-3 transition-opacity duration-200',
+        'rounded-[14px] border bg-raised px-4 py-3.5 transition-opacity duration-200',
         status === 'dismissed' ? 'border-line-soft opacity-60' : 'border-line',
       )}
     >
@@ -425,7 +425,7 @@ export function ProposalCard({
             </Button>
             <Button
               size="sm"
-              variant="ghost"
+              variant="secondary"
               onClick={() => setProposal(messageId, proposal.id, 'dismissed')}
               disabled={status === 'applying'}
             >

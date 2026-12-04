@@ -15,6 +15,8 @@ const modules = import.meta.glob<Record<string, unknown>>(
 const SAME_IN_BOTH = new Set<string>([
   // The Pro plan keeps its product name in Bulgarian.
   'Pro',
+  // MAI (Montra AI) keeps its name in Bulgarian, as in the phone app.
+  'MAI',
 ]);
 
 type Catalog = { en: unknown; bg: unknown };

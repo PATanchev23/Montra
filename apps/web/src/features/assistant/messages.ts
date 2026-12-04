@@ -1,34 +1,18 @@
 import { defineMessages } from '../../i18n';
 
-/** Ask Montra: the assistant panel opened from the top bar. */
+/** MAI (Montra AI): the assistant panel opened from the top bar, named as on the phone. */
 export const assistantMessages = defineMessages(
   {
-    name: 'Ask Montra',
-    open: 'Ask Montra',
-    close: 'Close Ask Montra',
+    name: 'MAI',
+    open: 'MAI',
+    close: 'Close MAI',
     newConversation: 'New conversation',
-    status: {
-      idle: (business: string, page: string) => `${business} · ${page}`,
-      listening: 'Listening',
-      answering: 'Answering',
-      offline: 'Can’t reach your figures',
-    },
+    offline: 'Can’t reach your figures',
     welcome: {
       title: (greeting: string, name: string) => (name ? `${greeting}, ${name}.` : `${greeting}.`),
       lead: 'Ask about your cash in plain words. I read your own ledger and answer with the figures.',
       leadAi:
         'Ask about your cash in plain words, or ask me to change something: a budget, a transaction, a scenario. You’ll see every change before it’s made.',
-      noticedLabel: 'Something I noticed',
-      noticedLow: (date: string, amount: string) =>
-        `Your balance is projected to be at its lowest on ${date}, at ${amount}.`,
-      noticedBelow: (date: string, amount: string, threshold: string) =>
-        `On ${date} your balance is projected to drop to ${amount}, below your ${threshold} warning level.`,
-      noticedDue: (count: number, amount: string) =>
-        count === 1
-          ? `One payment of ${amount} is expected in the next 30 days.`
-          : `${count} payments totalling ${amount} are expected in the next 30 days.`,
-      tellMore: 'Tell me more',
-      suggestions: 'Try asking',
     },
     questions: {
       lowest: 'When will cash be tightest?',
@@ -128,7 +112,7 @@ export const assistantMessages = defineMessages(
       standIn: 'The AI assistant isn’t available right now, so here is the built-in answer.',
       empty: 'I couldn’t put an answer together. Try asking another way.',
       errors: {
-        busy: 'Ask Montra is busy right now. Try again in a moment.',
+        busy: 'MAI is busy right now. Try again in a moment.',
         tooMany: 'That’s a lot of questions in a minute. Try again shortly.',
         offline: 'I can’t reach Montra right now. Check your connection and try again.',
         unavailable: 'I couldn’t answer that just now.',
@@ -242,32 +226,16 @@ export const assistantMessages = defineMessages(
     },
   },
   {
-    name: 'Попитай Montra',
-    open: 'Попитай Montra',
-    close: 'Затвори „Попитай Montra“',
+    name: 'MAI',
+    open: 'MAI',
+    close: 'Затвори MAI',
     newConversation: 'Нов разговор',
-    status: {
-      idle: (business: string, page: string) => `${business} · ${page}`,
-      listening: 'Слушам',
-      answering: 'Отговарям',
-      offline: 'Не мога да достигна данните ви',
-    },
+    offline: 'Не мога да достигна данните ви',
     welcome: {
       title: (greeting: string, name: string) => (name ? `${greeting}, ${name}.` : `${greeting}.`),
       lead: 'Питайте за парите си с прости думи. Чета вашите собствени записи и отговарям с цифрите.',
       leadAi:
         'Питайте за парите си с прости думи или ме помолете да променя нещо: бюджет, транзакция, сценарий. Ще видите всяка промяна, преди да бъде направена.',
-      noticedLabel: 'Нещо, което забелязах',
-      noticedLow: (date: string, amount: string) =>
-        `Балансът ви се очаква да е най-нисък на ${date} – ${amount}.`,
-      noticedBelow: (date: string, amount: string, threshold: string) =>
-        `На ${date} балансът ви се очаква да падне до ${amount}, под нивото за предупреждение от ${threshold}.`,
-      noticedDue: (count: number, amount: string) =>
-        count === 1
-          ? `През следващите 30 дни се очаква едно плащане от ${amount}.`
-          : `През следващите 30 дни се очакват ${count} плащания на обща стойност ${amount}.`,
-      tellMore: 'Разкажи ми повече',
-      suggestions: 'Опитайте да попитате',
     },
     questions: {
       lowest: 'Кога парите ще са най-малко?',
@@ -367,7 +335,7 @@ export const assistantMessages = defineMessages(
       standIn: 'AI асистентът не е достъпен в момента, затова ето вградения отговор.',
       empty: 'Не успях да съставя отговор. Опитайте да попитате по друг начин.',
       errors: {
-        busy: '„Попитай Montra“ е зает в момента. Опитайте отново след малко.',
+        busy: 'MAI е зает в момента. Опитайте отново след малко.',
         tooMany: 'Това са много въпроси за минута. Опитайте отново след малко.',
         offline:
           'Не мога да се свържа с Montra в момента. Проверете връзката си и опитайте отново.',
