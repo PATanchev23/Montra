@@ -187,6 +187,11 @@ export const simulationMessages = defineMessages(
       planWas: (amount: string) => `Plan: ${amount}`,
       impactError: 'Its effect could not be worked out just now. You can still run it.',
       adjustHint: 'Close it to adjust the figures yourself.',
+      in90: 'in 90 days',
+      planLine: 'Your plan',
+      scenarioLine: 'With it',
+      chart: (scenario: string, plan: string) =>
+        `Balance over the next 90 days: ${scenario} with this scenario, against ${plan} on your plan.`,
       run: 'Run scenario',
       cancel: 'Cancel',
       wholePercent: 'Enter a whole percentage between −100 and 500.',
@@ -380,6 +385,11 @@ export const simulationMessages = defineMessages(
       planWas: (amount: string) => `План: ${amount}`,
       impactError: 'Ефектът му не може да се изчисли в момента. Пак можете да го изчислите.',
       adjustHint: 'Затворете го, за да промените стойностите сами.',
+      in90: 'за 90 дни',
+      planLine: 'Вашият план',
+      scenarioLine: 'Със сценария',
+      chart: (scenario: string, plan: string) =>
+        `Баланс за следващите 90 дни: ${scenario} със сценария, срещу ${plan} по плана ви.`,
       run: 'Изчисли сценария',
       cancel: 'Отказ',
       wholePercent: 'Въведете цял процент между −100 и 500.',
