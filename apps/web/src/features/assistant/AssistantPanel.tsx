@@ -16,6 +16,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Dialog } from 'radix-ui';
 import {
   forwardRef,
+  useCallback,
   useEffect,
   useEffectEvent,
   useMemo,
@@ -23,6 +24,7 @@ import {
   useState,
   type ButtonHTMLAttributes,
   type KeyboardEvent,
+  type Ref,
 } from 'react';
 import { ASSISTANT_QUESTION_MAX } from '@montra/shared';
 import { useLocation } from 'react-router';
@@ -135,7 +137,20 @@ export function AssistantLauncher() {
   );
 }
 
-function AssistantPanel({ beside, onClose }: { beside: boolean; onClose: () => void }) {
+function AssistantPanel({
+  beside,
+  onClose,
+  ref,
+}: {
+  beside: boolean;
+  onClose: () => void;
+  /**
+   * From Dialog.Portal, which keeps the panel on the page until its closing
+   * animation ends only when this reaches the panel's element; without it the
+   * panel is removed at once and never animates out.
+   */
+  ref?: Ref<HTMLDivElement>;
+}) {
   const m = useMessages(assistantMessages);
   const reduceMotion = useReducedMotion();
   const location = useLocation();
@@ -167,6 +182,15 @@ function AssistantPanel({ beside, onClose }: { beside: boolean; onClose: () => v
   const [draft, setDraft] = useState('');
   const input = useRef<HTMLTextAreaElement>(null);
   const panel = useRef<HTMLDivElement>(null);
+  // Stable, so the portal measures the panel once rather than on every render.
+  const setPanel = useCallback(
+    (node: HTMLDivElement | null) => {
+      panel.current = node;
+      if (typeof ref === 'function') ref(node);
+      else if (ref) ref.current = node;
+    },
+    [ref],
+  );
   const scroller = useRef<HTMLDivElement>(null);
 
   // With the model switched on, free text goes to it; until that is known, built-in replies.
@@ -293,7 +317,7 @@ function AssistantPanel({ beside, onClose }: { beside: boolean; onClose: () => v
 
   return (
     <Dialog.Content
-      ref={panel}
+      ref={setPanel}
       aria-describedby={undefined}
       onOpenAutoFocus={(event) => {
         // Beside the page, straight to the composer. Below that the panel itself takes

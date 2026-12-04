@@ -1,7 +1,7 @@
 import type { AssistantChatRequest } from '@montra/shared';
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetSessionForTests } from '../../api/session';
 import { TopBar } from '../../app/TopBar';
 import { useUiStore } from '../../stores/ui';
@@ -128,6 +128,41 @@ describe('MAI', () => {
     expect(await within(panel).findByText('Stopped.')).toBeInTheDocument();
     expect(within(panel).getByRole('button', { name: 'Send' })).toBeDisabled();
     expect(within(panel).getByRole('button', { name: 'New conversation' })).toBeEnabled();
+  });
+
+  it('stays on the page while it animates closed, then goes', async () => {
+    ledgerServer({ transactions: shop() });
+    // The browser's view of the panel's animation: sliding in while open, folding away once closed.
+    const computed = window.getComputedStyle;
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((element, pseudo) => {
+      const style = computed(element, pseudo);
+      if (element instanceof HTMLElement && element.getAttribute('role') === 'dialog') {
+        return new Proxy(style, {
+          get: (target, key) => {
+            // Live, as a browser's computed style is: it follows the panel's state.
+            if (key === 'animationName') {
+              return element.dataset.state === 'closed' ? 'mai-out' : 'slide-in-right';
+            }
+            if (key === 'display') return 'flex';
+            const value: unknown = Reflect.get(target, key);
+            return typeof value === 'function' ? value.bind(target) : value;
+          },
+        });
+      }
+      return style;
+    });
+    renderTransactions('/settings', topBar);
+    const { u, panel } = await openPanel();
+
+    await u.click(within(panel).getByRole('button', { name: 'Close MAI' }));
+    // Still there, closing, until its animation ends.
+    expect(panel).toBeInTheDocument();
+    expect(panel).toHaveAttribute('data-state', 'closed');
+    // jsdom's events carry no animation name, which Radix checks against the panel's.
+    const ended = new Event('animationend', { bubbles: true });
+    Object.defineProperty(ended, 'animationName', { value: 'mai-out' });
+    fireEvent(panel, ended);
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 
   it('closes beside the page when the reader touches outside it', async () => {
