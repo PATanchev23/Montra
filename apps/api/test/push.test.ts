@@ -269,7 +269,7 @@ describe('push notifications', () => {
     });
   });
 
-  it('notices budgets passed and the largest payments due in three days, each by a stable key', () => {
+  it('notices budgets passed or close, and the largest payments due in three days, each by a stable key', () => {
     const line = (category: string, spentCents: number, limitCents: number) => ({
       category,
       spentCents,
@@ -290,7 +290,13 @@ describe('push notifications', () => {
     });
     const notices = noticesFrom('b1', {
       today: '2026-12-03',
-      lines: [line('Ads', 9_000, 5_000), line('Rent', 5_000, 5_000)],
+      lines: [
+        line('Ads', 9_000, 5_000),
+        line('Rent', 5_000, 5_000),
+        line('Stock', 4_400, 5_000),
+        line('Fuel', 4_600, 5_000),
+        { ...line('Salaries', 5_000, 5_000), fixed: true },
+      ],
       upcoming: [
         pay('Rent', '2026-12-05', 120_000),
         pay('Water', '2026-12-04', 2_000),
@@ -300,8 +306,11 @@ describe('push notifications', () => {
         pay('Client', '2026-12-04', 99_000, true),
       ],
     });
+    // Over first, then close (90% or more, not counting budgets of fixed payments).
     expect(notices.map((n) => n.key)).toEqual([
       'over:b1:2026-12:ads',
+      'near:b1:2026-12:rent',
+      'near:b1:2026-12:fuel',
       'due:b1:2026-12-05:Rent',
       'due:b1:2026-12-06:Power',
       'due:b1:2026-12-06:Phone',

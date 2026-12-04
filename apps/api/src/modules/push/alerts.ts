@@ -1,11 +1,12 @@
-import { categoryKey, type BudgetLine, type UpcomingPayment } from '@montra/shared';
+import { budgetStanding, categoryKey, type BudgetLine, type UpcomingPayment } from '@montra/shared';
 import type { Db } from '../../db';
 import type { PushMessage, PushSender } from '../../lib/push';
 import { getWatchlist } from '../finance/service';
 
 /*
  * Push notifications to the phone app, about two things:
- * - a budget gone over its limit this month, once per category and month;
+ * - a budget close to its limit this month (90% spent), and one gone over it,
+ *   each once per category and month;
  * - a payment going out in the next three days, once per payment.
  * They are sent the moment a change on the website (a transaction added,
  * edited or imported, a budget changed) brings one about (notifyBusiness),
@@ -33,6 +34,7 @@ const copy = {
     due: (description: string) => `${description} is due soon`,
     dueBody: (amount: string, day: string) => `${amount} expected to go out on ${day}`,
     overBudget: (category: string) => `${category} is over budget`,
+    nearBudget: (category: string) => `${category} is close to its budget`,
     overBudgetBody: (spent: string, limit: string) => `${spent} spent of ${limit} this month`,
   },
   bg: {
@@ -40,13 +42,20 @@ const copy = {
     due: (description: string) => `Скоро предстои: ${description}`,
     dueBody: (amount: string, day: string) => `Очаква се плащане от ${amount} на ${day}`,
     overBudget: (category: string) => `${category} е над бюджета`,
+    nearBudget: (category: string) => `${category} е близо до бюджета`,
     overBudgetBody: (spent: string, limit: string) => `Изхарчени ${spent} от ${limit} този месец`,
   },
 } satisfies Record<Language, unknown>;
 
 /** Something worth a notification, with the key that makes it the same tomorrow. */
 export type Notice =
-  | { kind: 'over-budget'; key: string; category: string; spentCents: number; limitCents: number }
+  | {
+      kind: 'over-budget' | 'near-budget';
+      key: string;
+      category: string;
+      spentCents: number;
+      limitCents: number;
+    }
   | {
       kind: 'payment-due';
       key: string;
@@ -58,21 +67,27 @@ export type Notice =
 const addDays = (isoDate: string, days: number) =>
   new Date(Date.parse(`${isoDate}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
 
-/** This month's budgets passed, and the largest payments due in the next three days. */
+/**
+ * This month's budgets passed or close to their limits, and the largest
+ * payments due in the next three days. Close and over have their own keys, so
+ * a budget told it is close is told again when it goes over.
+ */
 export function noticesFrom(
   businessId: string,
   watch: { today: string; lines: BudgetLine[]; upcoming: UpcomingPayment[] },
 ): Notice[] {
   const month = watch.today.slice(0, 7);
-  const over = watch.lines
-    .filter((l) => l.spentCents > l.limitCents)
-    .map((l): Notice => ({
-      kind: 'over-budget',
-      key: `over:${businessId}:${month}:${categoryKey(l.category)}`,
-      category: l.category,
-      spentCents: l.spentCents,
-      limitCents: l.limitCents,
-    }));
+  const budgets = (standing: 'over' | 'near') =>
+    watch.lines
+      .filter((l) => budgetStanding(l) === standing)
+      .map((l): Notice => ({
+        kind: standing === 'over' ? 'over-budget' : 'near-budget',
+        key: `${standing}:${businessId}:${month}:${categoryKey(l.category)}`,
+        category: l.category,
+        spentCents: l.spentCents,
+        limitCents: l.limitCents,
+      }));
+  const told = [...budgets('over'), ...budgets('near')];
   const horizon = addDays(watch.today, DUE_SOON_DAYS);
   const due = watch.upcoming
     .filter((p) => p.type === 'EXPENSE' && p.dueDate >= watch.today && p.dueDate <= horizon)
@@ -85,7 +100,7 @@ export function noticesFrom(
       dueDate: p.dueDate,
       amountCents: p.amountCents,
     }));
-  return [...over, ...due];
+  return [...told, ...due];
 }
 
 interface Business {
@@ -112,9 +127,12 @@ export function noticeMessage(
       new Date(`${iso}T00:00:00Z`),
     );
   const said =
-    notice.kind === 'over-budget'
+    notice.kind !== 'payment-due'
       ? {
-          title: t.overBudget(notice.category),
+          title:
+            notice.kind === 'over-budget'
+              ? t.overBudget(notice.category)
+              : t.nearBudget(notice.category),
           body: t.overBudgetBody(money(notice.spentCents), money(notice.limitCents)),
           screen: 'budgets',
         }

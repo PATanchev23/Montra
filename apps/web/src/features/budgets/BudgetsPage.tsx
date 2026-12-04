@@ -3,6 +3,7 @@ import {
   type BudgetLine,
   type BudgetMonthResponse,
   canEditBooks,
+  NEAR_LIMIT_SHARE,
 } from '@montra/shared';
 import { ChevronLeft, ChevronRight, PencilLine } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -45,7 +46,7 @@ function status(line: BudgetLine, currency: string) {
       label: m.overBy(money(line.spentCents - line.limitCents, { decimals: 0, currency })),
     };
   if (line.fixed) return { tone: 'neutral' as const, label: ratio >= 0.98 ? m.paid : m.fixed };
-  if (ratio >= 0.9) return { tone: 'warning' as const, label: m.nearLimit };
+  if (ratio >= NEAR_LIMIT_SHARE) return { tone: 'warning' as const, label: m.nearLimit };
   if (line.spentCents > line.paceCents * 1.1 && line.paceCents < line.limitCents)
     return { tone: 'warning' as const, label: m.ahead };
   return { tone: 'neutral' as const, label: m.onTrack };

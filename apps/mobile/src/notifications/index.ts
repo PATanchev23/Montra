@@ -13,7 +13,7 @@ import { CHANNEL, Notifications, onPhone, projectId, remotePush } from './module
 export { inExpoGo, remotePush } from './module';
 
 /*
- * Notifications: a budget going over its limit and a payment due within three
+ * Notifications: a budget close to or over its limit and a payment due within three
  * days, for phones that switched them on in Settings. Pushed by the server to
  * an installed build the moment a change on the website brings one about;
  * worked out on the phone in Expo Go (see ./local.ts and ./module.ts). Off until the reader turns them on; the

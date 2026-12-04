@@ -354,9 +354,11 @@ const en = {
     due: (description: string) => `${description} is due soon`,
     dueBody: (amount: string, day: string) => `${amount} expected to go out on ${day}`,
     overBudget: (category: string) => `${category} is over budget`,
+    nearBudget: (category: string) => `${category} is close to its budget`,
     overBudgetBody: (spent: string, limit: string) => `${spent} spent of ${limit} this month`,
     testTitle: 'Notifications are on',
-    testBody: 'Montra will tell you here when a budget goes over or a payment is due soon.',
+    testBody:
+      'Montra will tell you here when a budget gets close to its limit or goes over, or a payment is due soon.',
   },
 };
 
@@ -716,9 +718,11 @@ const bg: Messages = {
     due: (description: string) => `Скоро предстои: ${description}`,
     dueBody: (amount: string, day: string) => `Очаква се плащане от ${amount} на ${day}`,
     overBudget: (category: string) => `${category} е над бюджета`,
+    nearBudget: (category: string) => `${category} е близо до бюджета`,
     overBudgetBody: (spent: string, limit: string) => `Изхарчени ${spent} от ${limit} този месец`,
     testTitle: 'Известията са включени',
-    testBody: 'Montra ще ви казва тук, когато бюджет е надхвърлен или наближава плащане.',
+    testBody:
+      'Montra ще ви казва тук, когато бюджет наближи лимита си или го надхвърли, или наближава плащане.',
   },
 };
 

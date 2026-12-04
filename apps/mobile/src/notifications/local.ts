@@ -1,5 +1,6 @@
 import {
-  alertsResponseSchema,
+  budgetMonthResponseSchema,
+  budgetStanding,
   cashFlowResponseSchema,
   type BusinessSummary,
   type UpcomingPayment,
@@ -15,7 +16,8 @@ import { CHANNEL, Notifications } from './module';
 /*
  * Notifications made on the phone (Expo Go, or a build without an Expo
  * project), about the same two things as the server's push:
- * - a budget gone over its limit this month: told at once, once per month;
+ * - a budget close to its limit this month (90% spent), and one gone over it:
+ *   each told at once, once per budget and month;
  * - a payment going out within three days (the three largest): told at once,
  *   and a payment further ahead is scheduled for 08:00 three days before, so
  *   it arrives with Montra closed.
@@ -127,14 +129,15 @@ async function work(businesses: BusinessSummary[]) {
     let read;
     try {
       read = await Promise.all([
-        api(`${base}/alerts`, alertsResponseSchema),
+        api(`${base}/budgets`, budgetMonthResponseSchema),
         api(`${base}/cash-flow`, cashFlowResponseSchema),
       ]);
     } catch {
       unread += 1; // the others are still told
       continue;
     }
-    const [{ today, alerts }, flow] = read;
+    const [budgets, flow] = read;
+    const { today } = budgets;
     const money = (cents: number) =>
       new Intl.NumberFormat(locale, {
         style: 'currency',
@@ -159,14 +162,16 @@ async function work(businesses: BusinessSummary[]) {
       });
     };
 
-    // Budgets gone over this month: now.
-    for (const alert of alerts) {
-      if (alert.kind !== 'over-budget') continue;
+    // Every budget this month that is over its limit or close to it: now.
+    // Close and over are told apart, so one that goes on past its limit is told again.
+    for (const line of budgets.isCurrent ? budgets.lines : []) {
+      const standing = budgetStanding(line);
+      if (!standing) continue;
       plan(
-        `over:${business.id}:${today.slice(0, 7)}:${alert.category}`,
+        `${standing}:${business.id}:${budgets.month}:${line.category}`,
         null,
-        t.overBudget(alert.category),
-        t.overBudgetBody(money(alert.spentCents), money(alert.limitCents)),
+        standing === 'over' ? t.overBudget(line.category) : t.nearBudget(line.category),
+        t.overBudgetBody(money(line.spentCents), money(line.limitCents)),
         'budgets',
       );
     }

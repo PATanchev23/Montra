@@ -156,6 +156,20 @@ export const budgetLineSchema = z.object({
 });
 export type BudgetLine = z.infer<typeof budgetLineSchema>;
 
+/** From this share of its limit, a budget is close to it (the Budgets page's "Near limit"). */
+export const NEAR_LIMIT_SHARE = 0.9;
+
+/**
+ * Where a budget stands against its limit: over it, close to it, or neither.
+ * A budget of mostly fixed payments is expected to reach its limit, so it is
+ * never "close", only over.
+ */
+export function budgetStanding(line: Pick<BudgetLine, 'spentCents' | 'limitCents' | 'fixed'>) {
+  if (line.spentCents > line.limitCents) return 'over' as const;
+  if (!line.fixed && line.spentCents >= line.limitCents * NEAR_LIMIT_SHARE) return 'near' as const;
+  return null;
+}
+
 /** GET /businesses/:businessId/budgets */
 export const budgetMonthResponseSchema = z.object({
   currency: currencySchema,
