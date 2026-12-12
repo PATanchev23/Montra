@@ -217,9 +217,10 @@ but it is neither income nor expense: totals, reports, budgets, the forecast's r
 summary and the review checks leave it out. Anyone who can edit marks one by hand (the transaction
 form's switch). An import marks them itself when the money appears on both sides: an incoming and
 an outgoing transaction of the same amount, at most two days apart, from different files (or one
-imported and one already in the books), each the only such match for the other, and both described
-as a transfer (“transfer”, “savings”, “own account”, “exchange”, or the Bulgarian “превод”,
-“спестовна”, “собствена”, “обмяна”). Anything less certain is left as it is.
+imported and one already in the books), each the only such match for the other, and both
+descriptions worded as a transfer (a bank's own “Transfers in/out” category does not count) (“transfer”, “savings”, “own account”, “exchange”, or the Bulgarian “превод”,
+“спестовна”, “собствена”, “обмяна”). Anything less certain is left as it is. Removing one side's
+import makes the other side income or an expense again.
 
 **Categories.** Every transaction says who chose its category (`categorySource`): a person
 (`MANUAL`), the imported file (`FILE`), one of the business's rules (`RULE`), or how its shop was
@@ -230,12 +231,14 @@ filed before (`HISTORY`). Changing the category makes it `MANUAL`. Under
   `contains` goes under `category`”, for income, expenses, or both. Every import applies them; the
   longest matching text wins, the oldest rule among equals. With `applyToExisting`, the
   transactions a rule matches today are refiled too. A business has at most 200.
-- **History**: a Revolut statement row with no rule takes the category its shop has had in at
-  least 80% of three or more transactions over the last year, since a statement's own categories
+- **History**: a Revolut statement row with no rule takes the category its counterparty (who was
+  paid, after the bank's “Payment from” or “To”) has had in at least 80% of three or more
+  transactions over the last year, since a statement's own categories
   are only Revolut's transaction types. Other files keep their categories.
 - **Merge** (`POST merge`): `GET …/transactions/categories` lists names that look like one
   category (the same once case, punctuation, plurals and words such as “costs” are set aside, or one letter apart), and
-  merge moves every transaction, budget, forecast method and rule named by any of them to one name.
+  merge (after a confirmation where names can be left out and the kept one chosen) moves every
+  transaction, budget, forecast method and rule named by any of them to one name.
   Merged budgets add up.
 
 Settings → Categories shows both. Rules and merges are for the OWNER and the ACCOUNTANT.
