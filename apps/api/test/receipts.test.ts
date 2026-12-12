@@ -7,8 +7,13 @@ import {
 } from '@montra/shared';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { App } from '../src/app';
-import type { ReceiptReader, ReceiptReading, ReceiptToRead } from '../src/modules/receipts/reader';
-import { suggestionFrom } from '../src/modules/receipts/routes';
+import {
+  instructionsFor,
+  type ReceiptReader,
+  type ReceiptReading,
+  type ReceiptToRead,
+} from '../src/modules/receipts/reader';
+import { currencyCode, suggestionFrom } from '../src/modules/receipts/routes';
 import { fixtures, useTestDb } from './db';
 import { createTestApp } from './helpers';
 
@@ -315,6 +320,51 @@ describe('receipts API', () => {
       ).toMatchObject({ amountCents: null, currency: 'USD', date: null });
       expect(suggestionFrom(reading({ date: '2019-02-01' }), today)?.date).toBeNull();
       expect(suggestionFrom(reading({ date: 'yesterday' }), today)?.date).toBeNull();
+    });
+
+    it('converts leva and euro at the fixed rate, either way', () => {
+      // A leva-only receipt (from before the euro) in euro books.
+      expect(suggestionFrom(reading({ currency: 'BGN', total: 68.45 }), today)).toMatchObject({
+        amountCents: 3_500,
+        currency: 'BGN',
+      });
+      expect(
+        suggestionFrom(reading({ currency: 'EUR', total: 35 }), { ...today, currency: 'BGN' }),
+      ).toMatchObject({ amountCents: 6_845, currency: 'EUR' });
+    });
+
+    it('reads currency symbols and names as their codes', () => {
+      for (const [written, code] of [
+        ['€', 'EUR'],
+        ['eur', 'EUR'],
+        ['Euro', 'EUR'],
+        ['лв.', 'BGN'],
+        ['ЛВ', 'BGN'],
+        ['leva', 'BGN'],
+        ['$', 'USD'],
+      ] as const) {
+        expect(currencyCode(written), written).toBe(code);
+      }
+      expect(currencyCode('')).toBeNull();
+      expect(currencyCode('dollars')).toBeNull();
+      // "€" is the books' currency, so the amount is kept.
+      expect(suggestionFrom(reading({ currency: '€', total: 12.5 }), today)).toMatchObject({
+        amountCents: 1_250,
+        currency: 'EUR',
+      });
+    });
+
+    it('tells the model to read the currency printed beside the total, not the country', () => {
+      const text = instructionsFor({
+        mimeType: 'image/jpeg',
+        data: Buffer.alloc(0),
+        categories: [],
+        currency: 'EUR',
+        today: '2026-12-03',
+        language: 'bg',
+      });
+      expect(text).toContain('Bulgaria has used the euro since 1 January 2026');
+      expect(text).toContain('when the total is printed in EUR, give that one');
     });
 
     it('uses the merchant when there is no description, and rounds to the cent', () => {

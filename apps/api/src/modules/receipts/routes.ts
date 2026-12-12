@@ -56,15 +56,53 @@ async function todayIn(db: Db, businessId: string) {
   return { today, currency };
 }
 
+/** Leva per euro, fixed for good when Bulgaria joined the euro (1 January 2026). */
+export const BGN_PER_EUR = 1.95583;
+
+const CURRENCY_NAMES: Record<string, string> = {
+  '€': 'EUR',
+  EURO: 'EUR',
+  ЕВРО: 'EUR',
+  ЛВ: 'BGN',
+  LV: 'BGN',
+  LEV: 'BGN',
+  LEVA: 'BGN',
+  ЛЕВА: 'BGN',
+  BGL: 'BGN',
+  $: 'USD',
+  '£': 'GBP',
+};
+
+/** The model's currency as an ISO code: "eur", "€", "лв." or "EURO" all read right. */
+export function currencyCode(value: string | null): string | null {
+  const text = value?.trim().toUpperCase().replace(/\.$/, '') ?? '';
+  const code = CURRENCY_NAMES[text] ?? text;
+  return /^[A-Z]{3}$/.test(code) ? code : null;
+}
+
+/**
+ * An amount on the receipt in the books' currency. Leva and euro convert at
+ * the fixed rate (receipts from before the switch, or printed in leva only);
+ * any other currency has no single rate, so the amount is left to the person.
+ */
+function inBooks(cents: number, from: string | null, to: string): number | null {
+  if (from === null || from === to) return cents;
+  if (from === 'BGN' && to === 'EUR') return Math.round(cents / BGN_PER_EUR);
+  if (from === 'EUR' && to === 'BGN') return Math.round(cents * BGN_PER_EUR);
+  return null;
+}
+
 /** The model's reading, checked and turned into what the form takes. */
 export function suggestionFrom(
   reading: ReceiptReading,
   { currency, today }: { currency: string; today: string },
 ): ReceiptSuggestion | null {
   if (!reading.readable) return null;
-  const receiptCurrency = reading.currency?.trim().toUpperCase().slice(0, 3) || null;
-  const sameCurrency = receiptCurrency === null || receiptCurrency === currency;
-  const cents = reading.total === null ? null : Math.round(reading.total * 100);
+  const receiptCurrency = currencyCode(reading.currency);
+  const cents =
+    reading.total === null
+      ? null
+      : inBooks(Math.round(reading.total * 100), receiptCurrency, currency);
   const date =
     reading.date &&
     /^\d{4}-\d{2}-\d{2}$/.test(reading.date) &&
@@ -77,7 +115,7 @@ export function suggestionFrom(
   const text = (value: string | null, max: number) => value?.trim().slice(0, max) || null;
   return {
     type: reading.type,
-    amountCents: sameCurrency && cents !== null && cents > 0 ? cents : null,
+    amountCents: cents !== null && cents > 0 ? cents : null,
     description: text(reading.description, 200) ?? text(reading.merchant, 200),
     category: text(reading.category, 60),
     date: plausible ? date : null,
