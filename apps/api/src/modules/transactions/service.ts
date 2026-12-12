@@ -1,5 +1,6 @@
 import {
   searchAmountCents,
+  similarCategories,
   TRANSACTION_ERROR_CODES,
   type NewTransactionRequest,
   type Transaction,
@@ -150,7 +151,7 @@ export async function listCategories(
     return { name, incomeCount, expenseCount };
   });
   items.sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }));
-  return { items };
+  return { items, similar: similarCategories(items.map((item) => item.name)) };
 }
 
 export async function getTransaction(

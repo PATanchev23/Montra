@@ -30,6 +30,7 @@ import { billingRoutes } from './modules/billing/routes';
 import { businessRoutes } from './modules/businesses/routes';
 import { dashboardRoutes } from './modules/dashboard/routes';
 import { financeRoutes } from './modules/finance/routes';
+import { categoryRoutes } from './modules/categories/routes';
 import { healthRoutes } from './modules/health/routes';
 import { importRoutes, importTemplateRoutes } from './modules/imports/routes';
 import { onboardingRoutes } from './modules/onboarding/routes';
@@ -186,6 +187,9 @@ export async function buildApp(env: Env, dependencies: AppDependencies = {}) {
     prefix: `${API_PREFIX}/businesses/:businessId/dashboard`,
   });
   await app.register(financeRoutes, { prefix: `${API_PREFIX}/businesses/:businessId` });
+  await app.register(categoryRoutes, {
+    prefix: `${API_PREFIX}/businesses/:businessId/categories`,
+  });
   await app.register(memberRoutes, {
     prefix: `${API_PREFIX}/businesses/:businessId`,
     env,

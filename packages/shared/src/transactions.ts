@@ -221,6 +221,8 @@ export const transactionCategoryListResponseSchema = z.object({
       expenseCount: z.int().min(0),
     }),
   ),
+  /** Names that look like one category written several ways (categories.ts), to merge. */
+  similar: z.array(z.array(z.string())).default([]),
 });
 export type TransactionCategoryListResponse = z.infer<typeof transactionCategoryListResponseSchema>;
 export type TransactionCategory = TransactionCategoryListResponse['items'][number];

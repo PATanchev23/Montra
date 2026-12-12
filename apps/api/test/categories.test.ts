@@ -1,0 +1,150 @@
+import {
+  apiErrorSchema,
+  authResponseSchema,
+  mergeCategoriesResponseSchema,
+  transactionCategoryListResponseSchema,
+} from '@montra/shared';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import type { App } from '../src/app';
+import { fixtures, useTestDb } from './db';
+import { createTestApp } from './helpers';
+
+/*
+ * Keeping categories tidy: the list suggests names that look like one
+ * category, and merging rewrites every place a category is named.
+ */
+
+describe('categories API', () => {
+  const db = useTestDb();
+  let app: App;
+  let counter = 0;
+  let business: { id: string };
+  let owner: { token: string };
+  let viewer: { token: string };
+  let outsider: { token: string };
+
+  beforeAll(async () => {
+    app = await createTestApp({ AUTH_RATE_LIMIT_MAX: '1000' });
+  });
+  afterAll(() => app.close());
+
+  async function signUp() {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/register',
+      payload: {
+        name: 'User',
+        email: `cat${++counter}@example.com`,
+        password: 'correct horse battery',
+      },
+    });
+    const body = authResponseSchema.parse(res.json());
+    return { userId: body.user.id, token: body.accessToken };
+  }
+
+  beforeEach(async () => {
+    business = await db.business.create({ data: fixtures.business({ name: 'Shop' }) });
+    const other = await db.business.create({ data: fixtures.business({ name: 'Other' }) });
+    const [o, v, x] = [await signUp(), await signUp(), await signUp()];
+    [owner, viewer, outsider] = [o, v, x];
+    await db.membership.createMany({
+      data: [
+        { userId: o.userId, businessId: business.id, role: 'OWNER' },
+        { userId: v.userId, businessId: business.id, role: 'VIEWER' },
+        { userId: x.userId, businessId: other.id, role: 'OWNER' },
+      ],
+    });
+    await db.transaction.createMany({
+      data: [
+        ['Shipping', 3],
+        ['shipping', 1],
+        ['Shipping costs', 2],
+        ['Shiping', 1],
+        ['Sales', 2],
+      ].flatMap(([category, n]) =>
+        Array.from({ length: n as number }, (_, i) => ({
+          businessId: business.id,
+          type: category === 'Sales' ? ('INCOME' as const) : ('EXPENSE' as const),
+          amountCents: 1_000,
+          description: `${category} ${i}`,
+          category: category as string,
+          date: new Date('2026-11-02T00:00:00Z'),
+        })),
+      ),
+    });
+  });
+
+  const call = (method: 'GET' | 'POST', path: string, token = owner.token, payload?: object) =>
+    app.inject({
+      method,
+      url: `/api/v1/businesses/${business.id}${path}`,
+      headers: { authorization: `Bearer ${token}` },
+      ...(payload && { payload }),
+    });
+
+  it('suggests names that look like one category', async () => {
+    const res = await call('GET', '/transactions/categories');
+    expect(res.statusCode, res.body).toBe(200);
+    const list = transactionCategoryListResponseSchema.parse(res.json());
+    expect(list.similar).toEqual([['Shiping', 'Shipping', 'Shipping costs']]);
+  });
+
+  it('merges categories everywhere they are named', async () => {
+    await db.budget.createMany({
+      data: [
+        {
+          businessId: business.id,
+          categoryKey: 'shipping',
+          category: 'Shipping',
+          limitCents: 10_000,
+        },
+        { businessId: business.id, categoryKey: 'shiping', category: 'Shiping', limitCents: 2_000 },
+      ],
+    });
+    await db.categoryForecast.create({
+      data: {
+        businessId: business.id,
+        type: 'EXPENSE',
+        categoryKey: 'shipping costs',
+        category: 'Shipping costs',
+        method: 'FIXED',
+        value: 5_000,
+      },
+    });
+
+    const res = await call('POST', '/categories/merge', owner.token, {
+      from: ['Shiping', 'Shipping costs', 'Shipping'],
+      into: 'Shipping',
+    });
+    expect(res.statusCode, res.body).toBe(200);
+    // Every transaction named any of them, in any case, is now "Shipping".
+    expect(mergeCategoriesResponseSchema.parse(res.json())).toEqual({ updated: 7 });
+    const names = await db.transaction.groupBy({ by: ['category'], _count: { _all: true } });
+    expect(names.map((g) => [g.category, g._count._all]).sort()).toEqual([
+      ['Sales', 2],
+      ['Shipping', 7],
+    ]);
+    // Their budgets become one, as their spending has.
+    expect(
+      await db.budget.findMany({ select: { categoryKey: true, category: true, limitCents: true } }),
+    ).toEqual([{ categoryKey: 'shipping', category: 'Shipping', limitCents: 12_000 }]);
+    // A forecast method moves with them when the category kept has none.
+    expect(
+      await db.categoryForecast.findMany({
+        select: { categoryKey: true, category: true, value: true },
+      }),
+    ).toEqual([{ categoryKey: 'shipping', category: 'Shipping', value: 5_000 }]);
+  });
+
+  it('lets only the owner or accountant merge, and only in their business', async () => {
+    const body = { from: ['Shiping'], into: 'Shipping' };
+    expect((await call('POST', '/categories/merge', viewer.token, body)).statusCode).toBe(403);
+    expect((await call('POST', '/categories/merge', outsider.token, body)).statusCode).toBe(404);
+    const blank = await call('POST', '/categories/merge', owner.token, {
+      from: [],
+      into: 'Shipping',
+    });
+    expect(blank.statusCode).toBe(400);
+    expect(apiErrorSchema.parse(blank.json()).error.code).toBe('VALIDATION_ERROR');
+  });
+});

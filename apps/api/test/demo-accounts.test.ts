@@ -397,6 +397,7 @@ describe('write surface of the API', () => {
       'POST /api/v1/billing/portal',
       'POST /api/v1/billing/webhook',
       'POST /api/v1/businesses',
+      'POST /api/v1/businesses/{businessId}/categories/merge',
       'POST /api/v1/businesses/{businessId}/imports',
       'POST /api/v1/businesses/{businessId}/imports/{importId}/confirm',
       'POST /api/v1/businesses/{businessId}/invitations',
