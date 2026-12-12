@@ -200,14 +200,15 @@ model Business {
   createdAt                DateTime  @default(now()) @db.Timestamptz(3)
   updatedAt                DateTime  @updatedAt @db.Timestamptz(3)
 
-  memberships  Membership[]
-  onboarding   OnboardingProgress?
-  transactions Transaction[]
-  imports      ImportBatch[]
-  budgets      Budget[]
-  invitations  Invitation[]
-  receipts     Receipt[]
-  reviewChecks ReviewCheck[]
+  memberships       Membership[]
+  onboarding        OnboardingProgress?
+  transactions      Transaction[]
+  imports           ImportBatch[]
+  budgets           Budget[]
+  categoryForecasts CategoryForecast[]
+  invitations       Invitation[]
+  receipts          Receipt[]
+  reviewChecks      ReviewCheck[]
 }
 
 /// Grants a user access to a business. Every business-scoped API request is
@@ -359,6 +360,37 @@ model Budget {
   business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
 
   @@id([businessId, categoryKey])
+}
+
+// ── Forecast methods ─────────────────────────────────────────────────────
+
+/// How the forecast projects a category that does not repeat on a schedule
+/// (packages/shared/src/forecast.ts). A category without a row follows its
+/// daily rate over the last 90 days.
+enum ForecastMethod {
+  /// The same month last year, grown by `value` percent (null: as the last three months grew).
+  LAST_YEAR
+  /// Expenses only: `value` basis points of each day's projected income (null: its recent share).
+  REVENUE_SHARE
+  /// `value` cents a month (required).
+  FIXED
+}
+
+/// The method the owner or accountant chose for one category, by type.
+/// Categories match case-insensitively, as budgets do.
+model CategoryForecast {
+  businessId  String
+  type        TransactionType
+  categoryKey String
+  category    String
+  method      ForecastMethod
+  value       Int?
+  createdAt   DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime        @updatedAt @db.Timestamptz(3)
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@id([businessId, type, categoryKey])
 }
 
 // ── Imports ──────────────────────────────────────────────────────────────

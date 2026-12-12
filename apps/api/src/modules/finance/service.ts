@@ -2,6 +2,7 @@ import {
   buildAlerts,
   buildBudgetMonth,
   buildCashFlow,
+  buildForecastMethods,
   buildReport,
   categoryKey,
   lowBalanceAhead,
@@ -21,14 +22,19 @@ import {
   type CashFlowResponse,
   type CashSettings,
   type CashSettingsRequest,
+  type CategoryMethod,
   type Currency,
+  type ForecastMethod,
+  type ForecastMethodsResponse,
   type ReportResponse,
   type ScenarioPresetsResponse,
   type ScenarioRule,
   type SimulationResponse,
   type UpdateBudgetsRequest,
+  type UpdateForecastMethodRequest,
 } from '@montra/shared';
 import type { Db } from '../../db';
+import type { ForecastMethod as DbForecastMethod } from '../../generated/prisma/client';
 import { AppError } from '../../lib/app-error';
 import { fromDbDate, toDbDate } from '../transactions/service';
 
@@ -54,8 +60,19 @@ interface Loaded {
   industry: string | null;
 }
 
+const METHOD_TO_DB: Record<Exclude<ForecastMethod, 'average'>, DbForecastMethod> = {
+  lastYear: 'LAST_YEAR',
+  revenueShare: 'REVENUE_SHARE',
+  fixed: 'FIXED',
+};
+const METHOD_FROM_DB: Record<DbForecastMethod, ForecastMethod> = {
+  LAST_YEAR: 'lastYear',
+  REVENUE_SHARE: 'revenueShare',
+  FIXED: 'fixed',
+};
+
 async function loadLedger(db: Db, businessId: string, now: Date): Promise<Loaded> {
-  const [business, rows] = await db.$transaction([
+  const [business, rows, methods] = await db.$transaction([
     db.business.findUniqueOrThrow({
       where: { id: businessId },
       select: {
@@ -78,6 +95,10 @@ async function loadLedger(db: Db, businessId: string, now: Date): Promise<Loaded
         isTransfer: true,
       },
     }),
+    db.categoryForecast.findMany({
+      where: { businessId },
+      select: { type: true, category: true, method: true, value: true },
+    }),
   ]);
   const settings: CashSettings = {
     balanceCents: business.cashBalanceCents,
@@ -90,7 +111,12 @@ async function loadLedger(db: Db, businessId: string, now: Date): Promise<Loaded
     transfer: isTransfer,
   }));
   return {
-    ledger: new Ledger(entries, today(business.timezone, now), settings),
+    ledger: new Ledger(
+      entries,
+      today(business.timezone, now),
+      settings,
+      methods.map((m): CategoryMethod => ({ ...m, method: METHOD_FROM_DB[m.method] })),
+    ),
     currency: currencySchema.parse(business.currency),
     industry: business.industry,
   };
@@ -262,4 +288,35 @@ export async function getAlerts(
     loadLimits(db, businessId),
   ]);
   return { today: ledger.today, alerts: buildAlerts(ledger, limits) };
+}
+
+/** Every category the forecast spreads, with its method and what its history suggests. */
+export async function getForecastMethods(
+  db: Db,
+  businessId: string,
+  now = new Date(),
+): Promise<ForecastMethodsResponse> {
+  const { ledger, currency } = await loadLedger(db, businessId, now);
+  return { currency, categories: buildForecastMethods(ledger) };
+}
+
+/** Sets one category's method; the 90-day average is the default, so it removes the row. */
+export async function updateForecastMethod(
+  db: Db,
+  businessId: string,
+  { type, category, method, value }: UpdateForecastMethodRequest,
+  now = new Date(),
+): Promise<ForecastMethodsResponse> {
+  const key = { businessId, type, categoryKey: categoryKey(category) };
+  if (method === 'average') {
+    await db.categoryForecast.deleteMany({ where: key });
+  } else {
+    const data = { category: category.trim(), method: METHOD_TO_DB[method], value };
+    await db.categoryForecast.upsert({
+      where: { businessId_type_categoryKey: key },
+      create: { ...key, ...data },
+      update: data,
+    });
+  }
+  return getForecastMethods(db, businessId, now);
 }

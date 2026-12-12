@@ -9,12 +9,14 @@ import {
   cashFlowResponseSchema,
   cashSettingsRequestSchema,
   cashSettingsSchema,
+  forecastMethodsResponseSchema,
   reportQuerySchema,
   reportResponseSchema,
   scenarioPresetsResponseSchema,
   scenarioQuerySchema,
   simulationResponseSchema,
   updateBudgetsRequestSchema,
+  updateForecastMethodRequestSchema,
 } from '@montra/shared';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
@@ -25,11 +27,13 @@ import {
   getBudgetRecommendation,
   getBudgets,
   getCashFlow,
+  getForecastMethods,
   getReport,
   getScenarioPresets,
   replaceBudgets,
   runSimulation,
   updateCashSettings,
+  updateForecastMethod,
 } from './service';
 
 const businessParamsSchema = z.object({ businessId: z.string().min(1).max(64) });
@@ -81,6 +85,41 @@ export const financeRoutes: FastifyPluginAsyncZod = async (app) => {
       },
     },
     async (request) => updateCashSettings(app.db, request.params.businessId, request.body),
+  );
+
+  app.get(
+    '/forecast-methods',
+    {
+      schema: {
+        tags: ['finance'],
+        summary: 'How the forecast projects each category that does not repeat on a schedule',
+        description:
+          'Every category spread by the forecast: its method (the 90-day average unless set), and what its history suggests for the others.',
+        security: [{ bearerAuth: [] }],
+        params: businessParamsSchema,
+        response: { 200: forecastMethodsResponseSchema, ...readErrors },
+      },
+    },
+    async (request) => {
+      await member(request.params.businessId, authOf(request).userId);
+      return getForecastMethods(app.db, request.params.businessId);
+    },
+  );
+
+  app.put(
+    '/forecast-methods',
+    {
+      onRequest: owner,
+      schema: {
+        tags: ['finance'],
+        summary: "Set one category's forecast method (OWNER or ACCOUNTANT)",
+        security: [{ bearerAuth: [] }],
+        params: businessParamsSchema,
+        body: updateForecastMethodRequestSchema,
+        response: { 200: forecastMethodsResponseSchema, ...writeErrors },
+      },
+    },
+    async (request) => updateForecastMethod(app.db, request.params.businessId, request.body),
   );
 
   app.get(

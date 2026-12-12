@@ -6,6 +6,7 @@ import {
   budgetRecommendationSchema,
   cashFlowResponseSchema,
   cashSettingsSchema,
+  forecastMethodsResponseSchema,
   isoAddDays,
   isoShiftMonth,
   reportResponseSchema,
@@ -96,7 +97,12 @@ describe('finance API', () => {
     });
   }
 
-  const call = (method: 'GET' | 'PUT', path: string, token = owner.token, payload?: object) =>
+  const call = (
+    method: 'GET' | 'PUT' | 'POST',
+    path: string,
+    token = owner.token,
+    payload?: object,
+  ) =>
     app.inject({
       method,
       url: `/api/v1/businesses/${business.id}${path}`,
@@ -292,6 +298,85 @@ describe('finance API', () => {
         lowBalanceThresholdCents: -Number.MAX_SAFE_INTEGER,
       });
       expect(huge.statusCode).toBe(400);
+    });
+  });
+
+  describe('forecast methods', () => {
+    /** A supply bought every few days, besides the shop's rent and sales. */
+    async function seedSupplies() {
+      await seedShop();
+      await db.transaction.createMany({
+        data: [0, 3, 6, 9, 12, 15].map((d) => ({
+          businessId: business.id,
+          type: 'EXPENSE' as const,
+          amountCents: 9_000,
+          category: 'Packaging',
+          description: 'Boxes',
+          date: new Date(`${isoAddDays(today, -d)}T00:00:00Z`),
+        })),
+      });
+    }
+    const packaging = { type: 'EXPENSE', category: 'packaging' };
+
+    it('lists the categories it spreads, by their 90-day rate until told otherwise', async () => {
+      await seedSupplies();
+      const res = await ok(await call('GET', '/forecast-methods'), forecastMethodsResponseSchema);
+      expect(res.currency).toBe('EUR');
+      expect(res.categories.map((c) => [c.type, c.category, c.method])).toEqual([
+        ['INCOME', 'Sales', 'average'],
+        ['EXPENSE', 'Packaging', 'average'],
+      ]);
+    });
+
+    it('projects a fixed amount once set, and forgets it back on the average', async () => {
+      await seedSupplies();
+      const before = await ok(await call('GET', '/cash-flow'), cashFlowResponseSchema);
+      const set = await ok(
+        await call('PUT', '/forecast-methods', owner.token, {
+          ...packaging,
+          method: 'fixed',
+          value: 0,
+        }),
+        forecastMethodsResponseSchema,
+      );
+      expect(set.categories.find((c) => c.category === 'Packaging')).toMatchObject({
+        method: 'fixed',
+        value: 0,
+        nextDaysCents: 0,
+      });
+      const after = await ok(await call('GET', '/cash-flow'), cashFlowResponseSchema);
+      expect(after.stats.projectedCents).toBeGreaterThan(before.stats.projectedCents);
+
+      await ok(
+        await call('PUT', '/forecast-methods', owner.token, {
+          ...packaging,
+          method: 'average',
+          value: null,
+        }),
+        forecastMethodsResponseSchema,
+      );
+      expect(await db.categoryForecast.count()).toBe(0);
+      const back = await ok(await call('GET', '/cash-flow'), cashFlowResponseSchema);
+      expect(back.stats.projectedCents).toBe(before.stats.projectedCents);
+    });
+
+    it('refuses a method that does not fit, and changes from viewers', async () => {
+      await seedSupplies();
+      const income = await call('PUT', '/forecast-methods', owner.token, {
+        type: 'INCOME',
+        category: 'Sales',
+        method: 'revenueShare',
+        value: 500,
+      });
+      expect(income.statusCode).toBe(400);
+      const viewing = await call('PUT', '/forecast-methods', viewer.token, {
+        ...packaging,
+        method: 'fixed',
+        value: 1_000,
+      });
+      expect(viewing.statusCode).toBe(403);
+      expect((await call('GET', '/forecast-methods', viewer.token)).statusCode).toBe(200);
+      expect((await call('GET', '/forecast-methods', outsider.token)).statusCode).toBe(404);
     });
   });
 
