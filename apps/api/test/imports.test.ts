@@ -454,6 +454,27 @@ describe('imports API', () => {
       ]);
     });
 
+    it('marks money moved between two imported accounts as a transfer', async () => {
+      const file = (...row: string[]) =>
+        [['Date', 'Type', 'Amount', 'Description', 'Category'], row]
+          .map((r) => r.join(','))
+          .join('\n');
+      const first = await uploaded(
+        file('2026-10-01', 'Expense', '500.00', 'Transfer to savings', 'Transfers out'),
+        'MONTRA_TEMPLATE',
+        'current.csv',
+      );
+      await confirmed(first.batch.id);
+      const second = await uploaded(
+        file('2026-10-02', 'Income', '500.00', 'Transfer from current account', 'Transfers in'),
+        'MONTRA_TEMPLATE',
+        'savings.csv',
+      );
+      await confirmed(second.batch.id);
+      const rows = await db.transaction.findMany({ select: { isTransfer: true } });
+      expect(rows).toEqual([{ isTransfer: true }, { isTransfer: true }]);
+    });
+
     it('imports the template from CSV and from Excel alike', async () => {
       const rows = [
         ['Date', 'Type', 'Amount', 'Description', 'Category', 'External ID'],

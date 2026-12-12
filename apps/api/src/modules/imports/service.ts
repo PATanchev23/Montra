@@ -5,6 +5,7 @@ import {
   IMPORT_MAX_PENDING,
   IMPORT_MAX_ROWS,
   IMPORT_PENDING_TTL_HOURS,
+  isoAddDays,
   type ColumnMapping,
   type ImportBatch,
   type ImportDetail,
@@ -18,13 +19,14 @@ import type { Db } from '../../db';
 import { Prisma, type ImportStatus } from '../../generated/prisma/client';
 import type { ImportBatchGetPayload } from '../../generated/prisma/models';
 import { AppError } from '../../lib/app-error';
-import { toDbDate } from '../transactions/service';
+import { fromDbDate, toDbDate } from '../transactions/service';
 import { markDuplicates } from './duplicates';
 import { templateMapping, suggestMapping } from './mapping';
 import { buildPreview, summarize } from './preview';
 import { readRevolutStatement, type CategoryLanguage } from './revolut';
 import { readRevolutPdf } from './revolutPdf';
 import { detectFormat, readTable } from './table';
+import { pairTransfers, TRANSFER_PAIR_DAYS, type PairCandidate } from './transfers';
 import { cellText, FileReadError, type ParsedTable } from './types';
 
 /*
@@ -430,6 +432,62 @@ export async function removeImport(
 }
 
 /**
+ * Marks money moved between the business's own accounts (transfers.ts): this
+ * import's records paired with another source's, never two of its own.
+ */
+async function markTransfers(tx: Tx, businessId: string, batchId: string) {
+  const select = {
+    id: true,
+    type: true,
+    amountCents: true,
+    date: true,
+    description: true,
+    category: true,
+    importBatchId: true,
+  } as const;
+  const candidate = (row: {
+    id: string;
+    type: 'INCOME' | 'EXPENSE';
+    amountCents: number;
+    date: Date;
+    description: string;
+    category: string;
+    importBatchId: string | null;
+  }): PairCandidate => ({ ...row, date: fromDbDate(row.date), batchId: row.importBatchId });
+
+  const imported = (
+    await tx.transaction.findMany({
+      where: { businessId, importBatchId: batchId, isTransfer: false },
+      select,
+    })
+  ).map(candidate);
+  if (imported.length === 0) return;
+  const dates = imported.map((c) => c.date).sort();
+  const others = (
+    await tx.transaction.findMany({
+      where: {
+        businessId,
+        isTransfer: false,
+        OR: [{ importBatchId: null }, { importBatchId: { not: batchId } }],
+        amountCents: { in: [...new Set(imported.map((c) => c.amountCents))] },
+        date: {
+          gte: toDbDate(isoAddDays(dates[0]!, -TRANSFER_PAIR_DAYS)),
+          lte: toDbDate(isoAddDays(dates.at(-1)!, TRANSFER_PAIR_DAYS)),
+        },
+      },
+      select,
+    })
+  ).map(candidate);
+  const ids = pairTransfers(imported, others);
+  if (ids.length > 0) {
+    await tx.transaction.updateMany({
+      where: { businessId, id: { in: ids } },
+      data: { isTransfer: true },
+    });
+  }
+}
+
+/**
  * Imports the valid records, plus any possible duplicates the owner chose,
  * all or nothing. Duplicates are checked again against the data as it is
  * now; a record another import inserted meanwhile is counted as skipped.
@@ -491,6 +549,7 @@ export async function confirmImport(
       // Only external ids can conflict; such a record was imported meanwhile.
       skipDuplicates: true,
     });
+    if (imported > 0) await markTransfers(tx, businessId, batch.id);
     const failed = entries.filter((entry) => entry.status === 'INVALID').length;
 
     return tx.importBatch.update({
