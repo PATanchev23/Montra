@@ -13,6 +13,46 @@ export const cashFlowMessages = defineMessages(
       chartOwner: 'Add your first transactions to see income and expenses month by month',
       balanceOwner: 'Your balance and its 90-day projection appear once you add transactions',
       noUpcoming: 'No upcoming payments yet',
+      methods: 'How it’s forecast',
+    },
+    methods: {
+      title: 'How each category is forecast',
+      description:
+        'Payments that repeat every month and payouts follow their own rhythm. Everything else is projected by category: choose what fits each one.',
+      income: 'Income',
+      expenses: 'Expenses',
+      viewOnly: 'Only the owner or the accountant can change how categories are forecast.',
+      empty:
+        'Nothing to choose yet. Categories appear here once they have transactions that don’t repeat every month.',
+      loadError: 'Could not load the categories.',
+      retry: 'Try again',
+      methodLabel: (category: string) => `Forecast method for ${category}`,
+      options: {
+        average: 'Average of the last 90 days',
+        lastYear: 'Same month last year',
+        lastYearUnavailable: 'Same month last year (needs a year of history)',
+        revenueShare: 'A share of income',
+        fixed: 'A fixed amount a month',
+      },
+      averageNote: (amount: string) => `About ${amount} a month on average`,
+      next: (amount: string) => `${amount} in the next 30 days`,
+      amountLabel: (category: string, currency: string) =>
+        `Amount a month for ${category} (${currency})`,
+      growthLabel: (category: string) => `Growth on last year for ${category} (%)`,
+      growthHint: (pct: number | null) =>
+        pct === null
+          ? 'Left empty, last year’s figures are used as they were.'
+          : `Left empty: ${pct}%, as your last three months compare with a year before.`,
+      lastYearMissing:
+        'There is no full year of history yet, so the 90-day average is used until there is.',
+      shareLabel: (category: string) => `Share of income for ${category} (%)`,
+      shareHint: (pct: string | null) =>
+        pct === null
+          ? 'There is no recent income to take a share of yet.'
+          : `Left empty: ${pct}%, its share of your income over the last 90 days.`,
+      amountInvalid: 'Enter an amount such as 300 or 300.50.',
+      percentInvalid: 'Enter a percentage, such as 5 or 2.5.',
+      saveFailed: 'The change could not be saved. Try again.',
     },
     note: {
       from: (amount: string, date: string) =>
@@ -172,6 +212,47 @@ export const cashFlowMessages = defineMessages(
       chartOwner: 'Добавете първите си транзакции, за да видите приходите и разходите по месеци',
       balanceOwner: 'Наличността и прогнозата за 90 дни се появяват, щом добавите транзакции',
       noUpcoming: 'Все още няма предстоящи плащания',
+      methods: 'Как се прогнозира',
+    },
+    methods: {
+      title: 'Как се прогнозира всяка категория',
+      description:
+        'Плащанията, които се повтарят всеки месец, и изплащанията следват собствен ритъм. Всичко останало се прогнозира по категории: изберете какво подхожда на всяка.',
+      income: 'Приходи',
+      expenses: 'Разходи',
+      viewOnly:
+        'Само собственикът или счетоводителят може да променя как се прогнозират категориите.',
+      empty:
+        'Все още няма какво да изберете. Категориите се появяват тук, щом имат транзакции, които не се повтарят всеки месец.',
+      loadError: 'Категориите не могат да се заредят.',
+      retry: 'Опитайте отново',
+      methodLabel: (category: string) => `Метод на прогнозата за ${category}`,
+      options: {
+        average: 'Средно за последните 90 дни',
+        lastYear: 'Същият месец миналата година',
+        lastYearUnavailable: 'Същият месец миналата година (нужна е година история)',
+        revenueShare: 'Дял от приходите',
+        fixed: 'Фиксирана сума на месец',
+      },
+      averageNote: (amount: string) => `Средно около ${amount} на месец`,
+      next: (amount: string) => `${amount} през следващите 30 дни`,
+      amountLabel: (category: string, currency: string) =>
+        `Сума на месец за ${category} (${currency})`,
+      growthLabel: (category: string) => `Ръст спрямо миналата година за ${category} (%)`,
+      growthHint: (pct: number | null) =>
+        pct === null
+          ? 'Ако е празно, се използват миналогодишните суми без промяна.'
+          : `Ако е празно: ${pct}%, колкото последните три месеца спрямо година по-рано.`,
+      lastYearMissing:
+        'Все още няма пълна година история, затова се използва средното за 90 дни, докато има.',
+      shareLabel: (category: string) => `Дял от приходите за ${category} (%)`,
+      shareHint: (pct: string | null) =>
+        pct === null
+          ? 'Все още няма скорошни приходи, от които да се вземе дял.'
+          : `Ако е празно: ${pct}%, делът ѝ от приходите през последните 90 дни.`,
+      amountInvalid: 'Въведете сума, например 300 или 300,50.',
+      percentInvalid: 'Въведете процент, например 5 или 2,5.',
+      saveFailed: 'Промяната не може да се запази. Опитайте отново.',
     },
     note: {
       from: (amount: string, date: string) =>

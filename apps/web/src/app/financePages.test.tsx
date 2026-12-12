@@ -392,6 +392,54 @@ describe('cash flow', () => {
     expect(screen.getByRole('note')).toHaveTextContent('you would have started at −€6,650');
   });
 
+  it('lets the owner choose how each category is forecast', async () => {
+    const api = ledgerServer({ transactions: shop() });
+    renderTransactions('/cash-flow');
+    const u = userEvent.setup();
+
+    await u.click(await screen.findByRole('button', { name: 'How it’s forecast' }));
+    const dialog = await screen.findByRole('dialog', { name: 'How each category is forecast' });
+    // Rent repeats every month, so it is projected as a payment, not listed here.
+    expect(await within(dialog).findByText('Marketing')).toBeInTheDocument();
+    expect(within(dialog).getByText('Sales')).toBeInTheDocument();
+    expect(within(dialog).queryByText('Rent')).not.toBeInTheDocument();
+    const method = within(dialog).getByRole('combobox', { name: 'Forecast method for Marketing' });
+    expect(method).toHaveValue('average');
+    // Not a year of history yet, and only expenses can follow income.
+    expect(within(method).getByRole('option', { name: /Same month last year/ })).toBeDisabled();
+    expect(
+      within(
+        within(dialog).getByRole('combobox', { name: 'Forecast method for Sales' }),
+      ).queryByRole('option', { name: /share of income/i }),
+    ).not.toBeInTheDocument();
+
+    await u.selectOptions(method, 'fixed');
+    const amount = await within(dialog).findByLabelText('Amount a month for Marketing (EUR)');
+    expect(amount).toHaveValue('150');
+    await u.clear(amount);
+    await u.type(amount, '300{Enter}');
+
+    await waitFor(() =>
+      expect(api.bodies('PUT', /\/forecast-methods$/)).toEqual([
+        { type: 'EXPENSE', category: 'Marketing', method: 'fixed', value: 15_000 },
+        { type: 'EXPENSE', category: 'Marketing', method: 'fixed', value: 30_000 },
+      ]),
+    );
+    // 21 days of November at €300 a month, then 9 of December's 31.
+    expect(await within(dialog).findByText('€297 in the next 30 days')).toBeInTheDocument();
+  });
+
+  it('shows a viewer how each category is forecast without letting them change it', async () => {
+    ledgerServer({ transactions: shop(), role: 'VIEWER' });
+    renderTransactions('/cash-flow');
+    const u = userEvent.setup();
+    await u.click(await screen.findByRole('button', { name: 'How it’s forecast' }));
+    const dialog = await screen.findByRole('dialog', { name: 'How each category is forecast' });
+    expect(
+      await within(dialog).findByRole('combobox', { name: 'Forecast method for Marketing' }),
+    ).toBeDisabled();
+  });
+
   it('lets a viewer read the figures but not change the bank balance', async () => {
     ledgerServer({ transactions: shop(), role: 'VIEWER' });
     renderTransactions('/cash-flow');

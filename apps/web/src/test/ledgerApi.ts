@@ -6,8 +6,11 @@ import {
   buildAlerts,
   buildBudgetMonth,
   buildCashFlow,
+  buildForecastMethods,
   buildReport,
   cashSettingsRequestSchema,
+  updateForecastMethodRequestSchema,
+  type CategoryMethod,
   categoryKey,
   Ledger,
   reportQuerySchema,
@@ -145,6 +148,8 @@ export function ledgerServer(options: LedgerOptions = {}) {
       lowBalanceThresholdCents: null,
     },
     budgets: [...(options.budgets ?? [])],
+    /** Forecast methods set through PUT /forecast-methods. */
+    methods: [] as CategoryMethod[],
     /** Receipts sent, by id. */
     receipts: new Map<string, { mimeType: string; data: string }>(),
   };
@@ -161,6 +166,7 @@ export function ledgerServer(options: LedgerOptions = {}) {
       })),
       FAKE_TODAY,
       state.cashSettings,
+      state.methods,
     );
   const invalid = () => apiError(400, 'VALIDATION_ERROR', 'The request is invalid.');
   let nextId = 1;
@@ -411,6 +417,25 @@ export function ledgerServer(options: LedgerOptions = {}) {
       'GET',
       new RegExp(`^${BASE}/cash-flow$`),
       () => jsonResponse({ currency, ...buildCashFlow(ledger()) }),
+    ],
+    [
+      'GET',
+      new RegExp(`^${BASE}/forecast-methods$`),
+      () => jsonResponse({ currency, categories: buildForecastMethods(ledger()) }),
+    ],
+    [
+      'PUT',
+      new RegExp(`^${BASE}/forecast-methods$`),
+      (_url, init) => {
+        if (!canWrite()) return forbidden();
+        const body = updateForecastMethodRequestSchema.safeParse(bodyOf(init));
+        if (!body.success) return invalid();
+        const same = (m: CategoryMethod) =>
+          m.type === body.data.type && categoryKey(m.category) === categoryKey(body.data.category);
+        state.methods = state.methods.filter((m) => !same(m));
+        if (body.data.method !== 'average') state.methods.push(body.data);
+        return jsonResponse({ currency, categories: buildForecastMethods(ledger()) });
+      },
     ],
     [
       'GET',

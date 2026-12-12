@@ -107,6 +107,13 @@ const EXACT: Record<string, string> = {
   'Enter an amount such as 2500 or 2500.50.': 'Въведете сума, например 2500 или 2500,50.',
   'Use at most two decimal places.': 'Използвайте най-много два знака след десетичната запетая.',
 
+  // Forecast methods (packages/shared/src/finance.ts)
+  'The 90-day average takes no value.': 'Средното за 90 дни не приема стойност.',
+  'Enter a growth between -90% and 500%.': 'Въведете ръст между -90% и 500%.',
+  'Only an expense can follow income.': 'Само разход може да следва приходите.',
+  'Enter a share between 0% and 100%.': 'Въведете дял между 0% и 100%.',
+  'Enter the amount a month.': 'Въведете сумата на месец.',
+
   // Onboarding
   'Your business is already set up. Onboarding cannot be repeated.':
     'Бизнесът ви вече е настроен. Първоначалната настройка не може да се повтори.',

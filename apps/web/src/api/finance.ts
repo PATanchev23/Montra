@@ -6,6 +6,7 @@ import {
   budgetRecommendationSchema,
   cashFlowResponseSchema,
   cashSettingsSchema,
+  forecastMethodsResponseSchema,
   reportResponseSchema,
   scenarioPresetsResponseSchema,
   simulationResponseSchema,
@@ -13,6 +14,7 @@ import {
   type CashSettingsRequest,
   type ScenarioRule,
   type UpdateBudgetsRequest,
+  type UpdateForecastMethodRequest,
 } from '@montra/shared';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as sample from '../demo/api';
@@ -39,6 +41,7 @@ export const financeKeys = {
   report: (businessId: string, year: number | undefined) =>
     [...financeKeys.all(businessId), 'report', year ?? 'current'] as const,
   alerts: (businessId: string) => [...financeKeys.all(businessId), 'alerts'] as const,
+  methods: (businessId: string) => [...financeKeys.all(businessId), 'methods'] as const,
 };
 
 const base = (businessId: string) => `${API_PREFIX}/businesses/${encodeURIComponent(businessId)}`;
@@ -200,3 +203,33 @@ export function useSampleCashFlow() {
   return useQuery({ queryKey: ['sample', 'cash-flow'], queryFn: sample.getCashFlow });
 }
 export const SAMPLE_TODAY = sample.DEMO_TODAY;
+
+/** How the forecast projects each category it spreads. */
+export function useForecastMethods(businessId: string, enabled = true) {
+  return useQuery({
+    queryKey: financeKeys.methods(businessId),
+    queryFn: ({ signal }) =>
+      authorizedRequest(`${base(businessId)}/forecast-methods`, {
+        schema: forecastMethodsResponseSchema,
+        signal,
+      }),
+    enabled,
+  });
+}
+
+/** Sets one category's method; every forecast changes with it. */
+export function useUpdateForecastMethod(businessId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: UpdateForecastMethodRequest) =>
+      authorizedRequest(`${base(businessId)}/forecast-methods`, {
+        method: 'PUT',
+        body,
+        schema: forecastMethodsResponseSchema,
+      }),
+    onSuccess: (data) => {
+      queryClient.setQueryData(financeKeys.methods(businessId), data);
+      return queryClient.invalidateQueries({ queryKey: financeKeys.all(businessId) });
+    },
+  });
+}

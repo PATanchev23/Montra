@@ -6,6 +6,7 @@ import {
   ChevronDown,
   Equal,
   Landmark,
+  SlidersHorizontal,
   Minus,
   Plus,
 } from 'lucide-react';
@@ -31,6 +32,7 @@ import { useCurrentMembership } from '../auth/currentUser';
 import { axisFormatter } from '../dashboard/axis';
 import { TypeIcon } from '../transactions/TypeIcon';
 import { CashSettingsDialog } from './CashSettingsDialog';
+import { ForecastMethodsDialog } from './ForecastMethodsDialog';
 import { cashFlowMessages } from './messages';
 
 /** Set for a business with no transactions: the page shows its layout empty, at zero. */
@@ -58,6 +60,7 @@ export function CashFlowPage() {
   const { business, role } = useCurrentMembership();
   const { data, isError, refetch } = useCashFlow(business.id);
   const [editing, setEditing] = useState(false);
+  const [methodsOpen, setMethodsOpen] = useState(false);
   const settingsMounted = useStayMounted(editing);
   const settingsKey = useOpenCount(editing);
   const canEdit = canEditBooks(role);
@@ -80,12 +83,18 @@ export function CashFlowPage() {
         title={m.title}
         description={m.description}
         actions={
-          canEdit && (
-            <Button onClick={() => setEditing(true)} disabled={!data}>
-              <Landmark />
-              {m.bankBalance}
+          <>
+            <Button onClick={() => setMethodsOpen(true)} disabled={!data}>
+              <SlidersHorizontal />
+              {m.methods}
             </Button>
-          )
+            {canEdit && (
+              <Button onClick={() => setEditing(true)} disabled={!data}>
+                <Landmark />
+                {m.bankBalance}
+              </Button>
+            )}
+          </>
         }
       />
 
@@ -108,6 +117,13 @@ export function CashFlowPage() {
           <UpcomingTable data={data} />
         </>
       )}
+
+      <ForecastMethodsDialog
+        open={methodsOpen}
+        businessId={business.id}
+        canEdit={canEdit}
+        onOpenChange={setMethodsOpen}
+      />
 
       {settingsMounted && data && (
         <CashSettingsDialog

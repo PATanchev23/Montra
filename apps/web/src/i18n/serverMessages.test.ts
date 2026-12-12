@@ -90,6 +90,12 @@ const SERVER_MESSAGES = [
   'Enter an amount such as 89.99.',
   'Enter an amount such as 2500 or 2500.50.',
   'Use at most two decimal places.',
+  // packages/shared: forecast methods (finance.ts)
+  'The 90-day average takes no value.',
+  'Enter a growth between -90% and 500%.',
+  'Only an expense can follow income.',
+  'Enter a share between 0% and 100%.',
+  'Enter the amount a month.',
   // apps/api: onboarding and transactions
   'Your business is already set up. Onboarding cannot be repeated.',
   'Some required business details are still missing.',
