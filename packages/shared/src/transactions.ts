@@ -83,6 +83,11 @@ const transactionFields = {
    * naming another currency is refused rather than stored in the wrong unit.
    */
   currency: currencySchema.optional(),
+  /**
+   * Moved between the business's own accounts (to savings, between banks):
+   * it changes the balance but is neither income nor an expense.
+   */
+  transfer: z.boolean().optional(),
 };
 
 /** POST /businesses/:businessId/transactions. Unknown fields (e.g. businessId) are dropped. */
@@ -131,6 +136,8 @@ export const transactionSchema = z.object({
   updatedBy: z.object({ id: z.string(), name: z.string() }).nullable(),
   /** Its receipt (GET /receipts/:receiptId), or null when it has none. */
   receiptId: z.string().nullable().default(null),
+  /** Moved between the business's own accounts: left out of income, expenses and forecasts. */
+  transfer: z.boolean().default(false),
 });
 export type Transaction = z.infer<typeof transactionSchema>;
 

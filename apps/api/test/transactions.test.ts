@@ -112,6 +112,17 @@ describe('transactions API', () => {
       });
     });
 
+    it('marks money moved between own accounts as a transfer, and unmarks it', async () => {
+      const plain = await create();
+      expect(plain.transfer).toBe(false);
+      const moved = await create({ ...sale, transfer: true });
+      expect(moved.transfer).toBe(true);
+      const url = `${base(ctx.business.id)}/${moved.id}`;
+      const res = await request('PATCH', url, ctx.owner.token, { transfer: false });
+      expect(res.statusCode, res.body).toBe(200);
+      expect(transactionSchema.parse(res.json()).transfer).toBe(false);
+    });
+
     it('reads, updates only the given fields, and deletes', async () => {
       const created = await create();
       const url = `${base(ctx.business.id)}/${created.id}`;

@@ -310,6 +310,9 @@ model Transaction {
   /// Free-form label, e.g. "Advertising". Not blank (CHECK constraint).
   category      String
   date          DateTime        @db.Date
+  /// Moved between the business's own accounts: it changes the balance but is
+  /// neither income nor an expense, so totals, budgets and forecasts leave it out.
+  isTransfer    Boolean         @default(false)
   /// Null for transactions entered by hand; set with importBatchId (CHECK constraint).
   importSource  ImportSource?
   importBatchId String?

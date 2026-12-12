@@ -359,6 +359,7 @@ async function categoryChart(ctx: ToolContext, title: string, args: Args): Promi
     where: {
       businessId: ctx.businessId,
       type: type.data,
+      isTransfer: false,
       date: { gte: toDbDate(from), lte: toDbDate(to) },
     },
     _sum: { amountCents: true },

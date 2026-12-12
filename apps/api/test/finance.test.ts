@@ -116,6 +116,25 @@ describe('finance API', () => {
     apiErrorSchema.parse(res.json()).error.code;
 
   describe('GET /cash-flow', () => {
+    it('counts a transfer between own accounts in the balance, not as income', async () => {
+      await seedShop();
+      const before = await ok(await call('GET', '/cash-flow'), cashFlowResponseSchema);
+      await db.transaction.create({
+        data: {
+          businessId: business.id,
+          type: 'INCOME',
+          amountCents: 400_000,
+          category: 'Transfers in',
+          description: 'From savings',
+          date: new Date(`${isoAddDays(today, -3)}T00:00:00Z`),
+          isTransfer: true,
+        },
+      });
+      const after = await ok(await call('GET', '/cash-flow'), cashFlowResponseSchema);
+      expect(after.stats.incomeCents).toBe(before.stats.incomeCents);
+      expect(after.stats.closingCents).toBe(before.stats.closingCents + 400_000);
+    });
+
     it('computes the business’s own figures and its next recurring payment', async () => {
       await seedShop();
 

@@ -46,6 +46,7 @@ export async function businessWeek(
     by: ['type'],
     where: {
       businessId: business.id,
+      isTransfer: false,
       date: { gte: asDbDate(week.from), lte: asDbDate(week.to) },
     },
     _sum: { amountCents: true },

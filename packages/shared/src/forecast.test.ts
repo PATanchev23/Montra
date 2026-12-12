@@ -980,3 +980,77 @@ describe('low point and warning level', () => {
     expect(cashSettingsRequestSchema.safeParse(request).success).toBe(true);
   });
 });
+
+describe('transfers between own accounts', () => {
+  const settings: CashSettings = { ...noSettings, balanceCents: 500_000, balanceDate: TODAY };
+  const withTransfers = () => [
+    ...shop(),
+    entry({
+      date: isoAddDays(TODAY, -10),
+      amountCents: 200_000,
+      category: 'Transfers out',
+      description: 'To savings',
+      transfer: true,
+    }),
+    entry({
+      date: isoAddDays(TODAY, -40),
+      type: 'INCOME',
+      amountCents: 90_000,
+      category: 'Transfers in',
+      description: 'From DSK account',
+      transfer: true,
+    }),
+  ];
+
+  it('moves the balance but is neither income nor an expense', () => {
+    const plain = new Ledger(shop(), TODAY, settings);
+    const ledger = new Ledger(withTransfers(), TODAY, settings);
+    const from = isoAddDays(TODAY, -60);
+    expect(ledger.totals(from, TODAY)).toEqual(plain.totals(from, TODAY));
+    // Both balances are anchored today, so before the transfers they differ by their net.
+    expect(ledger.balanceAt(isoAddDays(TODAY, -50)) - plain.balanceAt(isoAddDays(TODAY, -50))).toBe(
+      110_000,
+    );
+    expect(ledger.balanceAt(TODAY)).toBe(plain.balanceAt(TODAY));
+  });
+
+  it('leaves the forecast, budgets and report as they would be without it', () => {
+    const plain = new Ledger(shop(), TODAY, settings);
+    const ledger = new Ledger(withTransfers(), TODAY, settings);
+    const a = buildCashFlow(ledger);
+    const b = buildCashFlow(plain);
+    expect(a.months.slice(-4)).toEqual(b.months.slice(-4));
+    expect(a.stats.projectedCents).toBe(b.stats.projectedCents);
+    expect(a.upcoming).toEqual(b.upcoming);
+    expect(buildBudgetMonth(ledger, [], '2026-11')).toEqual(buildBudgetMonth(plain, [], '2026-11'));
+    expect(buildReport(ledger, 2026)).toEqual(buildReport(plain, 2026));
+  });
+
+  it('is never read as a recurring payment or a payout', () => {
+    const monthly = ['2026-08-02', '2026-09-02', '2026-10-02', '2026-11-02'].map((date) =>
+      entry({ date, amountCents: 50_000, description: 'To savings', transfer: true }),
+    );
+    const stripe = [-30, -23, -16, -9, -2].map((d) =>
+      entry({
+        date: isoAddDays(TODAY, d),
+        type: 'INCOME',
+        amountCents: 40_000,
+        description: 'Stripe payout',
+        transfer: true,
+      }),
+    );
+    const ledger = new Ledger([...monthly, ...stripe], TODAY, noSettings);
+    expect(ledger.recurring()).toEqual([]);
+    expect(ledger.payouts()).toEqual([]);
+    expect(ledger.scheduledFlows(90)).toEqual([]);
+  });
+
+  it('is not projected when dated ahead', () => {
+    const ledger = new Ledger(
+      [entry({ date: isoAddDays(TODAY, 5), amountCents: 70_000, transfer: true })],
+      TODAY,
+      settings,
+    );
+    expect(ledger.scheduledFlows(30)).toEqual([]);
+  });
+});

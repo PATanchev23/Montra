@@ -62,6 +62,20 @@ describe('weekly summary', () => {
     await add('EXPENSE', 45_000, '2026-11-26');
     // Outside last week: not counted in it.
     await add('INCOME', 999_900, '2026-11-20');
+    // Moved to and from the business's own savings: neither in nor out.
+    for (const type of ['INCOME', 'EXPENSE'] as const) {
+      await db.transaction.create({
+        data: {
+          businessId: business.id,
+          type,
+          amountCents: 800_000,
+          description: 'Own savings account',
+          category: 'Transfers',
+          date: new Date('2026-11-25T00:00:00Z'),
+          isTransfer: true,
+        },
+      });
+    }
     return { ana };
   }
 

@@ -115,10 +115,11 @@ export function reviewItems(
     }
   }
 
-  const before = transactions.filter((t) => t.date < from);
-  for (const t of inMonth.sort(
-    (a, b) => b.date.localeCompare(a.date) || a.id.localeCompare(b.id),
-  )) {
+  // Money moved between own accounts has no shop, usual size or receipt to check.
+  const before = transactions.filter((t) => t.date < from && !t.transfer);
+  for (const t of inMonth
+    .filter((t) => !t.transfer)
+    .sort((a, b) => b.date.localeCompare(a.date) || a.id.localeCompare(b.id))) {
     if (flagged.has(t.id)) continue;
 
     // The receipt kept with it reads another total, or a date days away.

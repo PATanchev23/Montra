@@ -24,6 +24,7 @@ const saved: Transaction = {
   createdBy: null,
   updatedBy: null,
   receiptId: null,
+  transfer: false,
 };
 
 const messageOf = (text: string) => amountTextSchema.safeParse(text).error?.issues[0]?.message;

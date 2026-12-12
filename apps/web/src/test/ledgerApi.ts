@@ -75,6 +75,7 @@ export function transaction(overrides: Partial<Transaction> & { id: string }): T
     createdBy: null,
     updatedBy: null,
     receiptId: null,
+    transfer: false,
     ...overrides,
   };
 }
@@ -150,12 +151,13 @@ export function ledgerServer(options: LedgerOptions = {}) {
   /** The shared forecasting engine over the fake's transactions, as the API runs it. */
   const ledger = () =>
     new Ledger(
-      state.transactions.map(({ date, type, amountCents, category, description }) => ({
+      state.transactions.map(({ date, type, amountCents, category, description, transfer }) => ({
         date,
         type,
         amountCents,
         category,
         description,
+        transfer,
       })),
       FAKE_TODAY,
       state.cashSettings,

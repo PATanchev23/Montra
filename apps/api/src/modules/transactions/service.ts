@@ -35,6 +35,7 @@ export const transactionSelect = {
   createdBy: { select: { id: true, name: true } },
   updatedBy: { select: { id: true, name: true } },
   receipt: { select: { id: true } },
+  isTransfer: true,
 } as const;
 
 type TransactionRow = TransactionGetPayload<{ select: typeof transactionSelect }>;
@@ -43,10 +44,11 @@ type TransactionRow = TransactionGetPayload<{ select: typeof transactionSelect }
 export const toDbDate = (date: string) => new Date(`${date}T00:00:00.000Z`);
 export const fromDbDate = (date: Date) => date.toISOString().slice(0, 10);
 
-export function toTransaction({ receipt, ...row }: TransactionRow): Transaction {
+export function toTransaction({ receipt, isTransfer, ...row }: TransactionRow): Transaction {
   return {
     ...row,
     receiptId: receipt?.id ?? null,
+    transfer: isTransfer,
     date: fromDbDate(row.date),
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
@@ -199,20 +201,27 @@ async function attachReceipt(
 export async function createTransaction(
   db: Db,
   businessId: string,
-  { currency, date, receiptId, ...fields }: NewTransactionRequest,
+  { currency, date, receiptId, transfer, ...fields }: NewTransactionRequest,
   actorId: string,
 ): Promise<Transaction> {
   await assertBusinessCurrency(db, businessId, currency);
+  const data = {
+    ...fields,
+    isTransfer: transfer ?? false,
+    date: toDbDate(date),
+    businessId,
+    createdById: actorId,
+  };
   if (receiptId === undefined) {
     const row = await db.transaction.create({
-      data: { ...fields, date: toDbDate(date), businessId, createdById: actorId },
+      data,
       select: transactionSelect,
     });
     return toTransaction(row);
   }
   const id = await db.$transaction(async (tx) => {
     const { id } = await tx.transaction.create({
-      data: { ...fields, date: toDbDate(date), businessId, createdById: actorId },
+      data,
       select: { id: true },
     });
     await attachReceipt(tx, businessId, id, receiptId);
@@ -226,14 +235,19 @@ export async function updateTransaction(
   db: Db,
   businessId: string,
   transactionId: string,
-  { currency, date, receiptId, ...fields }: UpdateTransactionRequest,
+  { currency, date, receiptId, transfer, ...fields }: UpdateTransactionRequest,
   actorId: string,
 ): Promise<Transaction> {
   await assertBusinessCurrency(db, businessId, currency);
   await db.$transaction(async (tx) => {
     const { count } = await tx.transaction.updateMany({
       where: { id: transactionId, businessId },
-      data: { ...fields, ...(date && { date: toDbDate(date) }), updatedById: actorId },
+      data: {
+        ...fields,
+        ...(date && { date: toDbDate(date) }),
+        ...(transfer !== undefined && { isTransfer: transfer }),
+        updatedById: actorId,
+      },
     });
     if (count === 0) throw notFound();
     if (receiptId !== undefined) await attachReceipt(tx, businessId, transactionId, receiptId);

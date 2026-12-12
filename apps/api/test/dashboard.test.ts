@@ -140,6 +140,27 @@ describe('dashboard API', () => {
       });
     });
 
+    it('leaves money moved between own accounts out of every total', async () => {
+      const before = await dashboard(october);
+      await db.transaction.createMany({
+        data: [
+          { type: 'EXPENSE' as const, amountCents: 300_000, category: 'Transfers out' },
+          { type: 'INCOME' as const, amountCents: 300_000, category: 'Transfers in' },
+        ].map((row) => ({
+          ...row,
+          businessId: business.id,
+          description: 'Own account',
+          date: new Date('2026-10-20T00:00:00Z'),
+          isTransfer: true,
+        })),
+      });
+      const after = await dashboard(october);
+      expect(after.overview.income).toEqual(before.overview.income);
+      expect(after.overview.expenses).toEqual(before.overview.expenses);
+      expect(after.trend).toEqual(before.trend);
+      expect(after.expenseBreakdown).toEqual(before.expenseBreakdown);
+    });
+
     it('groups the trend by day, without gaps, matching the overview', async () => {
       const { trend, overview } = await dashboard(october);
 

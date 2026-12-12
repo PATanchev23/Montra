@@ -69,7 +69,14 @@ async function loadLedger(db: Db, businessId: string, now: Date): Promise<Loaded
     }),
     db.transaction.findMany({
       where: { businessId },
-      select: { date: true, type: true, amountCents: true, category: true, description: true },
+      select: {
+        date: true,
+        type: true,
+        amountCents: true,
+        category: true,
+        description: true,
+        isTransfer: true,
+      },
     }),
   ]);
   const settings: CashSettings = {
@@ -77,7 +84,11 @@ async function loadLedger(db: Db, businessId: string, now: Date): Promise<Loaded
     balanceDate: business.cashBalanceDate ? fromDbDate(business.cashBalanceDate) : null,
     lowBalanceThresholdCents: business.lowBalanceThresholdCents,
   };
-  const entries = rows.map((row) => ({ ...row, date: fromDbDate(row.date) }));
+  const entries = rows.map(({ isTransfer, ...row }) => ({
+    ...row,
+    date: fromDbDate(row.date),
+    transfer: isTransfer,
+  }));
   return {
     ledger: new Ledger(entries, today(business.timezone, now), settings),
     currency: currencySchema.parse(business.currency),

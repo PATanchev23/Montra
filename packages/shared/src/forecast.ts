@@ -61,6 +61,11 @@ export interface LedgerEntry {
   amountCents: number;
   category: string;
   description: string;
+  /**
+   * Moved between the business's own accounts: it changes this account's
+   * balance but is neither income nor an expense, so only the balance sees it.
+   */
+  transfer?: boolean;
 }
 
 export interface BudgetLimit {
@@ -186,7 +191,11 @@ export class Ledger {
   private readonly past: LedgerEntry[];
   /** Entries dated after today: known future payments. */
   private readonly future: LedgerEntry[];
+  /** Dates of every entry up to today, transfers included, with the running balance. */
+  private readonly balanceDates: string[];
   private readonly cumulative: number[];
+  private readonly entryCount: number;
+  private readonly firstEntryDate: string | null;
   readonly openingCents: number;
   private readonly names = new Map<string, Map<string, number>>();
   private series: Series[] | null = null;
@@ -199,11 +208,17 @@ export class Ledger {
   constructor(entries: LedgerEntry[], today: string, settings: CashSettings) {
     this.today = today;
     this.settings = settings;
-    const sorted = [...entries].sort((a, b) => a.date.localeCompare(b.date));
+    const all = [...entries].sort((a, b) => a.date.localeCompare(b.date));
+    // Transfers move the balance only; future ones are not projected.
+    const sorted = all.filter((e) => !e.transfer);
     this.past = sorted.filter((e) => e.date <= today);
     this.future = sorted.filter((e) => e.date > today);
+    const pastAll = all.filter((e) => e.date <= today);
+    this.balanceDates = pastAll.map((e) => e.date);
     let sum = 0;
-    this.cumulative = this.past.map((e) => (sum += signed(e)));
+    this.cumulative = pastAll.map((e) => (sum += signed(e)));
+    this.entryCount = all.length;
+    this.firstEntryDate = all[0]?.date ?? null;
     for (const e of sorted) {
       const key = categoryKey(e.category);
       const spellings = this.names.get(key) ?? new Map<string, number>();
@@ -221,7 +236,7 @@ export class Ledger {
   }
 
   get transactionCount(): number {
-    return this.past.length + this.future.length;
+    return this.entryCount;
   }
 
   /** The most used spelling of a category. */
@@ -233,11 +248,11 @@ export class Ledger {
 
   private netUpTo(day: string): number {
     let lo = 0;
-    let hi = this.past.length - 1;
+    let hi = this.balanceDates.length - 1;
     let found = -1;
     while (lo <= hi) {
       const mid = (lo + hi) >> 1;
-      if (this.past[mid]!.date <= day) {
+      if (this.balanceDates[mid]! <= day) {
         found = mid;
         lo = mid + 1;
       } else hi = mid - 1;
@@ -247,7 +262,7 @@ export class Ledger {
 
   /** The first transaction's date, if there is one. */
   get firstDate(): string | null {
-    return this.past[0]?.date ?? this.future[0]?.date ?? null;
+    return this.firstEntryDate;
   }
 
   /** The balance at the end of a day up to today. */

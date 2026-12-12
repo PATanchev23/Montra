@@ -25,6 +25,7 @@ const tx = (overrides: Partial<Transaction> & Pick<Transaction, 'date'>): Transa
   createdBy: null,
   updatedBy: null,
   receiptId: null,
+  transfer: false,
   ...overrides,
 });
 const none = new Set<string>();
@@ -123,6 +124,20 @@ describe('the review rules', () => {
     expect(reviewItems('2026-11', [...rent, laptop, kept, small], none)).toEqual([
       { kind: 'NO_RECEIPT', id: `NO_RECEIPT:${laptop.id}`, transaction: laptop },
     ]);
+  });
+
+  it('asks nothing about money moved between the business’s own accounts', () => {
+    const history = ['2026-08-03', '2026-09-03', '2026-10-03'].map((date) =>
+      tx({ date, category: 'Savings', description: 'To savings account', amountCents: 10_000 }),
+    );
+    const moved = tx({
+      date: '2026-11-03',
+      category: 'Transfers out',
+      description: 'To savings account',
+      amountCents: 500_000,
+      transfer: true,
+    });
+    expect(reviewItems('2026-11', [...history, moved], none)).toEqual([]);
   });
 });
 

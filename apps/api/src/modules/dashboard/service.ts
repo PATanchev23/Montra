@@ -43,8 +43,10 @@ function today(timeZone: string, now: Date): string {
   }
 }
 
+/** Income and expenses in a period; money moved between own accounts is neither. */
 const inRange = (businessId: string, from: string, to: string) => ({
   businessId,
+  isTransfer: false,
   date: { gte: toDbDate(from), lte: toDbDate(to) },
 });
 
