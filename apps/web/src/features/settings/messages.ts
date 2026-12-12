@@ -21,6 +21,13 @@ export const settingsMessages = defineMessages(
       similarTitle: 'These look like the same category',
       similarNone: 'No categories look alike.',
       mergeInto: (name: string) => `Merge into “${name}”`,
+      mergeTitle: 'Merge categories',
+      mergeWhat:
+        'Every transaction, forecast method and rule under the ticked names moves to the name you keep, and their budgets add up. This cannot be undone.',
+      keep: 'Keep the name',
+      merge: 'Merge',
+      merging: 'Merging…',
+      mergeTooFew: 'Tick at least two names to merge.',
       merged: (count: number, name: string) =>
         count === 1
           ? `1 transaction is now in ${name}`
@@ -181,6 +188,13 @@ export const settingsMessages = defineMessages(
       similarTitle: 'Тези изглеждат като една и съща категория',
       similarNone: 'Няма категории, които си приличат.',
       mergeInto: (name: string) => `Обедини в „${name}“`,
+      mergeTitle: 'Обединяване на категории',
+      mergeWhat:
+        'Всички транзакции, методи за прогноза и правила с отметнатите имена преминават към запазеното име, а бюджетите им се събират. Това не може да бъде отменено.',
+      keep: 'Запази името',
+      merge: 'Обедини',
+      merging: 'Обединяване…',
+      mergeTooFew: 'Отметнете поне две имена за обединяване.',
       merged: (count: number, name: string) =>
         count === 1 ? `1 транзакция вече е в ${name}` : `${count} транзакции вече са в ${name}`,
       rulesTitle: 'Правила',

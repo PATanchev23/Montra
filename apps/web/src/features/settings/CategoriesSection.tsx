@@ -10,6 +10,7 @@ import {
 import { errorMessage } from '../../api/client';
 import { useTransactionCategories } from '../../api/transactions';
 import { Button } from '../../components/ui/Button';
+import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { useMessages } from '../../i18n';
 import { showToast } from '../../stores/toasts';
 import { settingsMessages } from './messages';
@@ -44,19 +45,44 @@ function SimilarCategories({ businessId, canEdit }: { businessId: string; canEdi
   const { data } = useTransactionCategories(businessId);
   const merge = useMergeCategories(businessId);
   const byName = new Map(data?.items.map((item) => [item.name, item]));
+  // The group being confirmed: which names go, and the one kept.
+  const [pending, setPending] = useState<{
+    names: string[];
+    ticked: string[];
+    into: string;
+  } | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const keepId = useId();
+  // The name used most stays unless the owner picks another; ties keep the first.
+  const mostUsed = (names: string[]) =>
+    names.reduce((best, name) => (used(byName.get(name)) > used(byName.get(best)) ? name : best));
 
-  function mergeGroup(names: string[]) {
-    // The name used most stays; ties keep the first, as the list sorts them.
-    const into = names.reduce((best, name) =>
-      used(byName.get(name)) > used(byName.get(best)) ? name : best,
-    );
+  function confirm() {
+    if (!pending) return;
+    if (pending.ticked.length < 2) {
+      setProblem(m.mergeTooFew);
+      return;
+    }
+    const { ticked, into } = pending;
     merge.mutate(
-      { from: names, into },
+      { from: ticked, into },
       {
-        onSuccess: ({ updated }) => showToast({ tone: 'positive', title: m.merged(updated, into) }),
-        onError: (err) => showToast({ tone: 'neutral', title: errorMessage(err, m.failed) }),
+        onSuccess: ({ updated }) => {
+          setPending(null);
+          showToast({ tone: 'positive', title: m.merged(updated, into) });
+        },
+        onError: (err) => setProblem(errorMessage(err, m.failed)),
       },
     );
+  }
+
+  function toggle(name: string, on: boolean) {
+    setPending((p) => {
+      if (!p) return p;
+      const ticked = p.names.filter((n) => (n === name ? on : p.ticked.includes(n)));
+      const into = ticked.includes(p.into) ? p.into : (ticked[0] ?? p.into);
+      return { ...p, ticked, into };
+    });
   }
 
   if (!data) return null;
@@ -70,9 +96,7 @@ function SimilarCategories({ businessId, canEdit }: { businessId: string; canEdi
       ) : (
         <ul className="mt-2 flex flex-col divide-y divide-line-soft">
           {data.similar.map((names) => {
-            const into = names.reduce((best, name) =>
-              used(byName.get(name)) > used(byName.get(best)) ? name : best,
-            );
+            const into = mostUsed(names);
             return (
               <li
                 key={names.join('|')}
@@ -90,7 +114,14 @@ function SimilarCategories({ businessId, canEdit }: { businessId: string; canEdi
                   ))}
                 </p>
                 {canEdit && (
-                  <Button size="sm" disabled={merge.isPending} onClick={() => mergeGroup(names)}>
+                  <Button
+                    size="sm"
+                    disabled={merge.isPending}
+                    onClick={() => {
+                      setProblem(null);
+                      setPending({ names, ticked: names, into });
+                    }}
+                  >
                     {m.mergeInto(into)}
                   </Button>
                 )}
@@ -99,6 +130,53 @@ function SimilarCategories({ businessId, canEdit }: { businessId: string; canEdi
           })}
         </ul>
       )}
+      <ConfirmDialog
+        open={pending !== null}
+        onOpenChange={(open) => !open && setPending(null)}
+        title={m.mergeTitle}
+        confirmLabel={m.merge}
+        busyLabel={m.merging}
+        busy={merge.isPending}
+        error={problem}
+        onConfirm={confirm}
+        description={
+          pending && (
+            <>
+              <span className="block">{m.mergeWhat}</span>
+              {/* Phrasing content only: this sits in the dialog's <p>. */}
+              <span className="mt-3 flex flex-col gap-1.5">
+                {pending.names.map((name) => (
+                  <label key={name} className="flex items-center gap-2 text-ink-2">
+                    <input
+                      type="checkbox"
+                      checked={pending.ticked.includes(name)}
+                      onChange={(e) => toggle(name, e.target.checked)}
+                      className="size-4 accent-[var(--color-accent)]"
+                    />
+                    {name}
+                    <span className="tabular text-muted">({used(byName.get(name))})</span>
+                  </label>
+                ))}
+              </span>
+              <label htmlFor={keepId} className="mt-3 block text-[12px] text-muted">
+                {m.keep}
+              </label>
+              <select
+                id={keepId}
+                value={pending.into}
+                onChange={(e) => setPending({ ...pending, into: e.target.value })}
+                className="mt-1 h-9 w-full cursor-pointer rounded-control border border-control bg-raised px-2.5 text-[13px] text-ink"
+              >
+                {pending.ticked.map((name) => (
+                  <option key={name} value={name}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </>
+          )
+        }
+      />
     </section>
   );
 }

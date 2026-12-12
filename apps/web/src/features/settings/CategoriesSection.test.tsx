@@ -33,12 +33,16 @@ const show = (canEdit = true) =>
   renderApp('/settings', <CategoriesSection businessId={BUSINESS_ID} canEdit={canEdit} />);
 
 describe('categories in settings', () => {
-  it('merges names that look like one category under the most used', async () => {
+  it('asks before merging names that look like one category, under the most used', async () => {
     const api = ledgerServer({ transactions: books() });
     show();
     const u = userEvent.setup();
     const group = await screen.findByRole('group', { name: 'Shipping, shipping costs' });
     await u.click(within(group).getByRole('button', { name: 'Merge into “Shipping”' }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'Merge categories' });
+    expect(within(dialog).getByText(/cannot be undone/)).toBeInTheDocument();
+    expect(api.bodies('POST', /\/categories\/merge$/)).toEqual([]);
+    await u.click(within(dialog).getByRole('button', { name: 'Merge' }));
     await waitFor(() =>
       expect(api.bodies('POST', /\/categories\/merge$/)).toEqual([
         { from: ['Shipping', 'shipping costs'], into: 'Shipping' },
@@ -48,6 +52,28 @@ describe('categories in settings', () => {
       expect(
         screen.queryByRole('group', { name: 'Shipping, shipping costs' }),
       ).not.toBeInTheDocument(),
+    );
+  });
+
+  it('lets the owner leave a name out and choose the one to keep', async () => {
+    const api = ledgerServer({
+      transactions: [
+        ...books(),
+        transaction({ id: 'typo', category: 'Shiping', description: 'Courier' }),
+      ],
+    });
+    show();
+    const u = userEvent.setup();
+    const group = await screen.findByRole('group', { name: 'Shiping, Shipping, shipping costs' });
+    await u.click(within(group).getByRole('button', { name: /^Merge into/ }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'Merge categories' });
+    await u.click(within(dialog).getByRole('checkbox', { name: /^shipping costs/ }));
+    await u.selectOptions(within(dialog).getByLabelText('Keep the name'), 'Shiping');
+    await u.click(within(dialog).getByRole('button', { name: 'Merge' }));
+    await waitFor(() =>
+      expect(api.bodies('POST', /\/categories\/merge$/)).toEqual([
+        { from: ['Shiping', 'Shipping'], into: 'Shiping' },
+      ]),
     );
   });
 
