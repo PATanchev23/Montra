@@ -240,6 +240,27 @@ describe('buildCashFlow', () => {
     expect(flow.stats.closingCents).toBe(new Ledger(shop(), TODAY, noSettings).balanceAt(TODAY));
   });
 
+  it('does not count a recurring payment twice when it is already entered ahead', () => {
+    const base = buildCashFlow(new Ledger(shop(), TODAY, noSettings));
+    const rentOf = (flow: typeof base) =>
+      flow.upcoming.filter((u) => u.category === 'Rent').map((u) => [u.dueDate, u.certainty]);
+    expect(rentOf(base)).toEqual([['2026-12-05', 'scheduled']]);
+
+    // December's rent entered on the 4th: it replaces the 5th's projection.
+    const entered = [
+      ...shop(),
+      entry({
+        date: '2026-12-04',
+        amountCents: 120_000,
+        category: 'Rent',
+        description: 'Rent 12/2026',
+      }),
+    ];
+    const flow = buildCashFlow(new Ledger(entered, TODAY, noSettings));
+    expect(rentOf(flow)).toEqual([['2026-12-04', 'scheduled']]);
+    expect(flow.stats.projectedCents).toBe(base.stats.projectedCents);
+  });
+
   it('shows where the ledger starts, below zero when the balance and the history disagree', () => {
     // The history earns 300 €, but the owner says only 100 € is in the bank.
     const entries = [entry({ date: '2026-11-01', type: 'INCOME', amountCents: 30_000 })];

@@ -101,7 +101,13 @@ export function seriesKey(description: string): string {
     .trim();
 }
 
+/** The group a payment repeats in: its type, and its description without dates or numbers. */
+const seriesOf = (e: { type: TransactionType; description: string; category: string }) =>
+  `${e.type}|${seriesKey(e.description) || categoryKey(e.category)}`;
+
 interface Series {
+  /** Type and description (or category) that group the payments. */
+  key: string;
   type: TransactionType;
   description: string;
   category: string;
@@ -232,7 +238,7 @@ export class Ledger {
     const groups = new Map<string, number[]>();
     this.past.forEach((e, i) => {
       if (e.date < from) return;
-      const key = `${e.type}|${seriesKey(e.description) || categoryKey(e.category)}`;
+      const key = seriesOf(e);
       groups.set(key, [...(groups.get(key) ?? []), i]);
     });
 
@@ -250,6 +256,7 @@ export class Ledger {
       const recent = [...entries].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 3);
       const amounts = recent.map((e) => e.amountCents);
       series.push({
+        key,
         type: key.startsWith('INCOME') ? 'INCOME' : 'EXPENSE',
         description: recent[0]!.description,
         category: recent[0]!.category,
@@ -304,11 +311,15 @@ export class Ledger {
     const flows: Flow[] = this.future
       .filter((e) => e.date <= end)
       .map((e) => ({ ...e, certainty: 'scheduled' as const }));
+    // A recurring payment already entered for a month (dated ahead) is that
+    // month's payment: projecting it as well would count it twice.
+    const entered = new Set(this.future.map((e) => `${seriesOf(e)}|${month(e.date)}`));
     for (const s of this.recurring()) {
       for (let m = 0; ; m++) {
         const start = isoShiftMonth(this.today, m);
         if (start > end) break;
         if (m === 0 && s.paidThisMonth) continue;
+        if (entered.has(`${s.key}|${month(start)}`)) continue;
         const last = Number(isoEndOfMonth(start).slice(8, 10));
         const date = `${start.slice(0, 8)}${String(Math.min(s.day, last)).padStart(2, '0')}`;
         if (date <= this.today || date > end) continue;
@@ -1108,8 +1119,6 @@ export function scenarioPresets(
 
   // Its largest single payment of the past year, made again: on its
   // anniversary when that falls within the plan, otherwise a month from now.
-  const seriesOf = (e: { type: TransactionType; description: string; category: string }) =>
-    `${e.type}|${seriesKey(e.description) || categoryKey(e.category)}`;
   const pastYear = ledger.entriesBetween(isoAddDays(today, -365), today);
   const repeats = new Map<string, number>();
   for (const e of pastYear) repeats.set(seriesOf(e), (repeats.get(seriesOf(e)) ?? 0) + 1);
