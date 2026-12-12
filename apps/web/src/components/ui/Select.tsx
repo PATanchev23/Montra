@@ -8,6 +8,8 @@ export interface SelectOption<T extends string> {
   value: T;
   label: string;
   icon?: ReactNode;
+  /** Shown, but cannot be chosen. */
+  disabled?: boolean;
 }
 
 export function Select<T extends string>({
@@ -52,6 +54,8 @@ export function Select<T extends string>({
           sideOffset={6}
           className={cn(
             popoverSurface,
+            // Above dialogs (z-[60]) as well as sheets, as the date picker is.
+            'z-[70]',
             'max-h-[min(20rem,var(--radix-select-content-available-height))] min-w-[var(--radix-select-trigger-width)]',
           )}
         >
@@ -60,7 +64,8 @@ export function Select<T extends string>({
               <RadixSelect.Item
                 key={option.value}
                 value={option.value}
-                className="relative flex h-9 cursor-pointer items-center gap-2.5 rounded-control pr-8 pl-2.5 text-body-sm text-ink-2 outline-none select-none data-[highlighted]:bg-hover data-[highlighted]:text-ink data-[state=checked]:text-ink"
+                disabled={option.disabled}
+                className="relative flex h-9 cursor-pointer items-center gap-2.5 rounded-control pr-8 pl-2.5 text-body-sm text-ink-2 outline-none select-none data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50 data-[highlighted]:bg-hover data-[highlighted]:text-ink data-[state=checked]:text-ink"
               >
                 {option.icon}
                 <RadixSelect.ItemText>{option.label}</RadixSelect.ItemText>

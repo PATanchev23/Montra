@@ -403,17 +403,23 @@ describe('cash flow', () => {
     expect(await within(dialog).findByText('Marketing')).toBeInTheDocument();
     expect(within(dialog).getByText('Sales')).toBeInTheDocument();
     expect(within(dialog).queryByText('Rent')).not.toBeInTheDocument();
-    const method = within(dialog).getByRole('combobox', { name: 'Forecast method for Marketing' });
-    expect(method).toHaveValue('average');
-    // Not a year of history yet, and only expenses can follow income.
-    expect(within(method).getByRole('option', { name: /Same month last year/ })).toBeDisabled();
+    // Only expenses can follow income.
+    await u.click(within(dialog).getByRole('combobox', { name: 'Forecast method for Sales' }));
     expect(
-      within(
-        within(dialog).getByRole('combobox', { name: 'Forecast method for Sales' }),
-      ).queryByRole('option', { name: /share of income/i }),
-    ).not.toBeInTheDocument();
+      await screen.findByRole('option', { name: 'Average of the last 90 days' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: /share of income/i })).not.toBeInTheDocument();
+    await u.keyboard('{Escape}');
 
-    await u.selectOptions(method, 'fixed');
+    const method = within(dialog).getByRole('combobox', { name: 'Forecast method for Marketing' });
+    expect(method).toHaveTextContent('Average of the last 90 days');
+    await u.click(method);
+    // Not a year of history yet.
+    expect(await screen.findByRole('option', { name: /Same month last year/ })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+    await u.click(screen.getByRole('option', { name: 'A fixed amount a month' }));
     const amount = await within(dialog).findByLabelText('Amount a month for Marketing (EUR)');
     expect(amount).toHaveValue('150');
     await u.clear(amount);

@@ -3,6 +3,7 @@ import { X } from 'lucide-react';
 import { Dialog } from 'radix-ui';
 import { useId, useState, type KeyboardEvent } from 'react';
 import { errorMessage } from '../../api/client';
+import { Select } from '../../components/ui/Select';
 import { useForecastMethods, useUpdateForecastMethod } from '../../api/finance';
 import { useMessages } from '../../i18n';
 import { common } from '../../i18n/common';
@@ -207,20 +208,26 @@ function MethodRow({
         <label htmlFor={selectId} className="sr-only">
           {m.methodLabel(row.category)}
         </label>
-        <select
+        <Select<ForecastMethod>
           id={selectId}
+          label={m.methodLabel(row.category)}
           value={row.method}
           disabled={!canEdit || save.isPending}
-          onChange={(event) => choose(event.target.value as ForecastMethod)}
-          className="h-9 w-full cursor-pointer rounded-control border border-control bg-raised px-2.5 text-body-sm text-ink transition-colors hover:border-ink-2 disabled:cursor-not-allowed disabled:opacity-60"
-        >
-          <option value="average">{m.options.average}</option>
-          <option value="lastYear" disabled={!row.lastYearAvailable && row.method !== 'lastYear'}>
-            {row.lastYearAvailable ? m.options.lastYear : m.options.lastYearUnavailable}
-          </option>
-          {row.type === 'EXPENSE' && <option value="revenueShare">{m.options.revenueShare}</option>}
-          <option value="fixed">{m.options.fixed}</option>
-        </select>
+          onChange={choose}
+          className="w-full"
+          options={[
+            { value: 'average', label: m.options.average },
+            {
+              value: 'lastYear',
+              label: row.lastYearAvailable ? m.options.lastYear : m.options.lastYearUnavailable,
+              disabled: !row.lastYearAvailable && row.method !== 'lastYear',
+            },
+            ...(row.type === 'EXPENSE'
+              ? [{ value: 'revenueShare' as const, label: m.options.revenueShare }]
+              : []),
+            { value: 'fixed', label: m.options.fixed },
+          ]}
+        />
         {row.method === 'average' && error && <p className="text-caption text-negative">{error}</p>}
         {row.method !== 'average' && (
           <div>
