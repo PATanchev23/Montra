@@ -222,7 +222,8 @@ export const PROPOSE_TOOLS: FunctionTool[] = [
       }),
       bankBalanceDate: date('The day the balance is from; today when null'),
       lowBalanceWarning: nullable('number', {
-        description: 'Warn below this balance, in currency units.',
+        description:
+          'Warn below this balance, in currency units. Negative for an overdraft (warn before it goes that deep).',
       }),
       removeLowBalanceWarning: { type: 'boolean', description: 'True to turn the warning off.' },
     },

@@ -104,6 +104,7 @@ export function CashFlowPage() {
               <MonthlyComparison data={data} empty={empty} />
             </div>
           </div>
+          {data && <PayoutsPanel data={data} />}
           <UpcomingTable data={data} />
         </>
       )}
@@ -386,7 +387,40 @@ function Overview({
                 <p className={figure}>{fmt(stats!.lowestCents)}</p>
               ))}
             </Line>
-            <Line mark={blank} label={t.headroom} className="border-t border-line-soft">
+            {/* Where a bad run could take it: the bottom of the likely range. */}
+            {stats && !empty.noData && stats.lowestLikelyCents < stats.lowestCents && (
+              <Line
+                mark={blank}
+                label={t.couldFall}
+                hint={t.couldFallHint(formatDate(stats.lowestLikelyDate, 'd MMM'))}
+                className="border-t border-line-soft"
+              >
+                <p
+                  className={cn(
+                    figure,
+                    threshold !== null && stats.lowestLikelyCents < threshold
+                      ? 'text-warning'
+                      : 'text-ink-2',
+                  )}
+                >
+                  {fmt(stats.lowestLikelyCents)}
+                </p>
+              </Line>
+            )}
+            <Line
+              mark={blank}
+              label={t.headroom}
+              hint={
+                stats && !empty.noData && threshold !== null
+                  ? stats.belowThresholdDate
+                    ? t.belowFrom(formatDate(stats.belowThresholdDate, 'd MMM'))
+                    : stats.mayGoBelowThresholdDate
+                      ? t.mayGoBelowFrom(formatDate(stats.mayGoBelowThresholdDate, 'd MMM'))
+                      : undefined
+                  : undefined
+              }
+              className="border-t border-line-soft"
+            >
               {show(() =>
                 threshold === null ? (
                   <span className="text-body-sm text-muted">{t.noBuffer}</span>
@@ -684,6 +718,84 @@ function MonthlyComparison({ data, empty }: { data: Data | undefined; empty: Emp
 }
 
 const COLLAPSED_ROWS = 10;
+
+/**
+ * The providers whose deposits come on a rhythm (card processors,
+ * marketplaces, couriers paying out cash on delivery): how often, how much,
+ * and when the next is due. Nothing for a business without any.
+ */
+function PayoutsPanel({ data }: { data: Data }) {
+  const t = useMessages(cashFlowMessages).payouts;
+  const fmt = amount(data);
+  const today = new Date(`${data.today}T00:00:00`);
+  if (data.payouts.length === 0) return null;
+  const late = data.payouts.filter((p) => p.late);
+  return (
+    <Panel id="payouts" className="scroll-mt-6 overflow-hidden" aria-labelledby="payouts-heading">
+      <div className="px-5 pt-5 pb-5 sm:px-6 sm:pt-6">
+        <PanelHeader id="payouts-heading" title={t.title} description={t.description} />
+        {late.map((p) => (
+          <p
+            key={p.provider}
+            role="note"
+            className="mt-3 rounded-control border border-warning/30 bg-warning-soft/40 px-3.5 py-2.5 text-body-sm text-ink-2"
+          >
+            {t.lateNote(p.name, relativeDay(p.expectedDate, today, 'EEE d MMM'))}
+          </p>
+        ))}
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full border-collapse text-body-sm">
+          <thead>
+            <tr className="border-t border-line text-left text-caption whitespace-nowrap text-muted">
+              <th scope="col" className="h-10 pr-3 pl-5 font-medium sm:pl-6">
+                {t.from}
+              </th>
+              <th scope="col" className="px-3 font-medium">
+                {t.rhythm}
+              </th>
+              <th scope="col" className="px-3 text-right font-medium">
+                {t.usual}
+              </th>
+              <th scope="col" className="hidden px-3 font-medium md:table-cell">
+                {t.last}
+              </th>
+              <th scope="col" className="pr-5 pl-3 font-medium sm:pr-6">
+                {t.next}
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {data.payouts.map((p) => (
+              <tr key={p.provider} className="border-t border-line-soft">
+                <td className="py-3 pr-3 pl-5 sm:pl-6">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-body text-ink">{p.name}</span>
+                    {p.cashOnDelivery && <Badge>{t.cashOnDelivery}</Badge>}
+                  </div>
+                </td>
+                <td className="px-3 whitespace-nowrap text-ink-2">{t.every(p.everyDays)}</td>
+                <td className="tabular px-3 text-right text-body text-ink">{fmt(p.amountCents)}</td>
+                <td className="tabular hidden px-3 whitespace-nowrap text-muted md:table-cell">
+                  {relativeDay(p.lastDate, today, 'd MMM')}
+                </td>
+                <td className="tabular pr-5 pl-3 whitespace-nowrap sm:pr-6">
+                  {p.late ? (
+                    <Badge tone="warning">{t.late}</Badge>
+                  ) : (
+                    <span className="text-ink-2">
+                      {relativeDay(p.expectedDate, today, 'EEE d MMM')}
+                    </span>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </Panel>
+  );
+}
 
 function UpcomingTable({ data }: { data: Data | undefined }) {
   const [expanded, setExpanded] = useState(false);

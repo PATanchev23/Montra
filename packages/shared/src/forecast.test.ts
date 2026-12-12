@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { isoAddDays } from './dashboard';
-import type { CashSettings } from './finance';
+import { cashSettingsRequestSchema, type CashSettings } from './finance';
 import {
   buildAlerts,
   buildBudgetMonth,
@@ -810,5 +810,173 @@ describe('recommendBudget', () => {
   it('has nothing to recommend without history', () => {
     const plan = recommendBudget(new Ledger([], TODAY, noSettings), 'save-10');
     expect(plan).toMatchObject({ monthsOfHistory: 0, lines: [], targetCents: null, totalCents: 0 });
+  });
+});
+
+describe('payouts', () => {
+  /** Stripe pays out every Monday (TODAY is a Thursday; the last was on 16 Nov). */
+  function stripeMondays(amountCents = 50_000): LedgerEntry[] {
+    const entries: LedgerEntry[] = [];
+    for (let d = 3; d < 200; d += 7) {
+      entries.push(
+        entry({
+          date: isoAddDays(TODAY, -d),
+          type: 'INCOME',
+          amountCents,
+          category: 'Sales',
+          description: 'STRIPE PAYMENTS UK LTD',
+        }),
+      );
+    }
+    return entries;
+  }
+  const withBalance = { balanceCents: 100_000, balanceDate: TODAY, lowBalanceThresholdCents: null };
+
+  it('reads a provider’s rhythm, size and next date from its deposits', () => {
+    const ledger = new Ledger([...shop(), ...stripeMondays()], TODAY, withBalance);
+    const [stripe, ...rest] = ledger.payouts();
+    expect(rest).toEqual([]);
+    expect(stripe).toMatchObject({
+      provider: 'stripe',
+      name: 'Stripe',
+      cashOnDelivery: false,
+      everyDays: 7,
+      amountCents: 50_000,
+      lastDate: '2026-11-16',
+      expectedDate: '2026-11-23',
+      late: false,
+    });
+  });
+
+  it('projects each payout on its rhythm, not as a daily rate, and keeps them out of the payments list', () => {
+    const ledger = new Ledger(stripeMondays(), TODAY, withBalance);
+    const flows = ledger.scheduledFlows(30).filter((f) => f.payout);
+    expect(flows.map((f) => f.date)).toEqual([
+      '2026-11-23',
+      '2026-11-30',
+      '2026-12-07',
+      '2026-12-14',
+    ]);
+
+    const days = ledger.project(90);
+    // Thirteen Mondays from 23 Nov to 15 Feb, and nothing in between: no daily rate as well.
+    expect(days.at(-1)!.balance).toBe(100_000 + 13 * 50_000);
+    expect(days.find((d) => d.date === '2026-11-22')!.balance).toBe(100_000);
+
+    const cash = buildCashFlow(ledger);
+    expect(cash.upcoming).toEqual([]);
+    expect(cash.payouts).toHaveLength(1);
+    expect(cash.payouts[0]).not.toHaveProperty('weekdaysOnly');
+  });
+
+  it('is not mistaken for a monthly payment when it comes monthly', () => {
+    const monthly = ['06', '07', '08', '09', '10', '11'].map((m) =>
+      entry({
+        date: `2026-${m}-02`,
+        type: 'INCOME',
+        amountCents: 120_000,
+        category: 'Sales',
+        description: 'eMAG payout',
+      }),
+    );
+    const ledger = new Ledger(monthly, TODAY, withBalance);
+    expect(ledger.recurring()).toEqual([]);
+    expect(ledger.payouts()[0]).toMatchObject({ provider: 'emag', expectedDate: '2026-12-02' });
+  });
+
+  it('moves a weekday payout due at a weekend to the Monday after', () => {
+    // Every 8 days, on weekdays; the next falls on Saturday 21 Nov.
+    const entries = ['2026-10-30', '2026-11-09', '2026-11-13'].map((date) =>
+      entry({ date, type: 'INCOME', amountCents: 10_000, description: 'myPOS settlement' }),
+    );
+    const [mypos] = new Ledger(entries, TODAY, withBalance).payouts();
+    expect(mypos).toMatchObject({ everyDays: 7, expectedDate: '2026-11-20' });
+
+    const shifted = ['2026-10-29', '2026-11-05', '2026-11-13'].map((date) =>
+      entry({ date, type: 'INCOME', amountCents: 10_000, description: 'myPOS settlement' }),
+    );
+    expect(new Ledger(shifted, TODAY, withBalance).payouts()[0]).toMatchObject({
+      everyDays: 8,
+      expectedDate: '2026-11-23',
+    });
+  });
+
+  it('flags a late payout and alerts about it, and still expects it from tomorrow', () => {
+    // A courier's cash on delivery, twice a week until 9 Nov.
+    const econt = ['2026-10-26', '2026-10-29', '2026-11-02', '2026-11-05', '2026-11-09'].map(
+      (date) =>
+        entry({ date, type: 'INCOME', amountCents: 8_000, description: 'ЕКОНТ ЕКСПРЕС ООД НП' }),
+    );
+    const ledger = new Ledger(econt, TODAY, withBalance);
+    const [late] = ledger.payouts();
+    expect(late).toMatchObject({
+      provider: 'econt',
+      cashOnDelivery: true,
+      everyDays: 4,
+      expectedDate: '2026-11-13',
+      late: true,
+    });
+    expect(buildAlerts(ledger, [])).toEqual([
+      {
+        kind: 'payout-late',
+        provider: 'Econt',
+        cashOnDelivery: true,
+        expectedDate: '2026-11-13',
+        lastDate: '2026-11-09',
+        amountCents: 8_000,
+      },
+    ]);
+    // Tomorrow, then every 4 days from the 9th: the 21st is a Saturday, paid on Monday.
+    expect(ledger.scheduledFlows(7).map((f) => f.date)).toEqual([
+      '2026-11-20',
+      '2026-11-23',
+      '2026-11-25',
+    ]);
+  });
+
+  it('forgets a provider that has stopped paying out, and one with too few deposits', () => {
+    const stopped = stripeMondays().filter((e) => e.date < '2026-09-01');
+    expect(new Ledger(stopped, TODAY, withBalance).payouts()).toEqual([]);
+    const two = stripeMondays().slice(0, 2);
+    expect(new Ledger(two, TODAY, withBalance).payouts()).toEqual([]);
+  });
+
+  it('leaves other income alone', () => {
+    expect(new Ledger(shop(), TODAY, withBalance).payouts()).toEqual([]);
+  });
+});
+
+describe('low point and warning level', () => {
+  const settings = {
+    balanceCents: 200_000,
+    balanceDate: '2026-11-23',
+    lowBalanceThresholdCents: 150_000,
+  };
+
+  it('gives the bottom of the likely range and the first days under the warning level', () => {
+    const { stats } = buildCashFlow(new Ledger(shop(), '2026-11-23', settings));
+    expect(stats.lowestLikelyCents).toBeLessThan(stats.lowestCents);
+    expect(stats.belowThresholdDate).toBe('2026-11-25');
+    expect(stats.mayGoBelowThresholdDate! <= stats.belowThresholdDate!).toBe(true);
+  });
+
+  it('says when the range first reaches the warning level, even if the line stays above it', () => {
+    const { stats } = buildCashFlow(
+      new Ledger(shop(), '2026-11-23', { ...settings, lowBalanceThresholdCents: -1_000_000 }),
+    );
+    expect(stats.belowThresholdDate).toBeNull();
+    expect(stats.lowestLikelyCents).toBeLessThanOrEqual(stats.lowestCents);
+  });
+
+  it('has no dates without a warning level', () => {
+    const { stats } = buildCashFlow(
+      new Ledger(shop(), '2026-11-23', { ...settings, lowBalanceThresholdCents: null }),
+    );
+    expect(stats).toMatchObject({ belowThresholdDate: null, mayGoBelowThresholdDate: null });
+  });
+
+  it('accepts a negative warning level, for an overdraft', () => {
+    const request = { balanceCents: 0, balanceDate: null, lowBalanceThresholdCents: -200_000 };
+    expect(cashSettingsRequestSchema.safeParse(request).success).toBe(true);
   });
 });

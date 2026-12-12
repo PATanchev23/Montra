@@ -121,6 +121,33 @@ describe.each(pages)('$path with no transactions', ({ path, heading, emptyLine, 
   });
 });
 
+/**
+ * Payouts on a rhythm: Stripe every Tuesday (next due tomorrow), and Econt's
+ * cash on delivery twice a week until 29 October, now a week late.
+ */
+const payouts = () => [
+  ...['2026-10-13', '2026-10-20', '2026-10-27', '2026-11-03'].map((date, i) =>
+    transaction({
+      id: `stripe-${i}`,
+      type: 'INCOME',
+      amountCents: 45_000,
+      description: 'STRIPE PAYOUT',
+      category: 'Sales',
+      date,
+    }),
+  ),
+  ...['2026-10-19', '2026-10-22', '2026-10-26', '2026-10-29'].map((date, i) =>
+    transaction({
+      id: `econt-${i}`,
+      type: 'INCOME',
+      amountCents: 12_000,
+      description: 'Еконт Експрес наложен платеж',
+      category: 'Sales',
+      date,
+    }),
+  ),
+];
+
 describe('cash flow', () => {
   it('projects the business’s own recurring payments', async () => {
     ledgerServer({ transactions: shop() });
@@ -132,6 +159,63 @@ describe('cash flow', () => {
     expect(within(rent).getByText('Scheduled')).toBeInTheDocument();
     expect(within(rent).getByText('−€1,200.00')).toBeInTheDocument();
     expect(screen.queryByText(SAMPLE_ONLY)).not.toBeInTheDocument();
+  });
+
+  it('lists payouts by provider, with when the next is due, and says which is late', async () => {
+    ledgerServer({ transactions: [...shop(), ...payouts()] });
+    renderTransactions('/cash-flow');
+
+    const panel = await screen.findByRole('region', { name: 'Payouts' });
+    const stripe = within(panel).getByText('Stripe').closest('tr')!;
+    expect(within(stripe).getByText('Weekly')).toBeInTheDocument();
+    expect(within(stripe).getByText('€450')).toBeInTheDocument();
+    expect(within(stripe).getByText('Tomorrow')).toBeInTheDocument();
+
+    const econt = within(panel).getByText('Econt').closest('tr')!;
+    expect(within(econt).getByText('Cash on delivery')).toBeInTheDocument();
+    expect(within(econt).getByText('Late')).toBeInTheDocument();
+    expect(within(panel).getByRole('note')).toHaveTextContent(
+      'The Econt payout was due Mon 2 Nov.',
+    );
+    // Payouts are expected in the balance, not listed among the payments.
+    const upcoming = screen.getByRole('region', { name: 'Next 30 days' });
+    expect(within(upcoming).queryByText('STRIPE PAYOUT')).not.toBeInTheDocument();
+  });
+
+  it('shows no payouts panel for a business without any, nor a low point below one already shown', async () => {
+    ledgerServer({ transactions: shop() });
+    renderTransactions('/cash-flow');
+    await screen.findByRole('region', { name: 'Next 30 days' });
+    expect(screen.queryByRole('region', { name: 'Payouts' })).not.toBeInTheDocument();
+    // A growing shop is lowest today, where the range has no width.
+    expect(screen.queryByText('Could fall to')).not.toBeInTheDocument();
+  });
+
+  it('says how low the balance could go, and from when it is under the warning level', async () => {
+    // Stock bought every week, of different sizes: cash runs down, unevenly.
+    const stock = Array.from({ length: 12 }, (_, i) =>
+      transaction({
+        id: `stock-${i}`,
+        type: 'EXPENSE',
+        amountCents: i % 2 ? 150_000 : 60_000,
+        description: 'Stock',
+        category: 'Stock',
+        date: `2026-${i < 6 ? '09' : '10'}-${String(2 + (i % 6) * 5).padStart(2, '0')}`,
+      }),
+    );
+    ledgerServer({
+      transactions: [...shop(), ...stock],
+      cashSettings: {
+        balanceCents: 100_000,
+        balanceDate: '2026-11-09',
+        lowBalanceThresholdCents: 10_000_000,
+      },
+    });
+    renderTransactions('/cash-flow');
+
+    expect(await screen.findByText('Could fall to')).toBeInTheDocument();
+    expect(screen.getByText(/^At the bottom of the likely range, /)).toBeInTheDocument();
+    expect(screen.getByText('Below it from 9 Nov')).toBeInTheDocument();
   });
 
   it('scrolls to the upcoming payments from a link to them, on every visit', async () => {
@@ -731,6 +815,17 @@ describe('the top bar', () => {
     await u.click(bell);
     expect(await screen.findByText('marketing is over budget')).toBeInTheDocument();
     expect(screen.getByText('€450 spent of €100')).toBeInTheDocument();
+  });
+
+  it('notifies about a late payout', async () => {
+    ledgerServer({ transactions: payouts() });
+    renderTransactions('/cash-flow', topBar);
+    const u = userEvent.setup();
+
+    await u.click(await screen.findByRole('button', { name: 'Notifications' }));
+    expect(await screen.findByText('Econt payout is late')).toBeInTheDocument();
+    expect(screen.getByText('Usually about €120; the last came 29 Oct')).toBeInTheDocument();
+    expect(screen.queryByText('Stripe payout is late')).not.toBeInTheDocument();
   });
 
   it('tells what the other people did this week, unless switched off', async () => {

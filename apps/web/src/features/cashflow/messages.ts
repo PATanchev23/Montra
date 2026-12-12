@@ -60,7 +60,8 @@ export const cashFlowMessages = defineMessages(
       balanceHint: 'Use a minus sign if overdrawn.',
       threshold: (currency: string) => `Warn me below (${currency})`,
       thresholdPlaceholder: 'Optional',
-      thresholdEmpty: 'No warning. Enter an amount to be told before cash runs low.',
+      thresholdEmpty:
+        'No warning. Enter an amount to be told before cash runs low; with an overdraft, a negative one (such as -2000).',
       thresholdPreview: (amount: string) =>
         `You will be warned if the projected balance drops below ${amount}.`,
       headroom: (amount: string) => `${amount} of room before the warning.`,
@@ -121,11 +122,31 @@ export const cashFlowMessages = defineMessages(
       change: 'Change over 90 days',
       noBuffer: 'No warning level set',
       lowestAt: (amount: string) => `Lowest ${amount}`,
+      couldFall: 'Could fall to',
+      couldFallHint: (date: string) => `At the bottom of the likely range, ${date}`,
+      belowFrom: (date: string) => `Below it from ${date}`,
+      mayGoBelowFrom: (date: string) => `May reach it from ${date}`,
+    },
+    payouts: {
+      title: 'Payouts',
+      description:
+        'Card processors, marketplaces and couriers that send your sales to the bank, read from your deposits. The forecast expects each on its own rhythm.',
+      from: 'From',
+      rhythm: 'Comes',
+      usual: 'Usual payout',
+      last: 'Last',
+      next: 'Next',
+      every: (days: number) =>
+        days === 1 ? 'Every day' : days === 7 ? 'Weekly' : `Every ${days} days`,
+      late: 'Late',
+      cashOnDelivery: 'Cash on delivery',
+      lateNote: (name: string, date: string) =>
+        `The ${name} payout was due ${date}. Check it in their account before counting on it.`,
     },
     upcoming: {
       title: 'Next 30 days',
       description:
-        'Payments that repeat every month and transactions dated ahead, with the projected balance after each',
+        'Payments that repeat every month, expected payouts and transactions dated ahead, with the projected balance after each',
       in: 'In',
       out: 'Out',
       due: 'Due',
@@ -199,7 +220,7 @@ export const cashFlowMessages = defineMessages(
       threshold: (currency: string) => `Предупреди ме под (${currency})`,
       thresholdPlaceholder: 'По избор',
       thresholdEmpty:
-        'Без предупреждение. Въведете сума, за да научите навреме, преди парите да намалеят.',
+        'Без предупреждение. Въведете сума, за да научите навреме, преди парите да намалеят; при овърдрафт — отрицателна (например -2000).',
       thresholdPreview: (amount: string) =>
         `Ще получите предупреждение, ако прогнозният баланс падне под ${amount}.`,
       headroom: (amount: string) => `${amount} запас до предупреждението.`,
@@ -261,11 +282,31 @@ export const cashFlowMessages = defineMessages(
       change: 'Промяна за 90 дни',
       noBuffer: 'Няма зададено ниво за предупреждение',
       lowestAt: (amount: string) => `Най-ниско ${amount}`,
+      couldFall: 'Може да падне до',
+      couldFallHint: (date: string) => `В долния край на вероятния диапазон, ${date}`,
+      belowFrom: (date: string) => `Под него от ${date}`,
+      mayGoBelowFrom: (date: string) => `Може да го достигне от ${date}`,
+    },
+    payouts: {
+      title: 'Преводи от продажби',
+      description:
+        'Платежни услуги, платформи и куриери, които превеждат продажбите ви в банката, разпознати по постъпленията ви. Прогнозата очаква всеки в неговия ритъм.',
+      from: 'От',
+      rhythm: 'Идва',
+      usual: 'Обичаен превод',
+      last: 'Последен',
+      next: 'Следващ',
+      every: (days: number) =>
+        days === 1 ? 'Всеки ден' : days === 7 ? 'Всяка седмица' : `На всеки ${days} дни`,
+      late: 'Закъснява',
+      cashOnDelivery: 'Наложен платеж',
+      lateNote: (name: string, date: string) =>
+        `Преводът от ${name} се очакваше на ${date}. Проверете го в профила си там, преди да разчитате на него.`,
     },
     upcoming: {
       title: 'Следващите 30 дни',
       description:
-        'Плащания, които се повтарят всеки месец, и транзакции с бъдеща дата, с прогнозния баланс след всяко',
+        'Плащания, които се повтарят всеки месец, очаквани преводи от продажби и транзакции с бъдеща дата, с прогнозния баланс след всяко',
       in: 'Постъпления',
       out: 'Плащания',
       due: 'Падеж',

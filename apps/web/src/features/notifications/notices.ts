@@ -3,7 +3,7 @@ import { useAlerts } from '../../api/finance';
 import { useActivity } from '../../api/members';
 import { useMessages } from '../../i18n';
 import { common } from '../../i18n/common';
-import { money, relativeDay } from '../../lib/format';
+import { formatDate, money, relativeDay } from '../../lib/format';
 import { useUiStore, type NotificationPrefs } from '../../stores/ui';
 import { memberMessages } from '../members/messages';
 import { useCurrentMembership } from '../auth/currentUser';
@@ -71,6 +71,17 @@ export function useNotices(): { notices: Notice[]; loading: boolean; failed: boo
           time: relativeDay(alert.date, today, 'd MMM'),
           tone: 'negative',
           to: '/cash-flow',
+        };
+      case 'payout-late':
+        return {
+          id: `payout-late:${alert.provider}:${alert.expectedDate}`,
+          // Money expected on a day, like a payment due: the same switch.
+          pref: 'dueReminders',
+          title: m.payoutLate(alert.provider),
+          body: m.payoutLateBody(fmt(alert.amountCents), formatDate(alert.lastDate, 'd MMM')),
+          time: relativeDay(alert.expectedDate, today, 'd MMM'),
+          tone: 'warning',
+          to: '/cash-flow#payouts',
         };
     }
   });

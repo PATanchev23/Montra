@@ -104,8 +104,10 @@ nothing twice; a run more than 12 hours late sends nothing. Try it after deployi
 **Push notifications (phone app).** Settings → Notifications → **Alerts on this phone** in the
 mobile app asks the phone's permission and registers its Expo push token
 (`PUT /auth/me/push-device`, with the app's language; `DELETE /auth/me/push-device` when switched
-off and before signing out). Two things are pushed, in the phone's language: a budget going over
-its limit this month, and a payment due in the next 3 days (the 3 largest). They go out as things
+off and before signing out). Pushed in the phone's language: a budget going over its limit this
+month, a payment due in the next 3 days (the 3 largest), the balance forecast to drop under the
+warning level (once for the first day it does, and again only when that day moves earlier, saying
+how many days sooner), and a payout that is late on its rhythm (once for each one expected). They go out as things
 happen: after any successful change to a business's transactions, imports or budgets (from the
 website or anywhere else), `src/modules/push/live.ts` checks that business once the answer has
 been sent (`waitUntil`, so saving never waits on Expo) and pushes what the change brought about to
@@ -324,25 +326,37 @@ shared engine in `packages/shared/src/forecast.ts` (the web tests run the same e
 - **Recurring payments**: a description paid once a month in at least three of the last six full
   months, and still paid last month or this one (rent, salaries, subscriptions). Each is projected
   on its usual day at the median of its last three amounts.
+- **Payouts**: deposits whose description names a card processor, marketplace or courier
+  (Stripe, PayPal, myPOS, Shopify, SumUp, Viva Wallet, Klarna, eMAG, Amazon, Etsy, and Econt and
+  Speedy for cash on delivery; the list is `packages/shared/src/payouts.ts`), at least three on
+  different days in the last 120. Each provider's usual gap and usual size are read from them, and
+  it is projected on that rhythm (on a day of the month for a gap of 28–31 days; moved to Monday
+  when it has never come at a weekend). One overdue by more than half its gap (two days at least)
+  is **late**: an alert, a push, and a note on Cash flow → Payouts. One silent for four gaps (and
+  four weeks) has stopped and is no longer expected.
 - **Transactions dated after today** are projected as they are.
 - **Everything else** is spread over the coming days at its daily rate over the last 90 days, per
   category. The likely range widens with the square root of time, scaled by how much the weekly
   net has varied.
 
+Cash flow shows the lowest balance ahead, how low the bottom of the likely range could go, and
+the first day the forecast (or, sooner, its range) drops under the warning level. The warning
+level may be negative, for a business with an overdraft.
+
 A transaction file cannot say two things, so the owner enters them in the app: the **bank balance
 today** (Cash flow → Bank balance; without it balances start from 0) and a **monthly limit per
 expense category** (Budgets → Edit budgets, pre-filled from the last three months' averages).
 
-| Endpoint (`/businesses/:id/…`) | What it does                                                        |
-| ------------------------------ | ------------------------------------------------------------------- |
-| `GET cash-flow`                | 12 months of history, 3 projected, the 90-day balance and upcoming  |
-| `PUT cash-settings`            | Bank balance today and the low-balance warning (OWNER)              |
-| `GET budgets?month=YYYY-MM`    | Spending against each limit, plus every category for the editor     |
-| `PUT budgets`                  | Replaces every monthly limit (OWNER)                                |
-| `GET simulations`              | Ready-made what-ifs built from the business's own figures           |
-| `GET simulations/run?<rule>`   | The plan with and without a rule; read-only, so viewers can run it  |
-| `GET reports?year=YYYY`        | Profit and loss by category and quarter, monthly totals, top income |
-| `GET alerts`                   | Payments due within three days, overspent budgets, a low balance    |
+| Endpoint (`/businesses/:id/…`) | What it does                                                             |
+| ------------------------------ | ------------------------------------------------------------------------ |
+| `GET cash-flow`                | 12 months of history, 3 projected, the 90-day balance and upcoming       |
+| `PUT cash-settings`            | Bank balance today and the low-balance warning (OWNER)                   |
+| `GET budgets?month=YYYY-MM`    | Spending against each limit, plus every category for the editor          |
+| `PUT budgets`                  | Replaces every monthly limit (OWNER)                                     |
+| `GET simulations`              | Ready-made what-ifs built from the business's own figures                |
+| `GET simulations/run?<rule>`   | The plan with and without a rule; read-only, so viewers can run it       |
+| `GET reports?year=YYYY`        | Profit and loss by category and quarter, monthly totals, top income      |
+| `GET alerts`                   | Payments due in three days, overspent budgets, low balance, late payouts |
 
 `apps/web/src/demo` now only feeds the illustration on the sign-in page.
 

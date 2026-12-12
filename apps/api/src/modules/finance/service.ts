@@ -4,6 +4,7 @@ import {
   buildCashFlow,
   buildReport,
   categoryKey,
+  lowBalanceAhead,
   currencySchema,
   DEFAULT_TIMEZONE,
   Ledger,
@@ -158,18 +159,22 @@ export async function getBudgets(
 
 /**
  * What notifications watch, from one read of the books: this month's budget
- * lines and the payments ahead (apps/api src/modules/push).
+ * lines, the payments and payouts ahead, and the first day the balance is
+ * forecast under the warning level (apps/api src/modules/push).
  */
 export async function getWatchlist(db: Db, businessId: string, now = new Date()) {
   const [{ ledger, currency }, limits] = await Promise.all([
     loadLedger(db, businessId, now),
     loadLimits(db, businessId),
   ]);
+  const cashFlow = buildCashFlow(ledger);
   return {
     today: ledger.today,
     currency,
     lines: buildBudgetMonth(ledger, limits, ledger.today.slice(0, 7)).lines,
-    upcoming: buildCashFlow(ledger).upcoming,
+    upcoming: cashFlow.upcoming,
+    payouts: cashFlow.payouts,
+    lowBalance: lowBalanceAhead(ledger),
   };
 }
 

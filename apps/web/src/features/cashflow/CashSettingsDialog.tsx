@@ -78,7 +78,8 @@ export function CashSettingsDialog({
 
   // What the fields read as right now, for the live lines; errors wait for Save.
   const balance = parseAmount(balanceText, { signed: true });
-  const threshold = parseAmount(thresholdText);
+  // Negative for an overdraft: warn before it goes that deep.
+  const threshold = parseAmount(thresholdText, { signed: true });
   const balanceCents = balance.ok ? balance.cents : null;
   const thresholdCents = threshold.ok ? threshold.cents : null;
 

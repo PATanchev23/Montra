@@ -120,11 +120,13 @@ describe('identity and tenancy schema', () => {
       await expect(
         db.business.create({ data: { ...fixtures.business(), fiscalYearStartMonth: 0 } }),
       ).rejects.toThrow();
-      await expect(
-        db.business.create({ data: { ...fixtures.business(), lowBalanceThresholdCents: -1 } }),
-      ).rejects.toThrow();
+      // A warning level below zero is for an overdraft.
       const business = await db.business.create({
-        data: { ...fixtures.business(), fiscalYearStartMonth: 4, lowBalanceThresholdCents: 0 },
+        data: {
+          ...fixtures.business(),
+          fiscalYearStartMonth: 4,
+          lowBalanceThresholdCents: -200_000,
+        },
       });
       expect(business.currency).toBe('EUR');
     });

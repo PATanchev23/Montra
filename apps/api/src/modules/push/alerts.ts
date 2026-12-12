@@ -1,13 +1,23 @@
-import { budgetStanding, categoryKey, type BudgetLine, type UpcomingPayment } from '@montra/shared';
+import {
+  budgetStanding,
+  categoryKey,
+  type BudgetLine,
+  type PayoutSeries,
+  type UpcomingPayment,
+} from '@montra/shared';
 import type { Db } from '../../db';
 import type { PushMessage, PushSender } from '../../lib/push';
 import { getWatchlist } from '../finance/service';
 
 /*
- * Push notifications to the phone app, about two things:
+ * Push notifications to the phone app, about:
  * - a budget close to its limit this month (90% spent), and one gone over it,
  *   each once per category and month;
- * - a payment going out in the next three days, once per payment.
+ * - a payment going out in the next three days, once per payment;
+ * - the balance forecast to drop under the warning level: once for the first
+ *   day it does, and again only when that day moves earlier;
+ * - a payout (card processor, marketplace, courier) late on its rhythm, once
+ *   for each one expected.
  * They are sent the moment a change on the website (a transaction added,
  * edited or imported, a budget changed) brings one about (notifyBusiness),
  * and each morning for payments that have come within three days
@@ -36,6 +46,14 @@ const copy = {
     overBudget: (category: string) => `${category} is over budget`,
     nearBudget: (category: string) => `${category} is close to its budget`,
     overBudgetBody: (spent: string, limit: string) => `${spent} spent of ${limit} this month`,
+    lowBalance: 'Cash is heading below your warning level',
+    lowBalanceBody: (balance: string, day: string, threshold: string) =>
+      `${balance} on ${day}, under the ${threshold} you set`,
+    sooner: 'Cash runs low sooner than expected',
+    soonerBody: (day: string, days: number, before: string, balance: string) =>
+      `Now ${day}, ${days === 1 ? '1 day' : `${days} days`} earlier than ${before}: ${balance}`,
+    payoutLate: (name: string) => `${name} payout is late`,
+    payoutLateBody: (day: string, amount: string) => `Expected ${day}, usually about ${amount}`,
   },
   bg: {
     locale: 'bg-BG',
@@ -44,6 +62,15 @@ const copy = {
     overBudget: (category: string) => `${category} е над бюджета`,
     nearBudget: (category: string) => `${category} е близо до бюджета`,
     overBudgetBody: (spent: string, limit: string) => `Изхарчени ${spent} от ${limit} този месец`,
+    lowBalance: 'Наличността отива под нивото за предупреждение',
+    lowBalanceBody: (balance: string, day: string, threshold: string) =>
+      `${balance} на ${day}, под зададените ${threshold}`,
+    sooner: 'Наличността намалява по-рано от очакваното',
+    soonerBody: (day: string, days: number, before: string, balance: string) =>
+      `Вече ${day}, с ${days === 1 ? '1 ден' : `${days} дни`} по-рано от ${before}: ${balance}`,
+    payoutLate: (name: string) => `Преводът от ${name} закъснява`,
+    payoutLateBody: (day: string, amount: string) =>
+      `Очакваше се на ${day}, обикновено около ${amount}`,
   },
 } satisfies Record<Language, unknown>;
 
@@ -62,7 +89,26 @@ export type Notice =
       description: string;
       dueDate: string;
       amountCents: number;
+    }
+  | {
+      kind: 'low-balance';
+      key: string;
+      date: string;
+      balanceCents: number;
+      thresholdCents: number;
+      /** The day told before, when this one is earlier. */
+      before?: string;
+    }
+  | {
+      kind: 'payout-late';
+      key: string;
+      name: string;
+      expectedDate: string;
+      amountCents: number;
     };
+
+/** Low-balance notices of a business share this start; the day follows it. */
+const lowKey = (businessId: string) => `low:${businessId}:`;
 
 const addDays = (isoDate: string, days: number) =>
   new Date(Date.parse(`${isoDate}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
@@ -74,7 +120,13 @@ const addDays = (isoDate: string, days: number) =>
  */
 export function noticesFrom(
   businessId: string,
-  watch: { today: string; lines: BudgetLine[]; upcoming: UpcomingPayment[] },
+  watch: {
+    today: string;
+    lines: BudgetLine[];
+    upcoming: UpcomingPayment[];
+    payouts?: PayoutSeries[];
+    lowBalance?: { date: string; balanceCents: number; thresholdCents: number } | null;
+  },
 ): Notice[] {
   const month = watch.today.slice(0, 7);
   const budgets = (standing: 'over' | 'near') =>
@@ -100,7 +152,25 @@ export function noticesFrom(
       dueDate: p.dueDate,
       amountCents: p.amountCents,
     }));
-  return [...told, ...due];
+  const low: Notice[] = watch.lowBalance
+    ? [
+        {
+          kind: 'low-balance',
+          key: `${lowKey(businessId)}${watch.lowBalance.date}`,
+          ...watch.lowBalance,
+        },
+      ]
+    : [];
+  const late = (watch.payouts ?? [])
+    .filter((p) => p.late)
+    .map((p): Notice => ({
+      kind: 'payout-late',
+      key: `payout:${businessId}:${p.provider}:${p.expectedDate}`,
+      name: p.name,
+      expectedDate: p.expectedDate,
+      amountCents: p.amountCents,
+    }));
+  return [...told, ...due, ...low, ...late];
 }
 
 interface Business {
@@ -126,21 +196,53 @@ export function noticeMessage(
     new Intl.DateTimeFormat(t.locale, { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(
       new Date(`${iso}T00:00:00Z`),
     );
-  const said =
-    notice.kind !== 'payment-due'
-      ? {
+  const said = (() => {
+    switch (notice.kind) {
+      case 'over-budget':
+      case 'near-budget':
+        return {
           title:
             notice.kind === 'over-budget'
               ? t.overBudget(notice.category)
               : t.nearBudget(notice.category),
           body: t.overBudgetBody(money(notice.spentCents), money(notice.limitCents)),
           screen: 'budgets',
-        }
-      : {
+        };
+      case 'payment-due':
+        return {
           title: t.due(notice.description),
           body: t.dueBody(money(notice.amountCents), day(notice.dueDate)),
           screen: 'cashflow',
         };
+      case 'low-balance':
+        return notice.before
+          ? {
+              title: t.sooner,
+              body: t.soonerBody(
+                day(notice.date),
+                Math.round((Date.parse(notice.before) - Date.parse(notice.date)) / DAY_MS),
+                day(notice.before),
+                money(notice.balanceCents),
+              ),
+              screen: 'cashflow',
+            }
+          : {
+              title: t.lowBalance,
+              body: t.lowBalanceBody(
+                money(notice.balanceCents),
+                day(notice.date),
+                money(notice.thresholdCents),
+              ),
+              screen: 'cashflow',
+            };
+      case 'payout-late':
+        return {
+          title: t.payoutLate(notice.name),
+          body: t.payoutLateBody(day(notice.expectedDate), money(notice.amountCents)),
+          screen: 'cashflow',
+        };
+    }
+  })();
   return {
     to: token,
     title: said.title,
@@ -150,6 +252,31 @@ export function noticeMessage(
     channelId: ALERTS_CHANNEL,
     priority: 'high',
   };
+}
+
+/**
+ * A low-balance notice is news only the first time, or when its day comes
+ * earlier than any still ahead that was told before; then it says how much
+ * sooner. Other notices pass as they are. Null: not worth telling.
+ */
+async function lowBalanceNews(
+  db: Db,
+  userId: string,
+  businessId: string,
+  notice: Notice,
+  now: Date,
+): Promise<Notice | null> {
+  if (notice.kind !== 'low-balance') return notice;
+  const prefix = lowKey(businessId);
+  const told = await db.pushSent.findMany({
+    where: { userId, key: { startsWith: prefix } },
+    select: { key: true },
+  });
+  const today = now.toISOString().slice(0, 10);
+  const ahead = told.map((t) => t.key.slice(prefix.length)).filter((d) => d >= today);
+  if (ahead.length === 0) return notice;
+  const soonest = ahead.sort()[0]!;
+  return notice.date < soonest ? { ...notice, before: soonest } : null;
 }
 
 export interface PushRun {
@@ -196,7 +323,9 @@ async function tell(
     const claimed: { key: string; messages: PushMessage[] }[] = [];
     try {
       for (const business of user.businesses) {
-        for (const notice of await noticesOf(business.id)) {
+        for (const found of await noticesOf(business.id)) {
+          const notice = await lowBalanceNews(db, user.id, business.id, found, now);
+          if (!notice) continue;
           const { count } = await db.pushSent.createMany({
             data: [{ userId: user.id, key: notice.key }],
             skipDuplicates: true,

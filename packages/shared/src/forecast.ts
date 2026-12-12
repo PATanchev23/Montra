@@ -24,6 +24,7 @@ import {
   type UpcomingPayment,
 } from './finance';
 import { INDUSTRY_PEAK_MONTHS, industryKind } from './industry';
+import { PAYOUT_PROVIDERS, payoutProviderOf, type PayoutSeries } from './payouts';
 import type { TransactionType } from './transactions';
 
 /*
@@ -37,8 +38,14 @@ import type { TransactionType } from './transactions';
  *     least three of the last six months, this one included, and was still
  *     paid last month or this one (rent, salaries, subscriptions). Each is projected on
  *     its usual day at the median of its last three amounts.
- *  2. Transactions dated after today: already known, so projected as they are.
- *  3. Everything else: spread evenly over the coming days at the daily rate
+ *  2. Payouts: deposits from a card processor, marketplace or courier
+ *     (payouts.ts) that come on a rhythm, at least three in the last 120
+ *     days. Each is projected every so many days, its usual gap, at its
+ *     usual size, and on weekdays when it has never come at a weekend. One
+ *     overdue by more than half its gap (two days at least) is late; one
+ *     silent for four gaps (and four weeks) has stopped and is not expected.
+ *  3. Transactions dated after today: already known, so projected as they are.
+ *  4. Everything else: spread evenly over the coming days at the daily rate
  *     of the last 90 days, per category.
  *
  * The likely range around the projected balance widens with the square root
@@ -74,6 +81,37 @@ const FIXED_SHARE = 0.8;
 const STEADY_SPREAD = 0.1;
 const HISTORY_MONTHS = 12;
 const PAST_WEEKS = 22;
+/** How far back a payout's rhythm is read. */
+const PAYOUT_WINDOW_DAYS = 120;
+/** Deposits (on different days) before a rhythm is trusted. */
+const PAYOUT_MIN_DEPOSITS = 3;
+
+const isWeekend = (date: string) => {
+  const weekday = new Date(`${date}T00:00:00Z`).getUTCDay();
+  return weekday === 0 || weekday === 6;
+};
+/** The next Monday for a Saturday or Sunday; any other day as it is. */
+const weekdayFrom = (date: string) => {
+  const weekday = new Date(`${date}T00:00:00Z`).getUTCDay();
+  return weekday === 6 ? isoAddDays(date, 2) : weekday === 0 ? isoAddDays(date, 1) : date;
+};
+
+/** The same day a month on, or the month's last day when it is shorter. */
+const nextMonthDay = (date: string, day: number) => {
+  const first = isoShiftMonth(date, 1);
+  const days = new Date(Date.UTC(+first.slice(0, 4), +first.slice(5, 7), 0)).getUTCDate();
+  return `${first.slice(0, 8)}${String(Math.min(day, days)).padStart(2, '0')}`;
+};
+
+/** A payout rhythm, with what the forecast needs beyond what the page shows. */
+interface Payouts extends PayoutSeries {
+  /** The latest deposit's category and description, for the projected ones. */
+  category: string;
+  description: string;
+  weekdaysOnly: boolean;
+  /** Paid on a day of the month (a gap of 28 to 31 days), not every so many days. */
+  dayOfMonth: number | null;
+}
 
 const signed = (e: { type: TransactionType; amountCents: number }) =>
   e.type === 'INCOME' ? e.amountCents : -e.amountCents;
@@ -128,6 +166,8 @@ interface Flow {
   description: string;
   amountCents: number;
   certainty: 'scheduled' | 'estimated';
+  /** An expected payout: in the forecast, but listed on its own (CashFlowResponse.payouts). */
+  payout?: boolean;
 }
 
 interface DayProjection {
@@ -151,6 +191,8 @@ export class Ledger {
   private readonly names = new Map<string, Map<string, number>>();
   private series: Series[] | null = null;
   private recurringIndexes = new Set<number>();
+  private payoutSeries: Payouts[] | null = null;
+  private payoutIndexes = new Set<number>();
   private rates: { type: TransactionType; key: string; perDay: number }[] | null = null;
   private weeklySpread = 0;
 
@@ -235,9 +277,11 @@ export class Ledger {
     const thisMonth = isoStartOfMonth(this.today);
     const lastMonth = month(isoShiftMonth(this.today, -1));
     const from = isoShiftMonth(this.today, -RECURRING_LOOKBACK_MONTHS);
+    this.payouts();
     const groups = new Map<string, number[]>();
     this.past.forEach((e, i) => {
-      if (e.date < from) return;
+      // A payout has its own rhythm (payouts()), even one that comes monthly.
+      if (e.date < from || this.payoutIndexes.has(i)) return;
       const key = seriesOf(e);
       groups.set(key, [...(groups.get(key) ?? []), i]);
     });
@@ -274,6 +318,55 @@ export class Ledger {
     return series;
   }
 
+  /** Payout providers whose deposits come on a rhythm; see the header comment. */
+  payouts(): Payouts[] {
+    if (this.payoutSeries) return this.payoutSeries;
+    const from = isoAddDays(this.today, -(PAYOUT_WINDOW_DAYS - 1));
+    const byProvider = new Map<string, number[]>();
+    this.past.forEach((e, i) => {
+      if (e.type !== 'INCOME') return;
+      const provider = payoutProviderOf(e.description);
+      if (provider) byProvider.set(provider.id, [...(byProvider.get(provider.id) ?? []), i]);
+    });
+
+    const series: Payouts[] = [];
+    for (const provider of PAYOUT_PROVIDERS) {
+      const indexes = byProvider.get(provider.id) ?? [];
+      const recent = indexes.filter((i) => this.past[i]!.date >= from);
+      // Two deposits on one day are one payout day.
+      const days = [...new Set(recent.map((i) => this.past[i]!.date))];
+      if (days.length < PAYOUT_MIN_DEPOSITS) continue;
+      const every = Math.max(1, median(days.slice(1).map((d, k) => isoDaysBetween(days[k]!, d))));
+      const last = days.at(-1)!;
+      if (isoDaysBetween(last, this.today) > Math.max(every * 4, 28)) continue;
+
+      const weekdaysOnly = days.every((d) => !isWeekend(d));
+      const dayOfMonth = every >= 28 && every <= 31 ? +last.slice(8) : null;
+      const due = dayOfMonth ? nextMonthDay(last, dayOfMonth) : isoAddDays(last, every);
+      const expectedDate = weekdaysOnly ? weekdayFrom(due) : due;
+      const total = recent.reduce((sum, i) => sum + this.past[i]!.amountCents, 0);
+      const latest = this.past[recent.at(-1)!]!;
+      series.push({
+        provider: provider.id,
+        name: provider.name,
+        cashOnDelivery: provider.cashOnDelivery,
+        everyDays: every,
+        amountCents: Math.max(1, Math.round(total / days.length)),
+        count: days.length,
+        lastDate: last,
+        expectedDate,
+        late: isoDaysBetween(expectedDate, this.today) > Math.max(2, Math.round(every / 2)),
+        category: latest.category,
+        description: latest.description,
+        weekdaysOnly,
+        dayOfMonth,
+      });
+      indexes.forEach((i) => this.payoutIndexes.add(i));
+    }
+    this.payoutSeries = series;
+    return series;
+  }
+
   /** Daily rates of everything that does not repeat, per category, from the last 90 days. */
   private variableRates() {
     if (this.rates) return this.rates;
@@ -287,13 +380,16 @@ export class Ledger {
     const weeks = new Array<number>(Math.max(1, Math.floor(span / 7))).fill(0);
     this.past.forEach((e, i) => {
       if (e.date < from || this.recurringIndexes.has(i)) return;
+      // Payouts swing from week to week, so they stay in the range; they are
+      // projected on their rhythm, not at a daily rate.
+      const week = Math.min(weeks.length - 1, Math.floor(isoDaysBetween(from, e.date) / 7));
+      weeks[week]! += signed(e);
+      if (this.payoutIndexes.has(i)) return;
       const key = categoryKey(e.category);
       const id = `${e.type}|${key}`;
       const entry = sums.get(id) ?? { type: e.type, key, cents: 0 };
       entry.cents += e.amountCents;
       sums.set(id, entry);
-      const week = Math.min(weeks.length - 1, Math.floor(isoDaysBetween(from, e.date) / 7));
-      weeks[week]! += signed(e);
     });
     this.rates = [...sums.values()].map(({ type, key, cents }) => ({
       type,
@@ -330,6 +426,31 @@ export class Ledger {
           description: s.description,
           amountCents: s.amountCents,
           certainty: s.fixed ? 'scheduled' : 'estimated',
+        });
+      }
+    }
+    for (const p of this.payouts()) {
+      const step = (d: string) =>
+        p.dayOfMonth ? nextMonthDay(d, p.dayOfMonth) : isoAddDays(d, p.everyDays);
+      // Due on its rhythm; paid the weekday after when it never comes at a weekend.
+      const paid = (d: string) => (p.weekdaysOnly ? weekdayFrom(d) : d);
+      const dates: string[] = [];
+      let due = step(p.lastDate);
+      if (paid(due) <= this.today) {
+        // Overdue: still expected, from tomorrow, then on its rhythm.
+        dates.push(paid(isoAddDays(this.today, 1)));
+        while (paid(due) <= dates[0]!) due = step(due);
+      }
+      for (; paid(due) <= end; due = step(due)) dates.push(paid(due));
+      for (const date of dates.filter((d) => d <= end)) {
+        flows.push({
+          date,
+          type: 'INCOME',
+          category: p.category,
+          description: p.description,
+          amountCents: p.amountCents,
+          certainty: 'estimated',
+          payout: true,
         });
       }
     }
@@ -452,6 +573,35 @@ function lowest(days: DayProjection[]) {
   return days.reduce((min, d) => (d.balance < min.balance ? d : min));
 }
 
+/**
+ * Where the 90 days run lowest, on the forecast line and at the bottom of its
+ * likely range, and when each first drops under the warning level.
+ */
+function lowPoints(ledger: Ledger, forecast: DayProjection[]) {
+  const threshold = ledger.settings.lowBalanceThresholdCents;
+  let likely = { cents: Infinity, date: ledger.today };
+  let below: string | null = null;
+  let mayGoBelow: string | null = null;
+  forecast.forEach((d, i) => {
+    const bottom = Math.round(d.balance) - ledger.spreadAt(i);
+    if (bottom < likely.cents) likely = { cents: bottom, date: d.date };
+    if (threshold === null) return;
+    if (below === null && d.balance < threshold) below = d.date;
+    if (mayGoBelow === null && bottom < threshold) mayGoBelow = d.date;
+  });
+  return { likely, below: below as string | null, mayGoBelow: mayGoBelow as string | null };
+}
+
+/** The first day the forecast drops under the warning level, with the balance then. */
+export function lowBalanceAhead(ledger: Ledger) {
+  const { balanceCents, lowBalanceThresholdCents: threshold } = ledger.settings;
+  if (balanceCents === null || threshold === null || ledger.transactionCount === 0) return null;
+  const below = ledger.project(FORECAST_DAYS).find((d) => d.balance < threshold);
+  return below
+    ? { date: below.date, balanceCents: Math.round(below.balance), thresholdCents: threshold }
+    : null;
+}
+
 // ── Cash flow ───────────────────────────────────────────────────────────
 
 export function buildCashFlow(ledger: Ledger) {
@@ -474,19 +624,24 @@ export function buildCashFlow(ledger: Ledger) {
     past.push({ date, balanceCents: ledger.balanceAt(date), projected: false });
   }
   const balanceByDate = new Map(days.map((d) => [d.date, Math.round(d.balance)]));
-  const upcoming: UpcomingPayment[] = ledger.scheduledFlows(UPCOMING_DAYS).map((f, i) => ({
-    id: `${f.date}-${i}`,
-    dueDate: f.date,
-    description: f.description,
-    category: f.category,
-    type: f.type,
-    amountCents: f.amountCents,
-    certainty: f.certainty,
-    balanceAfterCents: balanceByDate.get(f.date) ?? Math.round(days.at(-1)!.balance),
-  }));
+  // Payouts can come daily; they are listed apart, so this stays a list of payments.
+  const upcoming: UpcomingPayment[] = ledger
+    .scheduledFlows(UPCOMING_DAYS)
+    .filter((f) => !f.payout)
+    .map((f, i) => ({
+      id: `${f.date}-${i}`,
+      dueDate: f.date,
+      description: f.description,
+      category: f.category,
+      type: f.type,
+      amountCents: f.amountCents,
+      certainty: f.certainty,
+      balanceAfterCents: balanceByDate.get(f.date) ?? Math.round(days.at(-1)!.balance),
+    }));
 
   const t = ledger.totals(windowStart, today);
   const low = lowest(forecast);
+  const points = lowPoints(ledger, forecast);
   // Where the figures start: a year back, or just before the records when they are younger.
   const beforeWindow = isoAddDays(windowStart, -1);
   const beforeRecords = ledger.firstDate === null ? null : isoAddDays(ledger.firstDate, -1);
@@ -507,10 +662,17 @@ export function buildCashFlow(ledger: Ledger) {
       projectedCents: Math.round(forecast.at(-1)!.balance),
       lowestCents: Math.round(low.balance),
       lowestDate: low.date,
+      lowestLikelyCents: points.likely.cents,
+      lowestLikelyDate: points.likely.date,
+      belowThresholdDate: points.below,
+      mayGoBelowThresholdDate: points.mayGoBelow,
     },
     ledgerStart:
       ledger.firstDate === null ? null : { date: ledger.firstDate, cents: ledger.openingCents },
     upcoming,
+    payouts: ledger
+      .payouts()
+      .map(({ category: _c, description: _d, weekdaysOnly: _w, dayOfMonth: _m, ...p }) => p),
   };
 }
 
@@ -1386,17 +1548,19 @@ export function buildAlerts(ledger: Ledger, limits: BudgetLimit[]): Alert[] {
     });
   }
 
-  const { balanceCents, lowBalanceThresholdCents: threshold } = ledger.settings;
-  if (balanceCents !== null && threshold !== null && ledger.transactionCount > 0) {
-    const below = ledger.project(FORECAST_DAYS).find((d) => d.balance < threshold);
-    if (below) {
-      alerts.push({
-        kind: 'low-balance',
-        date: below.date,
-        balanceCents: Math.round(below.balance),
-        thresholdCents: threshold,
-      });
-    }
+  const low = lowBalanceAhead(ledger);
+  if (low) alerts.push({ kind: 'low-balance', ...low });
+
+  for (const p of ledger.payouts()) {
+    if (!p.late) continue;
+    alerts.push({
+      kind: 'payout-late',
+      provider: p.name,
+      cashOnDelivery: p.cashOnDelivery,
+      expectedDate: p.expectedDate,
+      lastDate: p.lastDate,
+      amountCents: p.amountCents,
+    });
   }
   return alerts;
 }

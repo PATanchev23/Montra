@@ -255,17 +255,24 @@ describe('finance API', () => {
       });
     });
 
-    it('refuses viewers and a negative threshold', async () => {
+    it('refuses viewers, and keeps a negative threshold for an overdraft', async () => {
       const body = { balanceCents: 1_000, lowBalanceThresholdCents: null };
       const asViewer = await call('PUT', '/cash-settings', viewer.token, body);
       expect(asViewer.statusCode).toBe(403);
       expect(code(asViewer)).toBe('FORBIDDEN');
 
-      const negative = await call('PUT', '/cash-settings', owner.token, {
-        balanceCents: 1_000,
-        lowBalanceThresholdCents: -1,
+      const overdraft = await call('PUT', '/cash-settings', owner.token, {
+        balanceCents: -50_000,
+        lowBalanceThresholdCents: -200_000,
       });
-      expect(negative.statusCode).toBe(400);
+      expect(overdraft.statusCode, overdraft.body).toBe(200);
+      expect(overdraft.json()).toMatchObject({ lowBalanceThresholdCents: -200_000 });
+
+      const huge = await call('PUT', '/cash-settings', owner.token, {
+        balanceCents: 1_000,
+        lowBalanceThresholdCents: -Number.MAX_SAFE_INTEGER,
+      });
+      expect(huge.statusCode).toBe(400);
     });
   });
 

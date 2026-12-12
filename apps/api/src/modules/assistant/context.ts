@@ -79,6 +79,15 @@ export async function businessSnapshot(
         amount: units(u.amountCents),
         certainty: u.certainty,
       })),
+      payouts: cashFlow.payouts.map((p) => ({
+        from: p.name,
+        cashOnDelivery: p.cashOnDelivery,
+        everyDays: p.everyDays,
+        usualAmount: units(p.amountCents),
+        lastDate: p.lastDate,
+        nextExpected: p.expectedDate,
+        late: p.late,
+      })),
     },
     budgetsThisMonth: {
       month: budgets.month,

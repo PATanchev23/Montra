@@ -187,6 +187,88 @@ describe('push notifications', () => {
       ]);
     });
 
+    /** Ana's shop with €1,000 in the bank today and a warning at €500; one phone, in English. */
+    async function shopWithBalance() {
+      const business = await db.business.create({
+        data: {
+          ...fixtures.business({ name: 'Corner Shop' }),
+          timezone: 'Europe/Sofia',
+          cashBalanceCents: 100_000,
+          cashBalanceDate: new Date('2026-12-03T00:00:00Z'),
+          lowBalanceThresholdCents: 50_000,
+        },
+      });
+      const ana = await db.user.create({ data: fixtures.user({ name: 'Ana' }) });
+      await db.membership.create({ data: { userId: ana.id, businessId: business.id } });
+      await db.pushDevice.create({
+        data: { userId: ana.id, token: TOKEN_A, platform: 'ios', language: 'en' },
+      });
+      const add = (date: string, amountCents: number, description: string, type = 'EXPENSE') =>
+        db.transaction.create({
+          data: {
+            businessId: business.id,
+            type: type as 'EXPENSE' | 'INCOME',
+            amountCents,
+            description,
+            category: 'Bills',
+            date: new Date(`${date}T00:00:00Z`),
+          },
+        });
+      return { business, add };
+    }
+
+    it('warns once when cash is heading under the warning level, and again only when that comes sooner', async () => {
+      const { add } = await shopWithBalance();
+      await add('2026-12-01', 100, 'Stamps');
+      const tax = await add('2026-12-20', 70_000, 'VAT');
+      const sent: PushMessage[] = [];
+      const run = (at: Date) => sendPushAlerts(db, accepting(sent), { scheduledAt: at, now: at });
+      const day = (n: number) => new Date(MORNING.getTime() + n * 86_400_000);
+
+      await run(MORNING);
+      expect(sent).toHaveLength(1);
+      expect(sent[0]).toMatchObject({
+        title: 'Cash is heading below your warning level',
+        data: { screen: 'cashflow' },
+      });
+      expect(sent[0]!.body).toMatch(/under the €500 you set$/);
+
+      // The same day again the next morning: nothing new.
+      await run(day(1));
+      expect(sent).toHaveLength(1);
+
+      // A bigger bill moves it ten days sooner.
+      await add('2026-12-10', 60_000, 'Stock');
+      await run(day(2));
+      expect(sent).toHaveLength(2);
+      expect(sent[1]!.title).toBe('Cash runs low sooner than expected');
+      expect(sent[1]!.body).toMatch(/10 days earlier than/);
+
+      // Later again (the bill is gone): no news.
+      await db.transaction.deleteMany({ where: { description: 'Stock' } });
+      await db.transaction.update({ where: { id: tax.id }, data: { amountCents: 80_000 } });
+      await run(day(3));
+      expect(sent).toHaveLength(2);
+    });
+
+    it('tells when a payout is late, once', async () => {
+      const { add } = await shopWithBalance();
+      // Stripe paid out every Thursday until 19 November.
+      for (const date of ['2026-10-29', '2026-11-05', '2026-11-12', '2026-11-19']) {
+        await add(date, 40_000, 'Stripe payout', 'INCOME');
+      }
+      const sent: PushMessage[] = [];
+      await sendPushAlerts(db, accepting(sent), { scheduledAt: MORNING, now: MORNING });
+      expect(sent).toHaveLength(1);
+      expect(sent[0]).toMatchObject({
+        title: 'Stripe payout is late',
+        data: { screen: 'cashflow' },
+      });
+      expect(sent[0]!.body).toMatch(/^Expected .*26 Nov.*, usually about €400$/);
+      await sendPushAlerts(db, accepting(sent), { scheduledAt: MORNING, now: MORNING });
+      expect(sent).toHaveLength(1);
+    });
+
     it('sends nothing for a late run, so an outage never wakes anyone at night', async () => {
       await overBudget();
       const sent: PushMessage[] = [];

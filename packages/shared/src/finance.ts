@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { currencySchema } from './business';
 import { industryKindSchema } from './industry';
 import { MAX_CENTS } from './money';
+import { payoutSeriesSchema } from './payouts';
 import {
   amountCentsSchema,
   transactionCategorySchema,
@@ -77,9 +78,10 @@ export type UpcomingPayment = z.infer<typeof upcomingPaymentSchema>;
 export const cashSettingsRequestSchema = z.object({
   balanceCents: signedCentsSchema.nullable(),
   balanceDate: transactionDateSchema.nullable().optional(),
+  /** Negative for an overdraft: warn before the balance goes that far below zero. */
   lowBalanceThresholdCents: z
     .int('Enter a whole amount in cents.')
-    .min(0, 'The threshold cannot be negative.')
+    .min(-MAX_CENTS, 'The threshold is too large.')
     .max(MAX_CENTS, 'The threshold is too large.')
     .nullable(),
 });
@@ -123,6 +125,13 @@ export const cashFlowResponseSchema = z.object({
     projectedCents: z.int(),
     lowestCents: z.int(),
     lowestDate: z.iso.date(),
+    /** The bottom of the likely range, and the day it is reached. */
+    lowestLikelyCents: z.int(),
+    lowestLikelyDate: z.iso.date(),
+    /** The first day the forecast line drops under the warning level; null without one. */
+    belowThresholdDate: z.iso.date().nullable(),
+    /** The first day the likely range reaches under it: when to start watching. */
+    mayGoBelowThresholdDate: z.iso.date().nullable(),
   }),
   /**
    * Where the ledger starts: the day of the first transaction and the balance
@@ -133,6 +142,8 @@ export const cashFlowResponseSchema = z.object({
    */
   ledgerStart: z.object({ date: z.iso.date(), cents: z.int() }).nullable(),
   upcoming: z.array(upcomingPaymentSchema),
+  /** Card processors, marketplaces and couriers whose deposits come on a rhythm. */
+  payouts: z.array(payoutSeriesSchema),
 });
 export type CashFlowResponse = z.infer<typeof cashFlowResponseSchema>;
 
@@ -480,6 +491,15 @@ export const alertSchema = z.discriminatedUnion('kind', [
     date: z.iso.date(),
     balanceCents: z.int(),
     thresholdCents: z.int(),
+  }),
+  /** A payout overdue for longer than its rhythm allows. */
+  z.object({
+    kind: z.literal('payout-late'),
+    provider: z.string(),
+    cashOnDelivery: z.boolean(),
+    expectedDate: z.iso.date(),
+    lastDate: z.iso.date(),
+    amountCents: z.int().positive(),
   }),
 ]);
 export type Alert = z.infer<typeof alertSchema>;

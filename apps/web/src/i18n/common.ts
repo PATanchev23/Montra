@@ -89,6 +89,9 @@ export const common = defineMessages(
         lowBalance: 'Balance projected below your warning level',
         lowBalanceBody: (balance: string, threshold: string) =>
           `Down to ${balance}, under the ${threshold} you set`,
+        payoutLate: (provider: string) => `${provider} payout is late`,
+        payoutLateBody: (amount: string, last: string) =>
+          `Usually about ${amount}; the last came ${last}`,
       },
       activity: {
         joined: (name: string) => `${name} joined the business`,
@@ -245,6 +248,9 @@ export const common = defineMessages(
         lowBalance: 'Прогнозният баланс пада под нивото за предупреждение',
         lowBalanceBody: (balance: string, threshold: string) =>
           `До ${balance}, под зададените ${threshold}`,
+        payoutLate: (provider: string) => `Преводът от ${provider} закъснява`,
+        payoutLateBody: (amount: string, last: string) =>
+          `Обикновено около ${amount}; последният дойде ${last}`,
       },
       activity: {
         joined: (name: string) => `${name} се присъедини към бизнеса`,
