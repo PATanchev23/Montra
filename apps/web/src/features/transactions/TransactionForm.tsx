@@ -1,4 +1,9 @@
-import { type ReceiptUploadResponse, type Transaction, type TransactionType } from '@montra/shared';
+import {
+  type ReceiptUploadResponse,
+  type Transaction,
+  type TransactionType,
+  type UpdateTransactionRequest,
+} from '@montra/shared';
 import { useId, useState } from 'react';
 import { ApiError, errorMessage } from '../../api/client';
 import { useCreateTransaction, useUpdateTransaction } from '../../api/transactions';
@@ -7,6 +12,7 @@ import { DatePicker } from '../../components/ui/DatePicker';
 import { fieldErrorId, fieldHintId } from '../../components/ui/fieldIds';
 import { Field, Input } from '../../components/ui/Input';
 import { SegmentedControl } from '../../components/ui/SegmentedControl';
+import { Switch } from '../../components/ui/Switch';
 import { showToast } from '../../stores/toasts';
 import { FormNotice, TextField } from '../auth/AuthFields';
 import { useSchemaForm } from '../auth/useSchemaForm';
@@ -54,6 +60,7 @@ export function TransactionForm({
   const [receiptId, setReceiptId] = useState(transaction?.receiptId ?? null);
   const [receiptBusy, setReceiptBusy] = useState(false);
   const [receiptNote, setReceiptNote] = useState<string | null>(null);
+  const [transfer, setTransfer] = useState(transaction?.transfer ?? false);
   // API field errors, shown until the field is changed.
   const [server, setServer] = useState<{
     values: TransactionFormValues;
@@ -61,15 +68,18 @@ export function TransactionForm({
   } | null>(null);
   const amountId = useId();
   const dateId = useId();
+  const transferId = useId();
   const categoryListId = useId();
   const t = useMessages(transactionMessages);
   const m = t.form;
 
   const busy = create.isPending || update.isPending;
   const receiptChanged = receiptId !== (transaction?.receiptId ?? null);
+  const transferChanged = transfer !== (transaction?.transfer ?? false);
   const unchanged =
     transaction !== null &&
     !receiptChanged &&
+    !transferChanged &&
     (Object.keys(form.values) as FieldName[]).every(
       (name) => form.values[name] === formValuesFrom(transaction)[name],
     );
@@ -109,15 +119,21 @@ export function TransactionForm({
       let saved: Transaction;
       if (transaction) {
         const changes = updateRequestFrom(data, transaction, currency);
-        if (!changes && !receiptChanged) return onDone(transaction);
+        if (!changes && !receiptChanged && !transferChanged) return onDone(transaction);
         saved = await update.mutateAsync({
           id: transaction.id,
-          changes: { ...changes, ...(receiptChanged && { receiptId }) },
+          changes: {
+            ...(transferChanged && { transfer }),
+            // Only the switch moved: the currency still goes, as with any change.
+            ...(changes ?? { currency: currency as UpdateTransactionRequest['currency'] }),
+            ...(receiptChanged && { receiptId }),
+          },
         });
         showToast({ tone: 'positive', title: m.updated });
       } else {
         saved = await create.mutateAsync({
           ...createRequestFrom(data, currency),
+          ...(transfer && { transfer }),
           ...(receiptId && { receiptId }),
         });
         showToast({
@@ -227,6 +243,21 @@ export function TransactionForm({
           onChange={(date) => form.setValue('date', date)}
         />
       </Field>
+
+      <div className="flex items-start justify-between gap-4">
+        <div className="min-w-0">
+          <label htmlFor={transferId} className="text-[13px] font-medium text-ink-2">
+            {m.transfer}
+          </label>
+          <p className="mt-1 text-[12px] text-muted">{m.transferHint}</p>
+        </div>
+        <Switch
+          id={transferId}
+          label={m.transfer}
+          checked={transfer}
+          onCheckedChange={setTransfer}
+        />
+      </div>
 
       <div className="mt-2 flex justify-end gap-2 border-t border-line-soft pt-5">
         <Button onClick={onCancel} disabled={busy}>

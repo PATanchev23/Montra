@@ -330,6 +330,32 @@ describe('recording and changing transactions', () => {
     expect(within(row).getByText('−€95.00')).toBeInTheDocument();
   });
 
+  it('marks a transaction as money moved between own accounts', async () => {
+    const api = ledgerServer({ transactions: history() });
+    renderTransactions();
+    const u = user();
+
+    await u.click(await screen.findByRole('row', { name: /^Website hosting/ }));
+    const sheet = await screen.findByRole('dialog', { name: 'Transaction details' });
+    await u.click(within(sheet).getByRole('button', { name: 'Edit' }));
+    const form = await screen.findByRole('dialog', { name: 'Edit transaction' });
+    const toggle = within(form).getByRole('switch', { name: 'Transfer between my own accounts' });
+    expect(toggle).toHaveAttribute('aria-checked', 'false');
+    await u.click(toggle);
+    await u.click(within(form).getByRole('button', { name: 'Save changes' }));
+
+    const details = await screen.findByRole('dialog', { name: 'Transaction details' });
+    expect(api.bodies('PATCH', /\/transactions\/t2$/)).toEqual([
+      { transfer: true, currency: 'EUR' },
+    ]);
+    expect(within(details).getByText(/Transfer between own accounts/)).toBeInTheDocument();
+    await u.click(within(details).getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(
+      await screen.findByRole('row', { name: /^Website hosting, Expense, transfer, Software/ }),
+    ).toBeInTheDocument();
+  });
+
   it('deletes a transaction only after confirmation', async () => {
     const api = ledgerServer({ transactions: history() });
     renderTransactions();

@@ -72,7 +72,10 @@ function Details({
 
       <dl className="mt-8">
         <Row label={m.date}>{formatDate(t.date, 'EEEE, d MMMM yyyy')}</Row>
-        <Row label={m.type}>{typeLabel(t.type)}</Row>
+        <Row label={m.type}>
+          {typeLabel(t.type)}
+          {t.transfer && <span className="text-muted"> · {m.transfer}</span>}
+        </Row>
         <Row label={m.category}>{t.category}</Row>
         <Row label={m.source}>{sourceLabel(t.importSource)}</Row>
         {t.externalId && (

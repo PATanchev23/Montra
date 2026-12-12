@@ -14,6 +14,7 @@ export const transactionMessages = defineMessages(
     imported: (source: string) => `Imported · ${source}`,
     byHand: 'Entered by hand',
     manual: 'Manual',
+    transfer: 'transfer',
     ranges: {
       all: 'All time',
       month: 'This month',
@@ -98,6 +99,9 @@ export const transactionMessages = defineMessages(
       categoryPlaceholder: 'e.g. Advertising',
       categoryHint: 'Choose a category you already use, or type a new one.',
       date: 'Date',
+      transfer: 'Transfer between my own accounts',
+      transferHint:
+        'Money moved to savings or another account of the business. It changes the balance but is neither income nor an expense.',
       cancel: 'Cancel',
       saving: 'Saving…',
       saveChanges: 'Save changes',
@@ -140,6 +144,7 @@ export const transactionMessages = defineMessages(
       source: 'Source',
       externalId: 'External ID',
       receipt: 'Receipt',
+      transfer: 'Transfer between own accounts',
       recorded: 'Recorded',
       lastChanged: 'Last changed',
       by: (name: string) => `by ${name}`,
@@ -170,6 +175,7 @@ export const transactionMessages = defineMessages(
     imported: (source: string) => `Импортирана · ${source}`,
     byHand: 'Въведена ръчно',
     manual: 'Ръчно',
+    transfer: 'превод',
     ranges: {
       all: 'Целия период',
       month: 'Този месец',
@@ -257,6 +263,9 @@ export const transactionMessages = defineMessages(
       categoryPlaceholder: 'напр. Реклама',
       categoryHint: 'Изберете категория, която вече използвате, или въведете нова.',
       date: 'Дата',
+      transfer: 'Превод между мои сметки',
+      transferHint:
+        'Пари, преместени в спестовна или друга сметка на бизнеса. Променят наличността, но не са нито приход, нито разход.',
       cancel: 'Отказ',
       saving: 'Запазване…',
       saveChanges: 'Запази промените',
@@ -299,6 +308,7 @@ export const transactionMessages = defineMessages(
       source: 'Източник',
       externalId: 'Външен идентификатор',
       receipt: 'Бележка',
+      transfer: 'Превод между собствени сметки',
       recorded: 'Записана',
       lastChanged: 'Последна промяна',
       by: (name: string) => `от ${name}`,

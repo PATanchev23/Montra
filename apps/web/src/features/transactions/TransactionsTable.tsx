@@ -92,7 +92,7 @@ export function TransactionsTable({
       onClick={() => onSelect(t)}
       onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), onSelect(t))}
       className="group cursor-pointer border-t border-line-soft transition-colors hover:bg-hover/60 focus-visible:bg-hover focus-visible:outline-none"
-      aria-label={`${t.description}, ${typeLabel(t.type)}, ${t.category}, ${formatDate(t.date, 'd MMMM yyyy')}, ${money(signed(t), { currency })}`}
+      aria-label={`${t.description}, ${typeLabel(t.type)}${t.transfer ? `, ${t$.transfer}` : ''}, ${t.category}, ${formatDate(t.date, 'd MMMM yyyy')}, ${money(signed(t), { currency })}`}
     >
       {!grouped && (
         <td className={cn(cell, 'tabular text-[13px] whitespace-nowrap text-ink-2')}>
@@ -107,6 +107,7 @@ export function TransactionsTable({
             <p className="mt-1 truncate text-[12px] text-muted">
               <span className="md:hidden">{t.category} · </span>
               {typeLabel(t.type)}
+              {t.transfer && <span> · {t$.transfer}</span>}
             </p>
           </div>
         </div>
