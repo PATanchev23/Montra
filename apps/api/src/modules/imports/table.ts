@@ -17,9 +17,7 @@ export function detectFormat(file: Buffer): DetectedFormat {
       message: 'This is an older Excel (.xls) file. Save it as .xlsx or .csv and upload it again.',
     };
   }
-  if (file.subarray(0, 5).toString('latin1') === '%PDF-') {
-    return { ok: false, message: 'PDF files cannot be imported. Upload a .csv or .xlsx file.' };
-  }
+  if (file.subarray(0, 5).toString('latin1') === '%PDF-') return { ok: true, format: 'PDF' };
   // Text files have no NUL bytes, except UTF-16, which starts with a byte order mark.
   const utf16 = (file[0] === 0xff && file[1] === 0xfe) || (file[0] === 0xfe && file[1] === 0xff);
   if (!utf16 && file.subarray(0, 8192).includes(0)) {
@@ -29,7 +27,7 @@ export function detectFormat(file: Buffer): DetectedFormat {
 }
 
 /** Parses the file's first sheet into a header and data rows. */
-export function readTable(file: Buffer, format: ImportFileFormat): ParsedTable {
+export function readTable(file: Buffer, format: Exclude<ImportFileFormat, 'PDF'>): ParsedTable {
   const records =
     format === 'XLSX' ? readXlsx(file, IMPORT_MAX_ROWS + 1) : parseCsv(decodeText(file));
   const [header, ...data] = records;

@@ -209,7 +209,7 @@ export function UploadStep({
         <input
           id={inputId}
           type="file"
-          accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+          accept=".csv,.xlsx,.pdf,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/pdf"
           aria-label={m.fileLabel}
           className="sr-only"
           onChange={(e) => {

@@ -9,7 +9,7 @@ import {
 export const IMPORT_ERROR_CODES = {
   FILE_EMPTY: 'IMPORT_FILE_EMPTY',
   FILE_TOO_LARGE: 'IMPORT_FILE_TOO_LARGE',
-  /** Not CSV or XLSX (e.g. a legacy .xls or a PDF). */
+  /** Not CSV, XLSX or a Revolut PDF statement (e.g. a legacy .xls). */
   UNSUPPORTED_FILE: 'IMPORT_UNSUPPORTED_FILE',
   /** CSV or XLSX, but damaged or without a header row and data. */
   FILE_UNREADABLE: 'IMPORT_FILE_UNREADABLE',
@@ -33,11 +33,11 @@ export const IMPORT_MAX_ROWS = 5000;
 export const IMPORT_PENDING_TTL_HOURS = 24;
 /** Unconfirmed uploads a business may have at once. */
 export const IMPORT_MAX_PENDING = 5;
-export const IMPORT_FILE_EXTENSIONS = ['.csv', '.xlsx'] as const;
+export const IMPORT_FILE_EXTENSIONS = ['.csv', '.xlsx', '.pdf'] as const;
 export const IMPORT_FILE_NAME_MAX_LENGTH = 255;
 
-/** Mirrors the database's ImportFileFormat enum. Detected from the file's bytes. */
-export const importFileFormatSchema = z.enum(['CSV', 'XLSX']);
+/** Mirrors the database's ImportFileFormat enum. Detected from the file's bytes. PDF: Revolut statements only. */
+export const importFileFormatSchema = z.enum(['CSV', 'XLSX', 'PDF']);
 export type ImportFileFormat = z.infer<typeof importFileFormatSchema>;
 
 /**

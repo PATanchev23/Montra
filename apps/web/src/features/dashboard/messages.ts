@@ -99,7 +99,8 @@ export const dashboardMessages = defineMessages(
       startDescription: 'Three steps before Montra can tell you where your cash is heading',
       steps: {
         transactions: 'Bring in your transactions',
-        transactionsHint: 'Import a CSV or Excel file, or add them one by one.',
+        transactionsHint:
+          'Import a CSV or Excel file or a Revolut PDF statement, or add them one by one.',
         balance: 'Enter your bank balance',
         balanceHint: 'So every balance starts from what is really in the bank.',
         budgets: 'Set monthly budgets',
@@ -233,7 +234,8 @@ export const dashboardMessages = defineMessages(
       startDescription: 'Три стъпки, преди Montra да ви покаже накъде вървят парите ви',
       steps: {
         transactions: 'Добавете транзакциите си',
-        transactionsHint: 'Импортирайте CSV или Excel файл или ги добавете една по една.',
+        transactionsHint:
+          'Импортирайте CSV или Excel файл или PDF извлечение от Revolut, или ги добавете една по една.',
         balance: 'Въведете наличността в банката',
         balanceHint: 'За да започва всеки баланс от реалната сума в банката.',
         budgets: 'Задайте месечни бюджети',

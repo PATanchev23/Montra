@@ -67,6 +67,7 @@ const CATEGORIES: Record<string, Record<CategoryLanguage, string>> = {
 const CATEGORY_OF_TYPE: Record<string, string> = {
   CARD_PAYMENT: 'CARD_PAYMENT',
   TOPUP: 'TOPUP',
+  DEPOSIT: 'TOPUP',
   ATM: 'ATM',
   FEE: 'FEE',
   EXCHANGE: 'EXCHANGE',

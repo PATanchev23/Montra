@@ -7,12 +7,15 @@ export type Kind = 'template' | 'generic';
 export const MAX_MB = IMPORT_MAX_FILE_BYTES / 1024 / 1024;
 
 /**
- * The source the API expects for a file: the template, or a generic CSV or
- * workbook (which the API reads as a Revolut statement when it is one).
+ * The source the API expects for a file: the template, a Revolut PDF
+ * statement, or a generic CSV or workbook (which the API reads as a Revolut
+ * statement when it is one).
  */
 export function sourceFor(kind: Kind, fileName: string): ImportSource {
   if (kind === 'template') return 'MONTRA_TEMPLATE';
-  return fileName.toLowerCase().endsWith('.xlsx') ? 'GENERIC_EXCEL' : 'GENERIC_CSV';
+  const name = fileName.toLowerCase();
+  if (name.endsWith('.pdf')) return 'REVOLUT_STATEMENT';
+  return name.endsWith('.xlsx') ? 'GENERIC_EXCEL' : 'GENERIC_CSV';
 }
 
 /** Problems the browser can spot before uploading; the API checks everything again. */

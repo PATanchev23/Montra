@@ -363,6 +363,8 @@ model Budget {
 enum ImportFileFormat {
   CSV
   XLSX
+  /// A Revolut PDF statement, read by the position of its text.
+  PDF
 }
 
 enum ImportStatus {

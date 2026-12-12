@@ -14,6 +14,7 @@ import type { App } from '../src/app';
 import { readXlsx, writeXlsx } from '../src/modules/imports/xlsx';
 import { fixtures, useTestDb } from './db';
 import { createTestApp } from './helpers';
+import { makePdf, revolutStatementPdf } from './pdf';
 
 const PASSWORD = 'correct horse battery';
 const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
@@ -205,7 +206,8 @@ describe('imports API', () => {
         415,
         'IMPORT_UNSUPPORTED_FILE',
       ],
-      ['a PDF', '%PDF-1.7 ...', 'a.csv', 'GENERIC_CSV', 415, 'IMPORT_UNSUPPORTED_FILE'],
+      // Any PDF is tried as a Revolut statement; a damaged one cannot be read.
+      ['a damaged PDF', '%PDF-1.7 ...', 'a.csv', 'GENERIC_CSV', 422, 'IMPORT_FILE_UNREADABLE'],
       [
         'binary data',
         Buffer.from([1, 0, 2, 0, 3]),
@@ -556,6 +558,96 @@ describe('imports API', () => {
         await uploadRevolut(fixture('bank-statement.csv'), 'c.csv', 'en', 'GENERIC_CSV'),
       );
       expect(other.batch.source).toBe('GENERIC_CSV');
+    });
+
+    it('previews and imports a Revolut PDF statement', async () => {
+      const pdf = revolutStatementPdf({
+        pending: [{ date: 'Nov 4, 2026', description: 'Bakery', out: '€4.00' }],
+        rows: [
+          {
+            date: 'Nov 1, 2026',
+            description: 'Office Depot',
+            out: '€18.40',
+            balance: '€981.60',
+            details: ['To: Office Depot, Sofia', 'Card: 400000******1234'],
+          },
+          {
+            date: 'Nov 2, 2026',
+            description: 'Transfer from Acme Ltd',
+            in: '€1,200.00',
+            balance: '€2,181.60',
+            details: ['Reference: Invoice 42', 'From: Acme Ltd'],
+          },
+        ],
+      });
+      // Whatever kind of file was chosen, a PDF is read as a Revolut statement.
+      const res = await uploadRevolut(pdf, 'account-statement.pdf', 'en', 'GENERIC_CSV');
+      expect(res.statusCode, res.body).toBe(201);
+      const detail = detailOf(res);
+      expect(detail.batch).toMatchObject({ source: 'REVOLUT_STATEMENT', fileFormat: 'PDF' });
+      expect(detail.notices).toEqual([
+        'Read from a Revolut PDF statement.',
+        'Left out 1 pending transaction: it arrives in a later statement once completed.',
+        'Categories come from Revolut’s transaction types. You can change them later.',
+      ]);
+      expect(detail.preview!.entries.map((entry) => entry.transaction)).toEqual([
+        {
+          type: 'EXPENSE',
+          amountCents: 1_840,
+          description: 'Office Depot',
+          category: 'Card payments',
+          date: '2026-11-01',
+          externalId: null,
+        },
+        {
+          type: 'INCOME',
+          amountCents: 120_000,
+          description: 'Transfer from Acme Ltd · Invoice 42',
+          category: 'Transfers in',
+          date: '2026-11-02',
+          externalId: null,
+        },
+      ]);
+      await confirmed(detail.batch.id);
+      expect(await db.transaction.count({ where: { businessId: business.id } })).toBe(2);
+    });
+
+    it('refuses a PDF that is not a Revolut statement, in another currency, or as the template', async () => {
+      const notRevolut = await uploadRevolut(
+        makePdf([[{ x: 40, y: 700, size: 12, text: 'Invoice from Acme' }]]),
+        'invoice.pdf',
+      );
+      expect(notRevolut.statusCode).toBe(422);
+      expect(errorOf(notRevolut)).toMatchObject({
+        code: 'IMPORT_FILE_UNREADABLE',
+        message:
+          'Only Revolut statements can be imported from a PDF. For other files, upload a .csv or .xlsx.',
+      });
+
+      const usd = await uploadRevolut(
+        revolutStatementPdf({
+          currency: 'USD',
+          rows: [{ date: 'Nov 1, 2026', description: 'Shop', out: '$5.00', balance: '$95.00' }],
+        }),
+        'usd.pdf',
+      );
+      expect(errorOf(usd)).toMatchObject({
+        code: 'IMPORT_FILE_UNREADABLE',
+        message:
+          'This is a USD statement, and this business records amounts in EUR. Download the EUR statement from Revolut.',
+      });
+
+      const asTemplate = await uploadRevolut(
+        revolutStatementPdf({ rows: [] }),
+        'a.pdf',
+        'en',
+        'MONTRA_TEMPLATE',
+      );
+      expect(errorOf(asTemplate)).toMatchObject({ code: 'IMPORT_SOURCE_MISMATCH' });
+
+      const empty = await uploadRevolut(revolutStatementPdf({ rows: [] }), 'empty.pdf');
+      expect(errorOf(empty).message).toMatch(/^No completed transactions were found in this PDF/);
+      expect(await db.importBatch.count()).toBe(0);
     });
 
     it('refuses a file that is not a Revolut statement, or has nothing to import', async () => {

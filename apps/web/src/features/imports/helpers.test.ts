@@ -82,11 +82,14 @@ describe('choosing a file', () => {
     expect(sourceFor('template', 'October.xlsx')).toBe('MONTRA_TEMPLATE');
     expect(sourceFor('generic', 'Statement.XLSX')).toBe('GENERIC_EXCEL');
     expect(sourceFor('generic', 'statement.csv')).toBe('GENERIC_CSV');
+    expect(sourceFor('generic', 'account-statement.PDF')).toBe('REVOLUT_STATEMENT');
   });
 
   it('spots files the API would refuse', () => {
     expect(fileProblem(file('statement.csv'))).toBeNull();
-    expect(fileProblem(file('report.pdf'))).toMatch(/Choose a \.csv or \.xlsx file/);
+    // A PDF is read as a Revolut statement.
+    expect(fileProblem(file('account-statement.pdf'))).toBeNull();
+    expect(fileProblem(file('notes.txt'))).toMatch(/Choose a \.csv or \.xlsx file/);
     expect(fileProblem(file('old.xls'))).toMatch(/Choose a \.csv or \.xlsx file/);
     expect(fileProblem(file('empty.csv', 0))).toBe('This file is empty.');
     expect(fileProblem(file('huge.csv', 4 * 1024 * 1024 + 1))).toBe(

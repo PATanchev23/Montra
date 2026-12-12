@@ -229,7 +229,8 @@ describe('importing a file', () => {
     expect(screen.getByRole('region', { name: 'Imports' })).toHaveTextContent(
       /statement\.csv.*3 imported · 1 skipped · 1 invalid/,
     );
-  });
+    // Walks the whole sheet, so it can take longer than the default 5 s on a busy machine.
+  }, 15_000);
 
   it('cancels a pending import from the history, after confirmation', async () => {
     const api = ledgerServer({ imports: [ready()] });
@@ -364,7 +365,7 @@ describe('importing a file', () => {
     const sheet = await screen.findByRole('dialog', { name: 'Import transactions' });
     await u.upload(
       within(sheet).getByLabelText('File to import'),
-      new File(['%PDF'], 'report.pdf'),
+      new File(['notes'], 'notes.txt'),
     );
     expect(within(sheet).getByText(/Choose a \.csv or \.xlsx file/)).toBeInTheDocument();
     expect(within(sheet).getByRole('button', { name: 'Upload and preview' })).toBeDisabled();
@@ -380,14 +381,14 @@ describe('importing a file', () => {
       await within(sheet).findByText(/This is not the Montra template. Missing columns/),
     ).toBeInTheDocument();
     expect(
-      within(sheet).getByText(/choose “A CSV or Excel file” and map its columns/),
+      within(sheet).getByText(/choose “A bank statement or spreadsheet” and map its columns/),
     ).toBeInTheDocument();
     expect(api.requests()).toContain(
       'POST /api/v1/businesses/biz-1/imports?source=MONTRA_TEMPLATE&fileName=October.csv&language=en',
     );
   });
 
-  it('says beside “A CSV or Excel file” that Revolut statements work too', async () => {
+  it('says beside “A bank statement or spreadsheet” that Revolut statements work too', async () => {
     ledgerServer();
     renderTransactions();
     const u = userEvent.setup();
@@ -398,10 +399,12 @@ describe('importing a file', () => {
 
     await u.hover(within(sheet).getByRole('button', { name: 'About Revolut statements' }));
     expect(await screen.findByRole('tooltip')).toHaveTextContent(
-      /Revolut statements work too\. Download one from Revolut as Excel or CSV/,
+      /Revolut statements work too\. Download one from Revolut as a PDF, Excel or CSV/,
     );
     // Hovering the icon does not change the chosen kind of file.
-    expect(within(sheet).getByRole('radio', { name: /A CSV or Excel file/ })).toBeChecked();
+    expect(
+      within(sheet).getByRole('radio', { name: /A bank statement or spreadsheet/ }),
+    ).toBeChecked();
   });
 });
 

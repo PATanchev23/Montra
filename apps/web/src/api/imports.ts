@@ -44,7 +44,9 @@ const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.s
 
 /** Browsers label CSV files inconsistently (Windows often says Excel), so the name decides. */
 export function contentTypeFor(fileName: string): string {
-  return fileName.toLowerCase().endsWith('.xlsx') ? XLSX_TYPE : 'text/csv';
+  const name = fileName.toLowerCase();
+  if (name.endsWith('.pdf')) return 'application/pdf';
+  return name.endsWith('.xlsx') ? XLSX_TYPE : 'text/csv';
 }
 
 export function useImportList(businessId: string) {

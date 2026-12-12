@@ -165,18 +165,22 @@ is sent as it is, up to 3 MB) and sent as base64 to `POST …/receipts`. The API
 (`Receipt`, a `bytea`) and has the AI behind Ask Montra read it (`OPENAI_API_KEY`, `OPENAI_MODEL`):
 the total, date, shop, a description and a category, choosing one of the business's own
 categories when one fits. The form is filled in; the person checks it and saves, sending
-`receiptId` with the transaction, which attaches the receipt. A receipt in another currency fills
-in everything but the amount. Without an OpenAI key the receipt is still kept, just not read.
+`receiptId` with the transaction, which attaches the receipt. The currency is read from the symbol
+beside the total, never guessed from the country: a Bulgarian receipt printing euro and leva side by
+side gives the total in the business's currency, and a leva-only receipt is converted to euro (or
+back) at the fixed rate of 1.95583. A receipt in any other currency fills in everything but the
+amount. Without an OpenAI key the receipt is still kept, just not read.
 `GET …/receipts/:receiptId` returns the file to any member; the transaction's details show it on
 the website and the phone. `PATCH` with `receiptId` replaces it, `null` removes it; deleting the
 transaction deletes its receipt, and a receipt never saved with a transaction is cleared after a
 day.
 
 Owners bring in existing data under `/api/v1/businesses/:businessId/imports`, from the official
-Montra template (`MONTRA_TEMPLATE`, CSV or XLSX) or any other CSV (`GENERIC_CSV`) or Excel workbook
-(`GENERIC_EXCEL`), in three steps:
+Montra template (`MONTRA_TEMPLATE`, CSV or XLSX), any other CSV (`GENERIC_CSV`) or Excel workbook
+(`GENERIC_EXCEL`), or a Revolut statement (`REVOLUT_STATEMENT`) as CSV, Excel or PDF, in three
+steps:
 
-1. **Upload** a `.csv` or `.xlsx` (at most 4 MB, 5,000 rows) as the raw request body, with
+1. **Upload** a `.csv`, `.xlsx` or Revolut `.pdf` (at most 4 MB, 5,000 rows) as the raw request body, with
    `?source=` and `&fileName=`. The response previews every record: valid, invalid (with row-level
    reasons and the original cells), duplicate, or possible duplicate, plus a summary.
 2. **Map** columns (`PUT …/:importId/mapping`). Montra suggests a mapping from the headers, in
@@ -187,13 +191,24 @@ Montra template (`MONTRA_TEMPLATE`, CSV or XLSX) or any other CSV (`GENERIC_CSV`
 3. **Confirm** (`POST …/:importId/confirm`). Nothing is saved before this; then every valid
    record is saved in one database transaction. `DELETE …/:importId` cancels instead.
 
+**Revolut statements** are recognised by their columns (a CSV or Excel file sent as a generic one is
+read as a statement when it is one), so there is nothing to map. Only completed rows in the
+business's currency from the main account are kept; Revolut's fee is taken off its amount, and the
+category comes from Revolut's transaction type. A **PDF** statement
+(`src/modules/imports/revolutPdf.ts`) is read by where its text sits on the page: each table's
+header line gives the columns, each line starting with a date is a transaction, and the small lines
+under it give the reference and whether it was a card payment. The pending table (no balance
+column) is left out, the statement's currency must be the business's, and the running balance is
+checked row by row, with a notice if it does not add up. A PDF has no transaction ids, and prints
+the date a payment completed where the CSV has the date it started, so a period imported from both
+is matched only as possible duplicates.
+
 The file itself is never stored: its parsed cells are kept only until the import is confirmed,
 cancelled, or expires after 24 hours. Records with an external id (an External ID column) are never
 imported twice. Records without one that match an existing transaction's date, type, amount and
 description are flagged as possible duplicates and left out unless the owner includes them. The
 template is at `/api/v1/imports/template?format=xlsx` (or `csv`).
 
-Settings → System shows whether the web app can reach the API and the database.
 The interactive API reference is at http://localhost:5173/api/docs.
 
 ## Mobile app
@@ -217,7 +232,7 @@ npm run typecheck
 The API address comes from `extra.apiUrl` in `app.json` (`https://www.montra-finance.com`);
 `EXPO_PUBLIC_API_URL` overrides it, e.g. `http://<your-computer's-LAN-IP>:4000` for a local API.
 
-**Ask Montra on the phone.** The app's **Ask** tab is the website's assistant: the same streamed answers and charts from `POST /businesses/:id/assistant/chat`, sent with `client: 'phone'` (shorter answers). An owner or accountant can ask it for a change (a budget, a transaction, the bank balance or warning level); it arrives as a card with **Apply** and **Dismiss**, and Apply makes it through the same endpoints the website uses. Saving a scenario stays on the web (the phone has no Simulations page). It needs `OPENAI_API_KEY` on the server like the website's; without one the tab says it is not switched on yet. The balance lines on Cash flow and in Ask Montra's charts can be read with a finger: drag along one (or tap it) to see the day and the balance.
+**Ask Montra on the phone.** A swipe on the orb on Home opens MAI, the website's assistant: the same streamed answers and charts from `POST /businesses/:id/assistant/chat`, sent with `client: 'phone'` (shorter answers). An owner or accountant can ask it for a change (a budget, a transaction, the bank balance or warning level); it arrives as a card with **Apply** and **Dismiss**, and Apply makes it through the same endpoints the website uses. Saving a scenario stays on the web (the phone has no Simulations page). It needs `OPENAI_API_KEY` on the server like the website's; without one the tab says it is not switched on yet. The balance lines on Cash flow and in Ask Montra's charts can be read with a finger: drag along one (or tap it) to see the day and the balance.
 
 **Adding a transaction on the phone.** For the owner or the accountant, Transactions has a **+**
 in its header: a form with Add from a receipt (camera or photo library), the amount, money out or
@@ -273,7 +288,7 @@ apps/
       app/             shell (sidebar, top bar), router, providers
       api/             typed fetch client + TanStack Query hooks
       features/        dashboard, transactions, budgets, cashflow,
-                       simulations, reports, settings, status
+                       simulations, reports, settings, imports, assistant
       components/
         ui/            design-system primitives (Button, Panel, Select, Menu…)
         charts/        CapsuleBarChart, LineChart, DonutChart, Sparkline

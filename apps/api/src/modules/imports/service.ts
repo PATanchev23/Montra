@@ -23,6 +23,7 @@ import { markDuplicates } from './duplicates';
 import { templateMapping, suggestMapping } from './mapping';
 import { buildPreview, summarize } from './preview';
 import { readRevolutStatement, type CategoryLanguage } from './revolut';
+import { readRevolutPdf } from './revolutPdf';
 import { detectFormat, readTable } from './table';
 import { cellText, FileReadError, type ParsedTable } from './types';
 
@@ -193,11 +194,19 @@ export async function uploadImport(db: Db, input: UploadInput): Promise<ImportDe
   if (file.length === 0)
     throw new AppError(400, IMPORT_ERROR_CODES.FILE_EMPTY, 'The file is empty.');
   if (!(IMPORT_FILE_EXTENSIONS as readonly string[]).includes(extname(fileName).toLowerCase())) {
-    throw unsupported('Upload a .csv or .xlsx file.');
+    throw unsupported('Upload a .csv or .xlsx file, or a Revolut statement as a PDF.');
   }
   const detected = detectFormat(file);
   if (!detected.ok) throw unsupported(detected.message);
   const format = detected.format;
+  if (format === 'PDF' && source === 'MONTRA_TEMPLATE') {
+    throw new AppError(
+      422,
+      IMPORT_ERROR_CODES.SOURCE_MISMATCH,
+      'The Montra template is a .csv or .xlsx file. A PDF can be imported only as a Revolut statement.',
+    );
+  }
+  if (format === 'PDF') source = 'REVOLUT_STATEMENT';
   if (
     (source === 'GENERIC_CSV' && format !== 'CSV') ||
     (source === 'GENERIC_EXCEL' && format !== 'XLSX')
@@ -212,8 +221,31 @@ export async function uploadImport(db: Db, input: UploadInput): Promise<ImportDe
   }
 
   let table: ParsedTable;
+  // What reading a PDF found to say (rows left out, balances that do not add up).
+  let pdfNotices: string[] = [];
+  const currency = await businessCurrency(db, businessId);
   try {
-    table = readTable(file, format);
+    if (format === 'PDF') {
+      const pdf = await readRevolutPdf(file);
+      if (pdf.currency && pdf.currency !== currency) {
+        throw new AppError(
+          422,
+          IMPORT_ERROR_CODES.FILE_UNREADABLE,
+          `This is a ${pdf.currency} statement, and this business records amounts in ${currency}. Download the ${currency} statement from Revolut.`,
+        );
+      }
+      if (pdf.table.rows.length === 0) {
+        throw new AppError(
+          422,
+          IMPORT_ERROR_CODES.FILE_UNREADABLE,
+          'No completed transactions were found in this PDF. Check that it is a Revolut account statement, or download it as CSV or Excel.',
+        );
+      }
+      table = pdf.table;
+      pdfNotices = pdf.table.notices ?? [];
+    } else {
+      table = readTable(file, format);
+    }
   } catch (err) {
     if (err instanceof FileReadError) {
       throw new AppError(422, IMPORT_ERROR_CODES.FILE_UNREADABLE, err.message);
@@ -228,7 +260,6 @@ export async function uploadImport(db: Db, input: UploadInput): Promise<ImportDe
     );
   }
 
-  const currency = await businessCurrency(db, businessId);
   let mapping: ColumnMapping;
   // A generic file with a Revolut statement's columns is read as one: no mapping to check.
   const revolut =
@@ -236,7 +267,7 @@ export async function uploadImport(db: Db, input: UploadInput): Promise<ImportDe
   if (revolut && (revolut.ok || revolut.reason === 'empty')) source = 'REVOLUT_STATEMENT';
   if (source === 'REVOLUT_STATEMENT' && revolut) {
     if (revolut.ok) {
-      table = revolut.table;
+      table = { ...revolut.table, notices: [...pdfNotices, ...(revolut.table.notices ?? [])] };
       mapping = templateMapping(table.columns).mapping;
     } else if (revolut.reason === 'empty') {
       throw new AppError(

@@ -103,26 +103,30 @@ export const importMessages = defineMessages(
     },
     upload: {
       what: 'What are you importing?',
-      genericTitle: 'A CSV or Excel file',
-      genericBody: 'A bank statement or any spreadsheet. You check how its columns are read.',
+      genericTitle: 'A bank statement or spreadsheet',
+      genericBody:
+        'A CSV or Excel file, or a Revolut statement as a PDF. You check how its columns are read.',
       templateTitle: 'The Montra template',
       templateBody:
         'Columns are already in Montra’s format. The Excel file explains how to fill it in, with an example.',
       revolutInfo: 'About Revolut statements',
       revolutTip:
-        'Revolut statements work too. Download one from Revolut as Excel or CSV and upload it here: it is recognised by itself, with no columns to check.',
+        'Revolut statements work too. Download one from Revolut as a PDF, Excel or CSV and upload it here: it is recognised by itself, with no columns to check.',
       download: 'Download the template:',
       another: 'Choose another file',
       choose: 'Choose a file or drop it here',
-      limits: (mb: number, rows: string) => `.csv or .xlsx · up to ${mb} MB and ${rows} rows`,
+      limits: (mb: number, rows: string) =>
+        `.csv, .xlsx or a Revolut .pdf · up to ${mb} MB and ${rows} rows`,
       fileLabel: 'File to import',
       uploadFailed: 'The file could not be uploaded. Check your connection and try again.',
-      notTemplateHint: 'To import it anyway, choose “A CSV or Excel file” and map its columns.',
+      notTemplateHint:
+        'To import it anyway, choose “A bank statement or spreadsheet” and map its columns.',
       nothingYet: 'Nothing is imported until you review and confirm.',
       cancel: 'Cancel',
       uploading: 'Uploading…',
       submit: 'Upload and preview',
-      wrongType: 'Choose a .csv or .xlsx file. Older .xls workbooks need saving as .xlsx first.',
+      wrongType:
+        'Choose a .csv or .xlsx file, or a Revolut statement as a .pdf. Older .xls workbooks need saving as .xlsx first.',
       empty: 'This file is empty.',
       tooLarge: (mb: number) => `This file is larger than ${mb} MB.`,
     },
@@ -310,29 +314,30 @@ export const importMessages = defineMessages(
     },
     upload: {
       what: 'Какво импортирате?',
-      genericTitle: 'CSV или Excel файл',
+      genericTitle: 'Банково извлечение или таблица',
       genericBody:
-        'Банково извлечение или каквато и да е таблица. Вие проверявате как се четат колоните.',
+        'CSV или Excel файл, или извлечение от Revolut като PDF. Вие проверявате как се четат колоните.',
       templateTitle: 'Шаблонът на Montra',
       templateBody:
         'Колоните вече са във формата на Montra. Excel файлът обяснява как да се попълни, с пример.',
       revolutInfo: 'За извлеченията от Revolut',
       revolutTip:
-        'Работи и с извлечения от Revolut. Изтеглете извлечение от Revolut като Excel или CSV и го качете тук: разпознава се само, без колони за проверка.',
+        'Работи и с извлечения от Revolut. Изтеглете извлечение от Revolut като PDF, Excel или CSV и го качете тук: разпознава се само, без колони за проверка.',
       download: 'Изтеглете шаблона:',
       another: 'Изберете друг файл',
       choose: 'Изберете файл или го пуснете тук',
-      limits: (mb: number, rows: string) => `.csv или .xlsx · до ${mb} MB и ${rows} реда`,
+      limits: (mb: number, rows: string) =>
+        `.csv, .xlsx или .pdf от Revolut · до ${mb} MB и ${rows} реда`,
       fileLabel: 'Файл за импорт',
       uploadFailed: 'Файлът не може да се качи. Проверете връзката си и опитайте отново.',
       notTemplateHint:
-        'За да го импортирате все пак, изберете „CSV или Excel файл“ и съпоставете колоните му.',
+        'За да го импортирате все пак, изберете „Банково извлечение или таблица“ и съпоставете колоните му.',
       nothingYet: 'Нищо не се импортира, докато не прегледате и потвърдите.',
       cancel: 'Отказ',
       uploading: 'Качване…',
       submit: 'Качи и прегледай',
       wrongType:
-        'Изберете файл .csv или .xlsx. По-старите работни книги .xls трябва първо да се запазят като .xlsx.',
+        'Изберете файл .csv или .xlsx, или извлечение от Revolut като .pdf. По-старите работни книги .xls трябва първо да се запазят като .xlsx.',
       empty: 'Този файл е празен.',
       tooLarge: (mb: number) => `Този файл е по-голям от ${mb} MB.`,
     },
