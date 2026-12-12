@@ -4,7 +4,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { resetSessionForTests } from '../api/session';
 import { useUiStore } from '../stores/ui';
 import { useToastStore } from '../stores/toasts';
-import { ledgerServer, transaction } from '../test/ledgerApi';
+import { FAKE_TODAY, ledgerServer, transaction } from '../test/ledgerApi';
 import { pickDate } from '../test/datePicker';
 import { polyfillRadix, renderTransactions } from '../test/renderTransactions';
 import { TopBar } from './TopBar';
@@ -824,6 +824,45 @@ describe('reports', () => {
     const channels = screen.getByRole('region', { name: 'Revenue by category' });
     expect(within(channels).getByText('Sales')).toBeInTheDocument();
     expect(screen.queryByText(SAMPLE_ONLY)).not.toBeInTheDocument();
+  });
+
+  it('labels transfers in the downloaded ledger, apart from income and expenses', async () => {
+    const thisYear = FAKE_TODAY.slice(0, 4);
+    ledgerServer({
+      transactions: [
+        transaction({
+          id: 's',
+          type: 'INCOME',
+          category: 'Sales',
+          description: 'Order',
+          date: `${thisYear}-01-05`,
+        }),
+        transaction({
+          id: 'x',
+          type: 'EXPENSE',
+          category: 'Other',
+          description: 'To savings',
+          date: `${thisYear}-01-06`,
+          transfer: true,
+        }),
+      ],
+    });
+    const blobs: Blob[] = [];
+    vi.spyOn(URL, 'createObjectURL').mockImplementation((blob) => {
+      blobs.push(blob as Blob);
+      return 'blob:ledger';
+    });
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    renderTransactions('/reports');
+    const u = userEvent.setup();
+    const download = await screen.findByRole('button', { name: 'Download Transaction ledger' });
+    await waitFor(() => expect(download).toBeEnabled());
+    await u.click(download);
+    await waitFor(() => expect(blobs).toHaveLength(1));
+    const lines = (await blobs[0]!.text()).replace('\uFEFF', '').split('\r\n');
+    expect(lines.find((l) => l.includes('To savings'))).toMatch(/,transfer,-/);
+    expect(lines.find((l) => l.includes('Order'))).toMatch(/,income,/);
   });
 
   it('turns the exports off for a business with nothing to export', async () => {

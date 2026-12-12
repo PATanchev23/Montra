@@ -118,6 +118,8 @@ export async function businessSnapshot(
       amount: units(t.amountCents),
       category: t.category,
       description: t.description,
+      /** Between the business's own accounts: neither income nor an expense. */
+      transfer: t.transfer,
     })),
   };
 }

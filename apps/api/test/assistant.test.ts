@@ -363,7 +363,15 @@ describe('assistant API', () => {
     expect(text).toBe('You spent €125.50 on search ads.');
     expect(outputOf(requests[1]!, 'call_1_0')).toMatchObject({
       total: 1,
-      items: [{ description: 'Search ads', amount: 125.5, type: 'EXPENSE', category: 'Marketing' }],
+      items: [
+        {
+          description: 'Search ads',
+          amount: 125.5,
+          type: 'EXPENSE',
+          category: 'Marketing',
+          transfer: false,
+        },
+      ],
     });
   });
 

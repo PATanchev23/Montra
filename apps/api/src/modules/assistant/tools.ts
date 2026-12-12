@@ -122,7 +122,7 @@ function toRule(args: RuleArgs): ScenarioRule {
 export const READ_TOOLS: FunctionTool[] = [
   fn(
     'search_transactions',
-    'Find transactions in the ledger. Every filter is optional and they combine. Returns the total that match and up to `limit` of them, with their ids.',
+    'Find transactions in the ledger. Every filter is optional and they combine. Returns the total that match and up to `limit` of them, with their ids. One with `transfer: true` is money moved between the business’s own accounts: neither income nor an expense, so leave it out of any total.',
     {
       query: nullable('string', {
         description: 'Text in the description or category, or an exact amount such as "450".',
@@ -263,6 +263,7 @@ const transactionView = (t: {
   description: string;
   category: string;
   date: string;
+  transfer: boolean;
 }) => ({
   id: t.id,
   date: t.date,
@@ -270,6 +271,8 @@ const transactionView = (t: {
   amount: units(t.amountCents),
   category: t.category,
   description: t.description,
+  /** Between the business's own accounts: neither income nor an expense. */
+  transfer: t.transfer,
 });
 
 /** A refusal the model can read and correct, e.g. a date in the wrong form. */

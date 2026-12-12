@@ -97,7 +97,9 @@ async function exportYearTransactions(businessId: string, report: Report, slug: 
       t.date,
       safeCell(t.description),
       safeCell(t.category),
-      m.types[typeKey(t.type)],
+      // A transfer only moves money between own accounts: told apart, so the
+      // income and expense rows still add up to the report.
+      t.transfer ? m.types.transfer : m.types[typeKey(t.type)],
       centsToDecimal(t.type === 'INCOME' ? t.amountCents : -t.amountCents),
     ]),
   );
