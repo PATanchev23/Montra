@@ -211,6 +211,35 @@ imported twice. Records without one that match an existing transaction's date, t
 description are flagged as possible duplicates and left out unless the owner includes them. The
 template is at `/api/v1/imports/template?format=xlsx` (or `csv`).
 
+**Transfers.** Money moved between the business's own accounts (to savings, between two bank
+accounts, a currency exchange) is a transaction with `transfer: true`. It still moves the balance,
+but it is neither income nor expense: totals, reports, budgets, the forecast's rates, the weekly
+summary and the review checks leave it out. Anyone who can edit marks one by hand (the transaction
+form's switch). An import marks them itself when the money appears on both sides: an incoming and
+an outgoing transaction of the same amount, at most two days apart, from different files (or one
+imported and one already in the books), each the only such match for the other, and both described
+as a transfer (“transfer”, “savings”, “own account”, “exchange”, or the Bulgarian “превод”,
+“спестовна”, “собствена”, “обмяна”). Anything less certain is left as it is.
+
+**Categories.** Every transaction says who chose its category (`categorySource`): a person
+(`MANUAL`), the imported file (`FILE`), one of the business's rules (`RULE`), or how its shop was
+filed before (`HISTORY`). Changing the category makes it `MANUAL`. Under
+`/businesses/:businessId/categories`:
+
+- **Rules** (`GET`, `POST rules`, `DELETE rules/:ruleId`): “anything whose description mentions
+  `contains` goes under `category`”, for income, expenses, or both. Every import applies them; the
+  longest matching text wins, the oldest rule among equals. With `applyToExisting`, the
+  transactions a rule matches today are refiled too. A business has at most 200.
+- **History**: a Revolut statement row with no rule takes the category its shop has had in at
+  least 80% of three or more transactions over the last year, since a statement's own categories
+  are only Revolut's transaction types. Other files keep their categories.
+- **Merge** (`POST merge`): `GET …/transactions/categories` lists names that look like one
+  category (the same once case, punctuation and plurals are set aside, or one letter apart), and
+  merge moves every transaction, budget, forecast method and rule named by any of them to one name.
+  Merged budgets add up.
+
+Settings → Categories shows both. Rules and merges are for the OWNER and the ACCOUNTANT.
+
 The interactive API reference is at http://localhost:5173/api/docs.
 
 ## Mobile app
@@ -338,6 +367,12 @@ shared engine in `packages/shared/src/forecast.ts` (the web tests run the same e
 - **Everything else** is spread over the coming days at its daily rate over the last 90 days, per
   category. The likely range widens with the square root of time, scaled by how much the weekly
   net has varied.
+- **Unless the category says otherwise** (Cash flow → How it’s forecast): a category can instead
+  follow the same month last year, grown by a percentage (offered once a year of history covers
+  it; the suggestion compares the last three months with a year earlier), take a share of each
+  day's projected income (expenses only, such as card fees or a marketplace's commission; the
+  suggestion is its share of the last 90 days' income), or cost a fixed amount a month. Transfers
+  are never projected.
 
 Cash flow shows the lowest balance ahead, how low the bottom of the likely range could go, and
 the first day the forecast (or, sooner, its range) drops under the warning level. The warning
@@ -351,6 +386,8 @@ expense category** (Budgets → Edit budgets, pre-filled from the last three mon
 | ------------------------------ | ------------------------------------------------------------------------ |
 | `GET cash-flow`                | 12 months of history, 3 projected, the 90-day balance and upcoming       |
 | `PUT cash-settings`            | Bank balance today and the low-balance warning (OWNER)                   |
+| `GET forecast-methods`         | How each category is forecast, with suggestions and the next 30 days     |
+| `PUT forecast-methods`         | Sets one category's method; `average` goes back to the default (OWNER)   |
 | `GET budgets?month=YYYY-MM`    | Spending against each limit, plus every category for the editor          |
 | `PUT budgets`                  | Replaces every monthly limit (OWNER)                                     |
 | `GET simulations`              | Ready-made what-ifs built from the business's own figures                |
