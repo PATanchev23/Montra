@@ -147,6 +147,72 @@ export const cashFlowResponseSchema = z.object({
 });
 export type CashFlowResponse = z.infer<typeof cashFlowResponseSchema>;
 
+// ── Forecast methods ────────────────────────────────────────────────────
+
+/**
+ * How the forecast projects a category that does not repeat on a schedule:
+ *  - average: its daily rate over the last 90 days (the default);
+ *  - lastYear: the same month last year, grown by `value` percent (or by how
+ *    much the last three months grew on a year before, when null);
+ *  - revenueShare: expenses only, `value` basis points of each day's
+ *    projected income (or its share of the last 90 days' income, when null);
+ *  - fixed: `value` cents a month, spread over the month's days.
+ */
+export const FORECAST_METHODS = ['average', 'lastYear', 'revenueShare', 'fixed'] as const;
+export const forecastMethodSchema = z.enum(FORECAST_METHODS);
+export type ForecastMethod = z.infer<typeof forecastMethodSchema>;
+export const GROWTH_PCT_MIN = -90;
+export const GROWTH_PCT_MAX = 500;
+export const SHARE_BP_MAX = 10_000;
+
+export const categoryMethodSchema = z.object({
+  type: transactionTypeSchema,
+  category: transactionCategorySchema,
+  method: forecastMethodSchema,
+  value: z.int().nullable(),
+});
+export type CategoryMethod = z.infer<typeof categoryMethodSchema>;
+
+/** PUT /businesses/:businessId/forecast-methods: one category's method. */
+export const updateForecastMethodRequestSchema = categoryMethodSchema.superRefine((body, ctx) => {
+  const issue = (message: string, path = 'value') =>
+    ctx.addIssue({ code: 'custom', path: [path], message });
+  const { method, value, type } = body;
+  if (method === 'average' && value !== null) issue('The 90-day average takes no value.');
+  if (method === 'lastYear' && value !== null && (value < GROWTH_PCT_MIN || value > GROWTH_PCT_MAX))
+    issue(`Enter a growth between ${GROWTH_PCT_MIN}% and ${GROWTH_PCT_MAX}%.`);
+  if (method === 'revenueShare') {
+    if (type !== 'EXPENSE') issue('Only an expense can follow income.', 'method');
+    if (value !== null && (value < 0 || value > SHARE_BP_MAX))
+      issue('Enter a share between 0% and 100%.');
+  }
+  if (method === 'fixed' && (value === null || value < 0 || value > MAX_CENTS))
+    issue('Enter the amount a month.');
+});
+export type UpdateForecastMethodRequest = z.infer<typeof updateForecastMethodRequestSchema>;
+
+/** One category the forecast spreads, how, and what its history suggests. */
+export const forecastCategorySchema = categoryMethodSchema.extend({
+  /** Its 90-day rate, as a 30-day month. */
+  averageMonthlyCents: z.int().min(0),
+  /** There is a full month of history a year back for the month ahead. */
+  lastYearAvailable: z.boolean(),
+  /** The last three full months against the same months a year earlier; null without them. */
+  suggestedGrowthPct: z.int().nullable(),
+  /** Expenses only: its share of the last 90 days' income, in basis points; null without income. */
+  suggestedShareBp: z.int().nullable(),
+  /** What the forecast now expects over the next 30 days. */
+  nextDaysCents: z.int().min(0),
+});
+export type ForecastCategory = z.infer<typeof forecastCategorySchema>;
+
+/** GET /businesses/:businessId/forecast-methods (and PUT's answer). */
+export const forecastMethodsResponseSchema = z.object({
+  currency: currencySchema,
+  categories: z.array(forecastCategorySchema),
+});
+export type ForecastMethodsResponse = z.infer<typeof forecastMethodsResponseSchema>;
+
 // ── Budgets ─────────────────────────────────────────────────────────────
 
 export const budgetQuerySchema = z.object({

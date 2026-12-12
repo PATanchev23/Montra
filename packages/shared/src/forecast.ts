@@ -7,6 +7,8 @@ import {
 } from './dashboard';
 import {
   FORECAST_DAYS,
+  GROWTH_PCT_MAX,
+  GROWTH_PCT_MIN,
   SCENARIO_PRESET_IDS,
   UPCOMING_DAYS,
   type Alert,
@@ -15,6 +17,9 @@ import {
   type BudgetMonthResponse,
   type BudgetRecommendation,
   type CashSettings,
+  type CategoryMethod,
+  type ForecastCategory,
+  type ForecastMethod,
   type MonthlyFlow,
   type ReportResponse,
   type ScenarioPreset,
@@ -45,8 +50,12 @@ import type { TransactionType } from './transactions';
  *     overdue by more than half its gap (two days at least) is late; one
  *     silent for four gaps (and four weeks) has stopped and is not expected.
  *  3. Transactions dated after today: already known, so projected as they are.
- *  4. Everything else: spread evenly over the coming days at the daily rate
- *     of the last 90 days, per category.
+ *  4. Everything else, per category, by the method the owner chose for it
+ *     (CategoryMethod): by default spread evenly at its daily rate over the
+ *     last 90 days; or the same month last year, grown as the last three
+ *     months grew on a year before; or a share of each day's projected
+ *     income; or a fixed amount a month. Without a full month of history a
+ *     year back, last year's method keeps the daily rate.
  *
  * The likely range around the projected balance widens with the square root
  * of time, scaled by how much the non-recurring weekly net has varied.
@@ -90,6 +99,22 @@ const PAST_WEEKS = 22;
 const PAYOUT_WINDOW_DAYS = 120;
 /** Deposits (on different days) before a rhythm is trusted. */
 const PAYOUT_MIN_DEPOSITS = 3;
+/** How far back a category counts as one the forecast still spreads. */
+const CATEGORY_SEEN_MONTHS = 13;
+/** Months compared with a year before to suggest last year's growth. */
+const GROWTH_MONTHS = 3;
+
+const daysInMonth = (monthKey: string) =>
+  new Date(Date.UTC(+monthKey.slice(0, 4), +monthKey.slice(5, 7), 0)).getUTCDate();
+
+/** A category spread by the forecast: its 90-day rate and the method it is projected by. */
+interface Rate {
+  type: TransactionType;
+  key: string;
+  perDay: number;
+  method: ForecastMethod;
+  value: number | null;
+}
 
 const isWeekend = (date: string) => {
   const weekday = new Date(`${date}T00:00:00Z`).getUTCDay();
@@ -202,12 +227,23 @@ export class Ledger {
   private recurringIndexes = new Set<number>();
   private payoutSeries: Payouts[] | null = null;
   private payoutIndexes = new Set<number>();
-  private rates: { type: TransactionType; key: string; perDay: number }[] | null = null;
+  private rates: Rate[] | null = null;
   private weeklySpread = 0;
+  /** Income over the 90-day window, the basis of a category's share of it. */
+  private windowIncome = 0;
+  /** Spread (non-recurring, non-payout) cents by type, category and month. */
+  private monthTotals: Map<string, number> | null = null;
+  private readonly methods = new Map<string, CategoryMethod>();
 
-  constructor(entries: LedgerEntry[], today: string, settings: CashSettings) {
+  constructor(
+    entries: LedgerEntry[],
+    today: string,
+    settings: CashSettings,
+    methods: CategoryMethod[] = [],
+  ) {
     this.today = today;
     this.settings = settings;
+    for (const m of methods) this.methods.set(`${m.type}|${categoryKey(m.category)}`, m);
     const all = [...entries].sort((a, b) => a.date.localeCompare(b.date));
     // Transfers move the balance only; future ones are not projected.
     const sorted = all.filter((e) => !e.transfer);
@@ -383,37 +419,139 @@ export class Ledger {
   }
 
   /** Daily rates of everything that does not repeat, per category, from the last 90 days. */
-  private variableRates() {
+  private variableRates(): Rate[] {
     if (this.rates) return this.rates;
     this.recurring();
     const first = this.past[0]?.date ?? this.today;
     const windowStart = isoAddDays(this.today, -(VARIABLE_WINDOW_DAYS - 1));
     const from = first > windowStart ? first : windowStart;
     const span = Math.max(isoDaysBetween(from, this.today) + 1, MIN_VARIABLE_SPAN_DAYS);
+    const seenFrom = isoShiftMonth(this.today, -CATEGORY_SEEN_MONTHS);
 
     const sums = new Map<string, { type: TransactionType; key: string; cents: number }>();
     const weeks = new Array<number>(Math.max(1, Math.floor(span / 7))).fill(0);
+    let income = 0;
     this.past.forEach((e, i) => {
-      if (e.date < from || this.recurringIndexes.has(i)) return;
+      if (e.date >= from && e.type === 'INCOME') income += e.amountCents;
+      if (e.date < seenFrom || this.recurringIndexes.has(i)) return;
+      const inWindow = e.date >= from;
       // Payouts swing from week to week, so they stay in the range; they are
       // projected on their rhythm, not at a daily rate.
-      const week = Math.min(weeks.length - 1, Math.floor(isoDaysBetween(from, e.date) / 7));
-      weeks[week]! += signed(e);
+      if (inWindow) {
+        const week = Math.min(weeks.length - 1, Math.floor(isoDaysBetween(from, e.date) / 7));
+        weeks[week]! += signed(e);
+      }
       if (this.payoutIndexes.has(i)) return;
       const key = categoryKey(e.category);
       const id = `${e.type}|${key}`;
+      // Seen in the last 13 months: still a category, though perhaps quiet now.
       const entry = sums.get(id) ?? { type: e.type, key, cents: 0 };
-      entry.cents += e.amountCents;
+      if (inWindow) entry.cents += e.amountCents;
       sums.set(id, entry);
     });
-    this.rates = [...sums.values()].map(({ type, key, cents }) => ({
-      type,
-      key,
-      perDay: cents / span,
-    }));
+    this.windowIncome = income;
+    this.rates = [...sums.entries()].map(([id, { type, key, cents }]) => {
+      const chosen = this.methods.get(id);
+      return {
+        type,
+        key,
+        perDay: cents / span,
+        method: chosen?.method ?? 'average',
+        value: chosen?.value ?? null,
+      };
+    });
     const mean = weeks.reduce((a, b) => a + b, 0) / weeks.length;
     this.weeklySpread = Math.sqrt(weeks.reduce((s, w) => s + (w - mean) ** 2, 0) / weeks.length);
     return this.rates;
+  }
+
+  /** What a category spread in a month (yyyy-mm), without its recurring payments and payouts. */
+  private monthTotal(type: TransactionType, key: string, monthKey: string): number {
+    if (!this.monthTotals) {
+      this.recurring();
+      const recurringKeys = new Set(this.recurring().map((s) => s.key));
+      this.monthTotals = new Map();
+      this.past.forEach((e, i) => {
+        // A payment that recurs now is projected as one; a year ago it was the same payment.
+        if (this.payoutIndexes.has(i) || recurringKeys.has(seriesOf(e))) return;
+        const id = `${e.type}|${categoryKey(e.category)}|${month(e.date)}`;
+        this.monthTotals!.set(id, (this.monthTotals!.get(id) ?? 0) + e.amountCents);
+      });
+    }
+    return this.monthTotals.get(`${type}|${key}|${monthKey}`) ?? 0;
+  }
+
+  /** The ledger holds the whole of a month (yyyy-mm). */
+  private covers(monthKey: string): boolean {
+    const first = this.past[0]?.date;
+    return first !== undefined && first <= `${monthKey}-01` && `${monthKey}-01` <= this.today;
+  }
+
+  /** The last three full months against the same months a year before, in whole percent. */
+  growthPct(type: TransactionType, key: string): number | null {
+    const months = Array.from({ length: GROWTH_MONTHS }, (_, i) =>
+      month(isoShiftMonth(this.today, -(i + 1))),
+    );
+    const yearBefore = months.map((m) => month(isoShiftMonth(`${m}-01`, -12)));
+    if (!yearBefore.every((m) => this.covers(m))) return null;
+    const then = yearBefore.reduce((sum, m) => sum + this.monthTotal(type, key, m), 0);
+    if (then === 0) return null;
+    const now = months.reduce((sum, m) => sum + this.monthTotal(type, key, m), 0);
+    return clamp(Math.round((now / then - 1) * 100), GROWTH_PCT_MIN, GROWTH_PCT_MAX);
+  }
+
+  /** An expense category's share of the last 90 days' income, in basis points. */
+  shareBp(rate: Rate): number | null {
+    if (rate.type !== 'EXPENSE') return null;
+    this.variableRates();
+    if (this.windowIncome <= 0) return null;
+    const first = this.past[0]?.date ?? this.today;
+    const windowStart = isoAddDays(this.today, -(VARIABLE_WINDOW_DAYS - 1));
+    const from = first > windowStart ? first : windowStart;
+    const span = Math.max(isoDaysBetween(from, this.today) + 1, MIN_VARIABLE_SPAN_DAYS);
+    return Math.round(((rate.perDay * span) / this.windowIncome) * 10_000);
+  }
+
+  /** Last year's month is there to go by, for a day ahead. */
+  private lastYearMonth(date: string): string | null {
+    const then = month(isoShiftMonth(`${month(date)}-01`, -12));
+    return this.covers(then) ? then : null;
+  }
+
+  /** A category's amount on a day ahead by its method; null for a share of income. */
+  private amountOn(rate: Rate, date: string): number | null {
+    switch (rate.method) {
+      case 'fixed':
+        return (rate.value ?? 0) / daysInMonth(month(date));
+      case 'lastYear': {
+        const then = this.lastYearMonth(date);
+        if (then === null) return rate.perDay;
+        const growth = rate.value ?? this.growthPct(rate.type, rate.key) ?? 0;
+        return (
+          (this.monthTotal(rate.type, rate.key, then) / daysInMonth(then)) * (1 + growth / 100)
+        );
+      }
+      case 'revenueShare':
+        return rate.type === 'EXPENSE' && this.shareOf(rate) !== null ? null : rate.perDay;
+      default:
+        return rate.perDay;
+    }
+  }
+
+  /** The share of income a category follows, as a fraction; null when it has none. */
+  private shareOf(rate: Rate): number | null {
+    const bp = rate.value ?? this.shareBp(rate);
+    return bp === null ? null : bp / 10_000;
+  }
+
+  /** A full month a year before the month of `date` is in the ledger. */
+  hasMonthAYearBefore(date: string): boolean {
+    return this.lastYearMonth(date) !== null;
+  }
+
+  /** Every category the forecast spreads, as `buildForecastMethods` lists them. */
+  spreadCategories(): Rate[] {
+    return this.variableRates();
   }
 
   /** Recurring payments and future-dated entries from tomorrow to `days` ahead, soonest first. */
@@ -474,19 +612,20 @@ export class Ledger {
 
   /** The balance day by day from today (index 0) to `days` ahead, with an optional what-if. */
   project(days: number, rule: ScenarioRule = {}): DayProjection[] {
+    return this.projectByCategory(days, rule).points;
+  }
+
+  /**
+   * The projection, and what each spread category comes to over it (by
+   * `type|key`). Income goes first each day, so an expense that follows it
+   * takes its share of that day's income, payouts and what-ifs included.
+   */
+  projectByCategory(days: number, rule: ScenarioRule = {}) {
     const rates = this.variableRates();
     const ruleKey = rule.category === undefined ? null : categoryKey(rule.category);
     const factor = (type: TransactionType, key: string) =>
       (1 + ((type === 'INCOME' ? rule.incomeChangePct : rule.expenseChangePct) ?? 0) / 100) *
       (key === ruleKey ? 1 + (rule.categoryChangePct ?? 0) / 100 : 1);
-
-    let dailyIncome = 0;
-    let dailyExpense = 0;
-    for (const r of rates) {
-      const cents = r.perDay * factor(r.type, r.key);
-      if (r.type === 'INCOME') dailyIncome += cents;
-      else dailyExpense += cents;
-    }
 
     const byDate = new Map<string, { income: number; expense: number }>();
     const add = (date: string, type: TransactionType, cents: number) => {
@@ -509,6 +648,15 @@ export class Ledger {
       if (rule.oneOffDate > this.today) add(rule.oneOffDate, rule.oneOffType, rule.oneOffCents);
     }
 
+    const totals = new Map<string, number>();
+    const count = (rate: Rate, cents: number) => {
+      const id = `${rate.type}|${rate.key}`;
+      totals.set(id, (totals.get(id) ?? 0) + cents);
+    };
+    const incomeFirst = [...rates].sort((a, b) =>
+      a.type === b.type ? 0 : a.type === 'INCOME' ? -1 : 1,
+    );
+
     let balance = this.balanceAt(this.today);
     const points: DayProjection[] = [
       { date: this.today, incomeCents: 0, expenseCents: 0, balance },
@@ -516,12 +664,19 @@ export class Ledger {
     for (let d = 1; d <= days; d++) {
       const date = isoAddDays(this.today, d);
       const extra = byDate.get(date);
-      const income = dailyIncome + (extra?.income ?? 0);
-      const expense = dailyExpense + (extra?.expense ?? 0);
+      let income = extra?.income ?? 0;
+      let expense = extra?.expense ?? 0;
+      for (const rate of incomeFirst) {
+        const own = this.amountOn(rate, date);
+        const cents = (own ?? (this.shareOf(rate) ?? 0) * income) * factor(rate.type, rate.key);
+        count(rate, cents);
+        if (rate.type === 'INCOME') income += cents;
+        else expense += cents;
+      }
       balance += income - expense;
       points.push({ date, incomeCents: income, expenseCents: expense, balance });
     }
-    return points;
+    return { points, totals };
   }
 
   /** Half the likely range of the balance `days` ahead. */
@@ -689,6 +844,36 @@ export function buildCashFlow(ledger: Ledger) {
       .payouts()
       .map(({ category: _c, description: _d, weekdaysOnly: _w, dayOfMonth: _m, ...p }) => p),
   };
+}
+
+// ── Forecast methods ────────────────────────────────────────────────────
+
+/** How far ahead each category's expected amount is shown. */
+const METHOD_PREVIEW_DAYS = 30;
+
+/** Every category the forecast spreads, how it projects each, and what history suggests. */
+export function buildForecastMethods(ledger: Ledger): ForecastCategory[] {
+  const { totals } = ledger.projectByCategory(METHOD_PREVIEW_DAYS);
+  const nextMonth = isoShiftMonth(ledger.today, 1);
+  return ledger
+    .spreadCategories()
+    .map((rate) => ({
+      type: rate.type,
+      category: ledger.displayName(rate.key),
+      method: rate.method,
+      value: rate.value,
+      averageMonthlyCents: Math.round(rate.perDay * 30),
+      lastYearAvailable: ledger.hasMonthAYearBefore(nextMonth),
+      suggestedGrowthPct: ledger.growthPct(rate.type, rate.key),
+      suggestedShareBp: ledger.shareBp(rate),
+      nextDaysCents: Math.max(0, Math.round(totals.get(`${rate.type}|${rate.key}`) ?? 0)),
+    }))
+    .sort(
+      (a, b) =>
+        (a.type === b.type ? 0 : a.type === 'INCOME' ? -1 : 1) ||
+        b.averageMonthlyCents - a.averageMonthlyCents ||
+        a.category.localeCompare(b.category),
+    );
 }
 
 // ── Budgets ─────────────────────────────────────────────────────────────

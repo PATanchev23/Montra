@@ -1,10 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { isoAddDays } from './dashboard';
-import { cashSettingsRequestSchema, type CashSettings } from './finance';
+import { isoAddDays, isoShiftMonth } from './dashboard';
+import {
+  cashSettingsRequestSchema,
+  updateForecastMethodRequestSchema,
+  type CashSettings,
+  type CategoryMethod,
+} from './finance';
 import {
   buildAlerts,
   buildBudgetMonth,
   buildCashFlow,
+  buildForecastMethods,
   buildReport,
   recommendBudget,
   Ledger,
@@ -1052,5 +1058,147 @@ describe('transfers between own accounts', () => {
       settings,
     );
     expect(ledger.scheduledFlows(30)).toEqual([]);
+  });
+});
+
+describe('forecast method per category', () => {
+  /**
+   * Daily decorations from January 2025: 1 a day in 2025 (10 a day in
+   * December), 1.20 a day in 2026, so this year runs 20% above last.
+   */
+  function decor(start = '2025-01-01', extra: LedgerEntry[] = []): LedgerEntry[] {
+    const entries: LedgerEntry[] = [...extra];
+    for (let d = start; d <= TODAY; d = isoAddDays(d, 1)) {
+      entries.push(
+        entry({
+          date: d,
+          amountCents: d < '2026-01-01' ? (d >= '2025-12-01' ? 1_000 : 100) : 120,
+          category: 'Decor',
+          description: 'Decorations',
+        }),
+      );
+    }
+    return entries;
+  }
+  const december = (ledger: Ledger) =>
+    buildCashFlow(ledger).months.find((m) => m.month === '2026-12')!.expenseCents;
+  const method = (overrides: Partial<CategoryMethod>): CategoryMethod => ({
+    type: 'EXPENSE',
+    category: 'Decor',
+    method: 'average',
+    value: null,
+    ...overrides,
+  });
+
+  it('keeps the 90-day rate by default', () => {
+    const plain = new Ledger(decor(), TODAY, noSettings);
+    const average = new Ledger(decor(), TODAY, noSettings, [method({})]);
+    expect(average.project(60)).toEqual(plain.project(60));
+    expect(december(plain)).toBe(120 * 31);
+  });
+
+  it('projects a month from the same month last year, grown as this year has', () => {
+    const ledger = new Ledger(decor(), TODAY, noSettings, [method({ method: 'lastYear' })]);
+    expect(december(ledger)).toBe(37_200);
+    const flat = new Ledger(decor(), TODAY, noSettings, [method({ method: 'lastYear', value: 0 })]);
+    expect(december(flat)).toBe(31_000);
+  });
+
+  it('keeps the 90-day rate where there is no year of history', () => {
+    const young = decor('2026-03-01');
+    const plain = new Ledger(young, TODAY, noSettings);
+    const ledger = new Ledger(young, TODAY, noSettings, [method({ method: 'lastYear' })]);
+    expect(ledger.project(60)).toEqual(plain.project(60));
+  });
+
+  it('does not count a recurring payment in the category twice', () => {
+    const rent: LedgerEntry[] = [];
+    for (let i = 0; i < 23; i++) {
+      const date = `${isoShiftMonth('2025-01-01', i).slice(0, 8)}05`;
+      rent.push(entry({ date, amountCents: 50_000, category: 'Decor', description: 'Shop rent' }));
+    }
+    const ledger = new Ledger(decor('2025-01-01', rent), TODAY, noSettings, [
+      method({ method: 'lastYear' }),
+    ]);
+    expect(december(ledger)).toBe(37_200 + 50_000);
+  });
+
+  it('spends a share of the income projected each day, payouts included', () => {
+    const entries: LedgerEntry[] = [];
+    for (let d = isoAddDays(TODAY, -89); d <= TODAY; d = isoAddDays(d, 1)) {
+      entries.push(
+        entry({
+          date: d,
+          type: 'INCOME',
+          amountCents: 10_000,
+          category: 'Sales',
+          description: 'Shop sales',
+        }),
+        entry({ date: d, amountCents: 300, category: 'Card fees', description: 'Fees' }),
+      );
+    }
+    for (let d = -84; d <= 0; d += 7) {
+      entries.push(
+        entry({
+          date: isoAddDays(TODAY, d),
+          type: 'INCOME',
+          amountCents: 70_000,
+          category: 'Payouts',
+          description: 'Stripe payout',
+        }),
+      );
+    }
+    const fees = {
+      type: 'EXPENSE' as const,
+      category: 'Card fees',
+      method: 'revenueShare' as const,
+    };
+    const ledger = new Ledger(entries, TODAY, noSettings, [{ ...fees, value: 500 }]);
+    const total = (days: ReturnType<Ledger['project']>, key: 'incomeCents' | 'expenseCents') =>
+      days.slice(1).reduce((sum, d) => sum + d[key], 0);
+    const base = ledger.project(30);
+    expect(total(base, 'expenseCents')).toBeCloseTo(total(base, 'incomeCents') * 0.05, 3);
+    const doubled = ledger.project(30, { incomeChangePct: 100 });
+    expect(total(doubled, 'expenseCents')).toBeCloseTo(total(base, 'expenseCents') * 2, 3);
+
+    const listed = buildForecastMethods(new Ledger(entries, TODAY, noSettings));
+    const card = listed.find((c) => c.category === 'Card fees')!;
+    // 90 days of 300 in fees against 90 days of 10,000 in sales and 13 payouts of 70,000.
+    expect(card.suggestedShareBp).toBe(Math.round((27_000 / (900_000 + 13 * 70_000)) * 10_000));
+    expect(listed.find((c) => c.category === 'Sales')!.suggestedShareBp).toBeNull();
+  });
+
+  it('spreads a fixed amount over each month', () => {
+    const ledger = new Ledger(decor(), TODAY, noSettings, [
+      method({ method: 'fixed', value: 31_000 }),
+    ]);
+    expect(december(ledger)).toBe(31_000);
+  });
+
+  it('lists every category it spreads, with its method and what history suggests', () => {
+    const ledger = new Ledger(decor(), TODAY, noSettings, [method({ method: 'lastYear' })]);
+    expect(buildForecastMethods(ledger)).toEqual([
+      {
+        type: 'EXPENSE',
+        category: 'Decor',
+        method: 'lastYear',
+        value: null,
+        averageMonthlyCents: 120 * 30,
+        lastYearAvailable: true,
+        suggestedGrowthPct: 20,
+        suggestedShareBp: null,
+        nextDaysCents: expect.any(Number),
+      },
+    ]);
+  });
+
+  it('accepts only methods that fit the category', () => {
+    const ok = (body: object) => updateForecastMethodRequestSchema.safeParse(body).success;
+    const base = { type: 'EXPENSE', category: 'Fees' };
+    expect(ok({ ...base, method: 'revenueShare', value: 250 })).toBe(true);
+    expect(ok({ ...base, type: 'INCOME', method: 'revenueShare', value: 250 })).toBe(false);
+    expect(ok({ ...base, method: 'fixed', value: null })).toBe(false);
+    expect(ok({ ...base, method: 'lastYear', value: 1_000 })).toBe(false);
+    expect(ok({ ...base, method: 'average', value: null })).toBe(true);
   });
 });
