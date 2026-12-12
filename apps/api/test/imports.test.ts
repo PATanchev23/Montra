@@ -174,6 +174,7 @@ describe('imports API', () => {
           category: 'Sales',
           date: '2026-10-01',
           externalId: 'INV-9',
+          categorySource: 'FILE',
         },
         {
           type: 'EXPENSE',
@@ -182,6 +183,7 @@ describe('imports API', () => {
           category: 'Advertising',
           date: '2026-10-02',
           externalId: null,
+          categorySource: 'FILE',
         },
       ]);
     });
@@ -454,6 +456,49 @@ describe('imports API', () => {
       ]);
     });
 
+    it('files imported records by the owner’s rules, the most specific first', async () => {
+      await db.categoryRule.createMany({
+        data: [
+          { businessId: business.id, type: null, contains: 'ads', category: 'Marketing' },
+          {
+            businessId: business.id,
+            type: 'EXPENSE',
+            contains: 'meta ads',
+            category: 'Social ads',
+          },
+        ],
+      });
+      const csv = [
+        ['Date', 'Type', 'Amount', 'Description', 'Category'],
+        ['2026-10-01', 'Expense', '50.00', 'Meta Ads November', 'Other'],
+        ['2026-10-02', 'Expense', '30.00', 'Google Ads', 'Other'],
+        ['2026-10-03', 'Expense', '10.00', 'Coffee', 'Other'],
+      ]
+        .map((r) => r.join(','))
+        .join('\n');
+      const detail = await uploaded(csv, 'MONTRA_TEMPLATE', 'ads.csv');
+      expect(
+        detail.preview!.entries.map((e) => [
+          e.transaction!.category,
+          e.transaction!.categorySource,
+        ]),
+      ).toEqual([
+        ['Social ads', 'RULE'],
+        ['Marketing', 'RULE'],
+        ['Other', 'FILE'],
+      ]);
+      await confirmed(detail.batch.id);
+      const rows = await db.transaction.findMany({
+        select: { category: true, categorySource: true },
+        orderBy: { date: 'asc' },
+      });
+      expect(rows).toEqual([
+        { category: 'Social ads', categorySource: 'RULE' },
+        { category: 'Marketing', categorySource: 'RULE' },
+        { category: 'Other', categorySource: 'FILE' },
+      ]);
+    });
+
     it('marks money moved between two imported accounts as a transfer', async () => {
       const file = (...row: string[]) =>
         [['Date', 'Type', 'Amount', 'Description', 'Category'], row]
@@ -519,6 +564,26 @@ describe('imports API', () => {
         },
         payload: file,
       });
+
+    it('files a statement row under the category its shop has had before', async () => {
+      await db.transaction.createMany({
+        data: ['2026-08-03', '2026-09-03', '2026-10-03'].map((date) => ({
+          businessId: business.id,
+          type: 'EXPENSE' as const,
+          amountCents: 4_000,
+          description: 'Office Supplies Ltd',
+          category: 'Office',
+          date: new Date(`${date}T00:00:00Z`),
+        })),
+      });
+      const res = await uploadRevolut(fixture('revolut-personal.csv'), 'account-statement.csv');
+      expect(res.statusCode, res.body).toBe(201);
+      const entries = detailOf(res).preview!.entries;
+      const office = entries.find((e) => e.transaction?.description === 'Office Supplies Ltd')!;
+      expect(office.transaction).toMatchObject({ category: 'Office', categorySource: 'HISTORY' });
+      const others = entries.filter((e) => e !== office && e.transaction);
+      expect(new Set(others.map((e) => e.transaction!.categorySource))).toEqual(new Set(['FILE']));
+    });
 
     it('previews a statement with no mapping, and imports it', async () => {
       const res = await uploadRevolut(fixture('revolut-personal.csv'), 'account-statement.csv');
@@ -619,6 +684,7 @@ describe('imports API', () => {
           category: 'Card payments',
           date: '2026-11-01',
           externalId: null,
+          categorySource: 'FILE',
         },
         {
           type: 'INCOME',
@@ -627,6 +693,7 @@ describe('imports API', () => {
           category: 'Transfers in',
           date: '2026-11-02',
           externalId: null,
+          categorySource: 'FILE',
         },
       ]);
       await confirmed(detail.batch.id);

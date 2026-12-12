@@ -27,6 +27,14 @@ export const importSourceSchema = z.enum([
 ]);
 export type ImportSource = z.infer<typeof importSourceSchema>;
 
+/**
+ * Mirrors the database's CategorySource enum: who chose a transaction's
+ * category. A person (MANUAL), the imported file (FILE), one of the
+ * business's rules (RULE), or how its shop was filed before (HISTORY).
+ */
+export const categorySourceSchema = z.enum(['MANUAL', 'FILE', 'RULE', 'HISTORY']);
+export type CategorySource = z.infer<typeof categorySourceSchema>;
+
 export const TRANSACTION_DESCRIPTION_MAX_LENGTH = 255;
 export const TRANSACTION_CATEGORY_MAX_LENGTH = 60;
 export const EXTERNAL_ID_MAX_LENGTH = 200;
@@ -138,6 +146,8 @@ export const transactionSchema = z.object({
   receiptId: z.string().nullable().default(null),
   /** Moved between the business's own accounts: left out of income, expenses and forecasts. */
   transfer: z.boolean().default(false),
+  /** Who chose the category. */
+  categorySource: categorySourceSchema.default('MANUAL'),
 });
 export type Transaction = z.infer<typeof transactionSchema>;
 

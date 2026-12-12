@@ -49,7 +49,15 @@ export function finishEntry(
       return {
         row,
         status: 'VALID',
-        transaction: { type, amountCents, description, category, date, externalId },
+        transaction: {
+          type,
+          amountCents,
+          description,
+          category,
+          date,
+          externalId,
+          categorySource: 'FILE',
+        },
         issues: [],
         notes,
         cells: null,

@@ -206,6 +206,7 @@ model Business {
   imports           ImportBatch[]
   budgets           Budget[]
   categoryForecasts CategoryForecast[]
+  categoryRules     CategoryRule[]
   invitations       Invitation[]
   receipts          Receipt[]
   reviewChecks      ReviewCheck[]
@@ -287,6 +288,18 @@ enum TransactionType {
   EXPENSE
 }
 
+/// Who chose a transaction's category.
+enum CategorySource {
+  /// Typed or changed by a person.
+  MANUAL
+  /// As the imported file had it.
+  FILE
+  /// Set by one of the business's category rules.
+  RULE
+  /// Taken from how the same shop's transactions were filed before (statements only).
+  HISTORY
+}
+
 /// Where imported data came from. Transactions entered by hand have none.
 enum ImportSource {
   /// The official Montra template (CSV or XLSX).
@@ -301,31 +314,34 @@ enum ImportSource {
 
 /// One movement of money into or out of a business, in the business currency.
 model Transaction {
-  id            String          @id @default(cuid())
-  businessId    String
-  type          TransactionType
+  id             String          @id @default(cuid())
+  businessId     String
+  type           TransactionType
   /// Always positive, in cents (CHECK > 0); `type` gives the direction.
-  amountCents   Int
+  amountCents    Int
   /// Not blank (CHECK constraint).
-  description   String
+  description    String
   /// Free-form label, e.g. "Advertising". Not blank (CHECK constraint).
-  category      String
-  date          DateTime        @db.Date
+  category       String
+  date           DateTime        @db.Date
   /// Moved between the business's own accounts: it changes the balance but is
   /// neither income nor an expense, so totals, budgets and forecasts leave it out.
-  isTransfer    Boolean         @default(false)
+  isTransfer     Boolean         @default(false)
+  /// Who chose the category: typed by a person, read from the file, set by
+  /// one of the business's rules, or taken from how its shop was filed before.
+  categorySource CategorySource  @default(MANUAL)
   /// Null for transactions entered by hand; set with importBatchId (CHECK constraint).
-  importSource  ImportSource?
-  importBatchId String?
+  importSource   ImportSource?
+  importBatchId  String?
   /// The source system's own id (an External ID column in the file). Unique per
   /// business, so re-importing the same record is always recognised.
-  externalId    String?
+  externalId     String?
   /// Who recorded it (by hand or by confirming an import), and who last edited
   /// it. Null for records from before this was kept, and once that account is deleted.
-  createdById   String?
-  updatedById   String?
-  createdAt     DateTime        @default(now()) @db.Timestamptz(3)
-  updatedAt     DateTime        @updatedAt @db.Timestamptz(3)
+  createdById    String?
+  updatedById    String?
+  createdAt      DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime        @updatedAt @db.Timestamptz(3)
 
   business     Business      @relation(fields: [businessId], references: [id], onDelete: Cascade)
   createdBy    User?         @relation("TransactionCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
@@ -391,6 +407,25 @@ model CategoryForecast {
   business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
 
   @@id([businessId, type, categoryKey])
+}
+
+/// "Anything that mentions `contains` goes under `category`": applied to every
+/// import, the longest matching text first, and to existing transactions when
+/// the rule is made, if asked.
+model CategoryRule {
+  id         String           @id @default(cuid())
+  businessId String
+  /// Null for income and expenses alike.
+  type       TransactionType?
+  /// Matched case-insensitively anywhere in the description; trimmed, not blank (CHECK).
+  contains   String
+  /// Not blank (CHECK).
+  category   String
+  createdAt  DateTime         @default(now()) @db.Timestamptz(3)
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@index([businessId, createdAt])
 }
 
 // ── Imports ──────────────────────────────────────────────────────────────

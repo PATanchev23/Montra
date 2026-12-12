@@ -26,6 +26,7 @@ const tx = (overrides: Partial<Transaction> & Pick<Transaction, 'date'>): Transa
   updatedBy: null,
   receiptId: null,
   transfer: false,
+  categorySource: 'MANUAL',
   ...overrides,
 });
 const none = new Set<string>();

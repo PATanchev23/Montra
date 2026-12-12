@@ -1,6 +1,8 @@
 import {
   apiErrorSchema,
   authResponseSchema,
+  categoryRuleListResponseSchema,
+  createCategoryRuleResponseSchema,
   mergeCategoriesResponseSchema,
   transactionCategoryListResponseSchema,
 } from '@montra/shared';
@@ -74,7 +76,12 @@ describe('categories API', () => {
     });
   });
 
-  const call = (method: 'GET' | 'POST', path: string, token = owner.token, payload?: object) =>
+  const call = (
+    method: 'GET' | 'POST' | 'DELETE',
+    path: string,
+    token = owner.token,
+    payload?: object,
+  ) =>
     app.inject({
       method,
       url: `/api/v1/businesses/${business.id}${path}`,
@@ -134,6 +141,85 @@ describe('categories API', () => {
         select: { categoryKey: true, category: true, value: true },
       }),
     ).toEqual([{ categoryKey: 'shipping', category: 'Shipping', value: 5_000 }]);
+  });
+
+  describe('rules', () => {
+    beforeEach(async () => {
+      await db.transaction.createMany({
+        data: [
+          ['EXPENSE', 'META ADS invoice 1'],
+          ['EXPENSE', 'Meta ads invoice 2'],
+          ['INCOME', 'Meta ads refund'],
+        ].map(([type, description]) => ({
+          businessId: business.id,
+          type: type as 'INCOME' | 'EXPENSE',
+          amountCents: 5_000,
+          description: description!,
+          category: 'Card payments',
+          date: new Date('2026-11-03T00:00:00Z'),
+          importSource: 'REVOLUT_STATEMENT' as const,
+          categorySource: 'FILE' as const,
+        })),
+      });
+    });
+    const metaRule = { type: 'EXPENSE', contains: ' meta ads ', category: 'Advertising' };
+
+    it('files existing transactions by a new rule when asked, and lists it', async () => {
+      const res = await call('POST', '/categories/rules', owner.token, {
+        ...metaRule,
+        applyToExisting: true,
+      });
+      expect(res.statusCode, res.body).toBe(201);
+      const { rule, updated } = createCategoryRuleResponseSchema.parse(res.json());
+      expect(updated).toBe(2);
+      expect(rule).toMatchObject({
+        type: 'EXPENSE',
+        contains: 'meta ads',
+        category: 'Advertising',
+      });
+      const meta = await db.transaction.findMany({
+        where: { description: { startsWith: 'Meta', mode: 'insensitive' } },
+        select: { type: true, category: true, categorySource: true },
+        orderBy: { type: 'asc' },
+      });
+      expect(meta).toEqual([
+        { type: 'INCOME', category: 'Card payments', categorySource: 'FILE' },
+        { type: 'EXPENSE', category: 'Advertising', categorySource: 'RULE' },
+        { type: 'EXPENSE', category: 'Advertising', categorySource: 'RULE' },
+      ]);
+
+      const list = categoryRuleListResponseSchema.parse(
+        (await call('GET', '/categories/rules')).json(),
+      );
+      expect(list.items).toEqual([{ ...rule, matches: 0 }]);
+    });
+
+    it('says how many transactions a rule would refile, and deletes it', async () => {
+      const res = await call('POST', '/categories/rules', owner.token, metaRule);
+      const { rule, updated } = createCategoryRuleResponseSchema.parse(res.json());
+      expect(updated).toBe(0);
+      const list = categoryRuleListResponseSchema.parse(
+        (await call('GET', '/categories/rules', viewer.token)).json(),
+      );
+      expect(list.items.map((r) => r.matches)).toEqual([2]);
+      expect((await call('DELETE', `/categories/rules/${rule.id}`, viewer.token)).statusCode).toBe(
+        403,
+      );
+      expect((await call('DELETE', `/categories/rules/${rule.id}`)).statusCode).toBe(204);
+      expect(await db.categoryRule.count()).toBe(0);
+      expect((await call('DELETE', `/categories/rules/${rule.id}`)).statusCode).toBe(404);
+    });
+
+    it('refuses rules from viewers, and renames them in a merge', async () => {
+      expect((await call('POST', '/categories/rules', viewer.token, metaRule)).statusCode).toBe(
+        403,
+      );
+      await call('POST', '/categories/rules', owner.token, { ...metaRule, category: 'Shiping' });
+      await call('POST', '/categories/merge', owner.token, { from: ['Shiping'], into: 'Shipping' });
+      expect(await db.categoryRule.findMany({ select: { category: true } })).toEqual([
+        { category: 'Shipping' },
+      ]);
+    });
   });
 
   it('lets only the owner or accountant merge, and only in their business', async () => {

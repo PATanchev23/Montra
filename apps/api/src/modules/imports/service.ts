@@ -20,6 +20,7 @@ import { Prisma, type ImportStatus } from '../../generated/prisma/client';
 import type { ImportBatchGetPayload } from '../../generated/prisma/models';
 import { AppError } from '../../lib/app-error';
 import { fromDbDate, toDbDate } from '../transactions/service';
+import { categorize } from '../categories/service';
 import { markDuplicates } from './duplicates';
 import { templateMapping, suggestMapping } from './mapping';
 import { buildPreview, summarize } from './preview';
@@ -162,7 +163,14 @@ async function describe(db: Db | Tx, row: BatchRow): Promise<ImportDetail> {
   const table = readTableData(row.pendingData);
   const currency = await businessCurrency(db, row.businessId);
   const preview = buildPreview(row.source, table, detail.mapping, currency);
-  const entries = preview.drafts && (await markDuplicates(db, row.businessId, preview.drafts));
+  const entries =
+    preview.drafts &&
+    (await categorize(
+      db,
+      row.businessId,
+      row.source,
+      await markDuplicates(db, row.businessId, preview.drafts),
+    ));
   return {
     ...detail,
     columns: table.columns,
@@ -525,7 +533,12 @@ export async function confirmImport(
         'Map the required columns before importing.',
       );
     }
-    const entries = await markDuplicates(tx, businessId, preview.drafts);
+    const entries = await categorize(
+      tx,
+      businessId,
+      batch.source,
+      await markDuplicates(tx, businessId, preview.drafts),
+    );
     const chosen = new Set(includePossibleDuplicates);
     const toImport = entries.filter(
       (entry) =>
@@ -542,6 +555,7 @@ export async function confirmImport(
         category: transaction!.category,
         date: toDbDate(transaction!.date),
         externalId: transaction!.externalId,
+        categorySource: transaction!.categorySource,
         importSource: batch.source,
         importBatchId: batch.id,
         createdById: actorId,

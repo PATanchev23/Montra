@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import {
+  categorySourceSchema,
   importSourceSchema,
   transactionCategorySchema,
   transactionTypeSchema,
@@ -161,6 +162,8 @@ export const importedTransactionSchema = z.object({
   category: z.string(),
   date: z.iso.date(),
   externalId: z.string().nullable(),
+  /** The file's category, or one a rule or the shop's history chose instead. */
+  categorySource: categorySourceSchema.default('FILE'),
 });
 export type ImportedTransaction = z.infer<typeof importedTransactionSchema>;
 

@@ -112,6 +112,27 @@ describe('transactions API', () => {
       });
     });
 
+    it('says a category was chosen by hand once someone sets it', async () => {
+      const typed = await create();
+      expect(typed.categorySource).toBe('MANUAL');
+      const filed = await db.transaction.create({
+        data: {
+          businessId: ctx.business.id,
+          type: 'EXPENSE',
+          amountCents: 1_000,
+          description: 'Meta ads',
+          category: 'Advertising',
+          date: new Date('2026-10-01T00:00:00Z'),
+          categorySource: 'RULE',
+        },
+      });
+      const url = `${base(ctx.business.id)}/${filed.id}`;
+      const amountOnly = await request('PATCH', url, ctx.owner.token, { amountCents: 1_200 });
+      expect(transactionSchema.parse(amountOnly.json()).categorySource).toBe('RULE');
+      const res = await request('PATCH', url, ctx.owner.token, { category: 'Marketing' });
+      expect(transactionSchema.parse(res.json()).categorySource).toBe('MANUAL');
+    });
+
     it('marks money moved between own accounts as a transfer, and unmarks it', async () => {
       const plain = await create();
       expect(plain.transfer).toBe(false);

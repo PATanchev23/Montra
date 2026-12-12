@@ -37,6 +37,7 @@ export const transactionSelect = {
   updatedBy: { select: { id: true, name: true } },
   receipt: { select: { id: true } },
   isTransfer: true,
+  categorySource: true,
 } as const;
 
 type TransactionRow = TransactionGetPayload<{ select: typeof transactionSelect }>;
@@ -247,6 +248,8 @@ export async function updateTransaction(
         ...fields,
         ...(date && { date: toDbDate(date) }),
         ...(transfer !== undefined && { isTransfer: transfer }),
+        // A category someone sets is theirs, whatever filed it before.
+        ...(fields.category !== undefined && { categorySource: 'MANUAL' as const }),
         updatedById: actorId,
       },
     });

@@ -377,6 +377,7 @@ describe('write surface of the API', () => {
     expect(writeRoutes(app)).toEqual([
       'DELETE /api/v1/auth/me',
       'DELETE /api/v1/auth/me/push-device',
+      'DELETE /api/v1/businesses/{businessId}/categories/rules/{ruleId}',
       'DELETE /api/v1/businesses/{businessId}/imports/{importId}',
       'DELETE /api/v1/businesses/{businessId}/imports/{importId}/transactions',
       'DELETE /api/v1/businesses/{businessId}/invitations/{invitationId}',
@@ -398,6 +399,7 @@ describe('write surface of the API', () => {
       'POST /api/v1/billing/webhook',
       'POST /api/v1/businesses',
       'POST /api/v1/businesses/{businessId}/categories/merge',
+      'POST /api/v1/businesses/{businessId}/categories/rules',
       'POST /api/v1/businesses/{businessId}/imports',
       'POST /api/v1/businesses/{businessId}/imports/{importId}/confirm',
       'POST /api/v1/businesses/{businessId}/invitations',
