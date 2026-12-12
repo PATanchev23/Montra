@@ -234,7 +234,7 @@ filed before (`HISTORY`). Changing the category makes it `MANUAL`. Under
   least 80% of three or more transactions over the last year, since a statement's own categories
   are only Revolut's transaction types. Other files keep their categories.
 - **Merge** (`POST merge`): `GET …/transactions/categories` lists names that look like one
-  category (the same once case, punctuation and plurals are set aside, or one letter apart), and
+  category (the same once case, punctuation, plurals and words such as “costs” are set aside, or one letter apart), and
   merge moves every transaction, budget, forecast method and rule named by any of them to one name.
   Merged budgets add up.
 
