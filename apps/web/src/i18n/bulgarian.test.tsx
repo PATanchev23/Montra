@@ -84,6 +84,7 @@ describe('import notes in Bulgarian', () => {
       category: 'Банка',
       date: '2026-10-01',
       externalId: null,
+      categorySource: 'FILE',
     },
     issues: [],
     notes: [],

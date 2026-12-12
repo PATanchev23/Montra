@@ -79,6 +79,7 @@ export function transaction(overrides: Partial<Transaction> & { id: string }): T
     updatedBy: null,
     receiptId: null,
     transfer: false,
+    categorySource: 'MANUAL',
     ...overrides,
   };
 }

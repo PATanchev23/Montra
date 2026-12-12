@@ -25,6 +25,7 @@ const saved: Transaction = {
   updatedBy: null,
   receiptId: null,
   transfer: false,
+  categorySource: 'MANUAL',
 };
 
 const messageOf = (text: string) => amountTextSchema.safeParse(text).error?.issues[0]?.message;

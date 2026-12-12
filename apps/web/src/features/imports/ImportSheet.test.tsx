@@ -55,6 +55,7 @@ const entry = (index: number, overrides: Partial<ImportEntry>): ImportEntry => (
     category: 'Bank',
     date: '2026-10-01',
     externalId: null,
+    categorySource: 'FILE',
   },
   issues: [],
   notes: [],
@@ -72,6 +73,7 @@ const entries: ImportEntry[] = [
       category: 'Bank',
       date: '2026-10-01',
       externalId: 'TX-1001',
+      categorySource: 'FILE',
     },
   }),
   entry(1, {
@@ -82,6 +84,7 @@ const entries: ImportEntry[] = [
       category: 'Bank',
       date: '2026-10-02',
       externalId: 'TX-1002',
+      categorySource: 'FILE',
     },
   }),
   entry(2, {
@@ -104,6 +107,7 @@ const entries: ImportEntry[] = [
       category: 'Bank',
       date: '2026-10-14',
       externalId: null,
+      categorySource: 'FILE',
     },
     notes: ['A transaction with the same date, type, amount and description already exists.'],
     duplicateOf: 't2',
