@@ -145,6 +145,7 @@ export const transactionMessages = defineMessages(
       externalId: 'External ID',
       receipt: 'Receipt',
       transfer: 'Transfer between own accounts',
+      categoryBy: { RULE: 'Filed by a rule', HISTORY: 'Filed as before for this shop' },
       recorded: 'Recorded',
       lastChanged: 'Last changed',
       by: (name: string) => `by ${name}`,
@@ -309,6 +310,10 @@ export const transactionMessages = defineMessages(
       externalId: 'Външен идентификатор',
       receipt: 'Бележка',
       transfer: 'Превод между собствени сметки',
+      categoryBy: {
+        RULE: 'Поставено от правило',
+        HISTORY: 'Поставено както досега за този търговец',
+      },
       recorded: 'Записана',
       lastChanged: 'Последна промяна',
       by: (name: string) => `от ${name}`,

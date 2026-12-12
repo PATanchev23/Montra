@@ -1,8 +1,10 @@
+import { canEditBooks } from '@montra/shared';
 import { ArrowUpRight, Check, Monitor, Moon, Sun, Trash2 } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router';
 import { useBusinessProfile } from '../../api/business';
 import { BusinessForm } from './BusinessForm';
+import { CategoriesSection } from './CategoriesSection';
 import { useBilling } from '../../api/billing';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
@@ -33,6 +35,7 @@ const SECTIONS = [
   'profile',
   'business',
   'people',
+  'categories',
   'plan',
   'appearance',
   'language',
@@ -221,6 +224,19 @@ export function SettingsPage() {
                 businessId={membership.business.id}
                 businessName={membership.business.name}
                 role={membership.role}
+              />
+            </Section>
+          )}
+
+          {membership && (
+            <Section
+              id="categories"
+              title={m.sections.categories}
+              description={m.categories.description}
+            >
+              <CategoriesSection
+                businessId={membership.business.id}
+                canEdit={canEditBooks(membership.role)}
               />
             </Section>
           )}

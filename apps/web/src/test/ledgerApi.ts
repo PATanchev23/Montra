@@ -9,7 +9,11 @@ import {
   buildForecastMethods,
   buildReport,
   cashSettingsRequestSchema,
+  createCategoryRuleRequestSchema,
+  mergeCategoriesRequestSchema,
+  similarCategories,
   updateForecastMethodRequestSchema,
+  type CategoryRule,
   type CategoryMethod,
   categoryKey,
   Ledger,
@@ -151,6 +155,8 @@ export function ledgerServer(options: LedgerOptions = {}) {
     budgets: [...(options.budgets ?? [])],
     /** Forecast methods set through PUT /forecast-methods. */
     methods: [] as CategoryMethod[],
+    /** Category rules, oldest first. */
+    rules: [] as Omit<CategoryRule, 'matches'>[],
     /** Receipts sent, by id. */
     receipts: new Map<string, { mimeType: string; data: string }>(),
   };
@@ -238,10 +244,21 @@ export function ledgerServer(options: LedgerOptions = {}) {
       else entry.expenseCount++;
       byName.set(t.category.toLowerCase(), entry);
     }
-    return jsonResponse({
-      items: [...byName.values()].sort((a, b) => a.name.localeCompare(b.name)),
-    });
+    const items = [...byName.values()].sort((a, b) => a.name.localeCompare(b.name));
+    return jsonResponse({ items, similar: similarCategories(items.map((item) => item.name)) });
   }
+
+  /** As the API: transactions a rule matches that are filed elsewhere. */
+  const ruleMatches = (rule: Omit<CategoryRule, 'matches'>) =>
+    state.transactions.filter(
+      (t) =>
+        !t.transfer &&
+        (rule.type === null || t.type === rule.type) &&
+        t.description.toLowerCase().includes(rule.contains.toLowerCase()) &&
+        t.category.toLowerCase() !== rule.category.toLowerCase(),
+    );
+  const ruleList = () =>
+    jsonResponse({ items: state.rules.map((r) => ({ ...r, matches: ruleMatches(r).length })) });
 
   function confirmImport(detail: ImportDetail, include: number[]): ImportDetail {
     const entries = detail.preview?.entries ?? [];
@@ -399,6 +416,62 @@ export function ledgerServer(options: LedgerOptions = {}) {
     ],
     ['GET', new RegExp(`^${BASE}/transactions$`), (url) => list(url)],
     ['GET', new RegExp(`^${BASE}/transactions/categories$`), () => categories()],
+    [
+      'POST',
+      new RegExp(`^${BASE}/categories/merge$`),
+      (_url, init) => {
+        if (!canWrite()) return forbidden();
+        const body = mergeCategoriesRequestSchema.safeParse(bodyOf(init));
+        if (!body.success) return invalid();
+        const keys = new Set([...body.data.from, body.data.into].map((c) => c.toLowerCase()));
+        let updated = 0;
+        state.transactions = state.transactions.map((t) => {
+          if (!keys.has(t.category.toLowerCase())) return t;
+          updated++;
+          return { ...t, category: body.data.into };
+        });
+        return jsonResponse({ updated });
+      },
+    ],
+    ['GET', new RegExp(`^${BASE}/categories/rules$`), () => ruleList()],
+    [
+      'POST',
+      new RegExp(`^${BASE}/categories/rules$`),
+      (_url, init) => {
+        if (!canWrite()) return forbidden();
+        const body = createCategoryRuleRequestSchema.safeParse(bodyOf(init));
+        if (!body.success) return invalid();
+        const { applyToExisting, ...fields } = body.data;
+        const rule = { id: `rule-${nextId++}`, ...fields, createdAt: '2026-11-09T10:00:00.000Z' };
+        state.rules.push(rule);
+        const matched = new Set(ruleMatches(rule).map((t) => t.id));
+        if (applyToExisting) {
+          state.transactions = state.transactions.map((t) =>
+            matched.has(t.id) ? { ...t, category: rule.category, categorySource: 'RULE' } : t,
+          );
+        }
+        return jsonResponse(
+          {
+            rule: { ...rule, matches: ruleMatches(rule).length },
+            updated: applyToExisting ? matched.size : 0,
+          },
+          201,
+        );
+      },
+    ],
+    [
+      'DELETE',
+      new RegExp(`^${BASE}/categories/rules/([^/]+)$`),
+      (url) => {
+        if (!canWrite()) return forbidden();
+        const id = decodeURIComponent(url.pathname.split('/').pop()!);
+        if (!state.rules.some((r) => r.id === id)) {
+          return apiError(404, 'NOT_FOUND', 'Rule not found.');
+        }
+        state.rules = state.rules.filter((r) => r.id !== id);
+        return new Response(null, { status: 204 });
+      },
+    ],
     ['GET', new RegExp(`^${BASE}/dashboard$`), (url) => dashboard(url)],
     [
       'GET',

@@ -6,6 +6,7 @@ export const settingsMessages = defineMessages(
       profile: 'Profile',
       business: 'Business',
       people: 'People',
+      categories: 'Categories',
       plan: 'Plan',
       appearance: 'Appearance',
       language: 'Language',
@@ -13,6 +14,44 @@ export const settingsMessages = defineMessages(
       deleteAccount: 'Delete account',
     },
     sectionsLabel: 'Settings sections',
+    categories: {
+      description:
+        'Keep one name for each category, and let rules file transactions by what they mention.',
+      viewOnly: 'Only the owner or the accountant can merge categories or change the rules.',
+      similarTitle: 'These look like the same category',
+      similarNone: 'No categories look alike.',
+      mergeInto: (name: string) => `Merge into “${name}”`,
+      merged: (count: number, name: string) =>
+        count === 1
+          ? `1 transaction is now in ${name}`
+          : `${count} transactions are now in ${name}`,
+      rulesTitle: 'Rules',
+      rulesHint:
+        'A rule files every import whose description mentions its text; the longest matching text wins.',
+      rulesNone: 'No rules yet.',
+      rule: (text: string, category: string) => `“${text}” → ${category}`,
+      ruleFor: { any: 'Income and expenses', INCOME: 'Income', EXPENSE: 'Expenses' },
+      ruleMatches: (count: number) =>
+        count === 1
+          ? '1 transaction it matches is filed elsewhere'
+          : `${count} transactions it matches are filed elsewhere`,
+      deleteRule: (text: string) => `Delete rule “${text}”`,
+      contains: 'When the description mentions',
+      containsPlaceholder: 'e.g. meta ads',
+      type: 'For',
+      category: 'File it under',
+      categoryPlaceholder: 'e.g. Advertising',
+      applyToExisting: 'Also refile the transactions it matches now',
+      add: 'Add rule',
+      adding: 'Adding…',
+      added: (count: number) =>
+        count === 0
+          ? 'Rule added'
+          : count === 1
+            ? 'Rule added; 1 transaction refiled'
+            : `Rule added; ${count} transactions refiled`,
+      failed: 'That could not be saved. Try again.',
+    },
     saveChanges: 'Save changes',
     page: {
       eyebrow: 'Settings',
@@ -126,6 +165,7 @@ export const settingsMessages = defineMessages(
       profile: 'Профил',
       business: 'Бизнес',
       people: 'Хора',
+      categories: 'Категории',
       plan: 'План',
       appearance: 'Външен вид',
       language: 'Език',
@@ -133,6 +173,43 @@ export const settingsMessages = defineMessages(
       deleteAccount: 'Изтриване на профила',
     },
     sectionsLabel: 'Раздели на настройките',
+    categories: {
+      description:
+        'Пазете по едно име за всяка категория и оставете правила да разпределят транзакциите според това, което споменават.',
+      viewOnly:
+        'Само собственикът или счетоводителят може да обединява категории или да променя правилата.',
+      similarTitle: 'Тези изглеждат като една и съща категория',
+      similarNone: 'Няма категории, които си приличат.',
+      mergeInto: (name: string) => `Обедини в „${name}“`,
+      merged: (count: number, name: string) =>
+        count === 1 ? `1 транзакция вече е в ${name}` : `${count} транзакции вече са в ${name}`,
+      rulesTitle: 'Правила',
+      rulesHint:
+        'Правилото разпределя всеки импорт, чието описание споменава текста му; печели най-дългият съвпадащ текст.',
+      rulesNone: 'Все още няма правила.',
+      rule: (text: string, category: string) => `„${text}“ → ${category}`,
+      ruleFor: { any: 'Приходи и разходи', INCOME: 'Приходи', EXPENSE: 'Разходи' },
+      ruleMatches: (count: number) =>
+        count === 1
+          ? '1 съвпадаща транзакция е в друга категория'
+          : `${count} съвпадащи транзакции са в друга категория`,
+      deleteRule: (text: string) => `Изтрий правилото „${text}“`,
+      contains: 'Когато описанието споменава',
+      containsPlaceholder: 'напр. meta ads',
+      type: 'За',
+      category: 'Постави в категория',
+      categoryPlaceholder: 'напр. Реклама',
+      applyToExisting: 'Премести и транзакциите, които съвпадат сега',
+      add: 'Добави правило',
+      adding: 'Добавяне…',
+      added: (count: number) =>
+        count === 0
+          ? 'Правилото е добавено'
+          : count === 1
+            ? 'Правилото е добавено; 1 транзакция е преместена'
+            : `Правилото е добавено; ${count} транзакции са преместени`,
+      failed: 'Не може да се запази. Опитайте отново.',
+    },
     saveChanges: 'Запази промените',
     page: {
       eyebrow: 'Настройки',

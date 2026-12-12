@@ -76,7 +76,12 @@ function Details({
           {typeLabel(t.type)}
           {t.transfer && <span className="text-muted"> · {m.transfer}</span>}
         </Row>
-        <Row label={m.category}>{t.category}</Row>
+        <Row label={m.category}>
+          {t.category}
+          {(t.categorySource === 'RULE' || t.categorySource === 'HISTORY') && (
+            <span className="text-muted"> · {m.categoryBy[t.categorySource]}</span>
+          )}
+        </Row>
         <Row label={m.source}>{sourceLabel(t.importSource)}</Row>
         {t.externalId && (
           <Row label={m.externalId}>

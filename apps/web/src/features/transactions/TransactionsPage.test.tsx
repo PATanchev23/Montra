@@ -330,6 +330,39 @@ describe('recording and changing transactions', () => {
     expect(within(row).getByText('−€95.00')).toBeInTheDocument();
   });
 
+  it('says when a rule or the shop’s history chose the category', async () => {
+    ledgerServer({
+      transactions: [
+        transaction({
+          id: 'r',
+          description: 'Meta ads',
+          category: 'Advertising',
+          categorySource: 'RULE',
+        }),
+        transaction({
+          id: 'h',
+          description: 'Lidl',
+          category: 'Groceries',
+          categorySource: 'HISTORY',
+        }),
+        transaction({ id: 'm', description: 'Rent', category: 'Rent' }),
+      ],
+    });
+    renderTransactions();
+    const u = user();
+    const categoryOf = async (name: RegExp) => {
+      await u.click(await screen.findByRole('row', { name }));
+      const sheet = await screen.findByRole('dialog', { name: 'Transaction details' });
+      const text = within(sheet).getByText('Category').nextElementSibling!.textContent;
+      await u.click(within(sheet).getByRole('button', { name: 'Close' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      return text;
+    };
+    expect(await categoryOf(/^Meta ads/)).toBe('Advertising · Filed by a rule');
+    expect(await categoryOf(/^Lidl/)).toBe('Groceries · Filed as before for this shop');
+    expect(await categoryOf(/^Rent/)).toBe('Rent');
+  });
+
   it('marks a transaction as money moved between own accounts', async () => {
     const api = ledgerServer({ transactions: history() });
     renderTransactions();

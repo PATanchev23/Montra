@@ -113,6 +113,11 @@ const EXACT: Record<string, string> = {
   'Only an expense can follow income.': 'Само разход може да следва приходите.',
   'Enter a share between 0% and 100%.': 'Въведете дял между 0% и 100%.',
   'Enter the amount a month.': 'Въведете сумата на месец.',
+  'Enter the text to look for.': 'Въведете текста, който да се търси.',
+  'Enter at least two characters to look for.': 'Въведете поне два знака за търсене.',
+  'A business can have at most 200 rules. Delete one first.':
+    'Един бизнес може да има най-много 200 правила. Първо изтрийте някое.',
+  'Rule not found.': 'Правилото не е намерено.',
 
   // Onboarding
   'Your business is already set up. Onboarding cannot be repeated.':

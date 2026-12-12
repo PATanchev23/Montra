@@ -96,6 +96,11 @@ const SERVER_MESSAGES = [
   'Only an expense can follow income.',
   'Enter a share between 0% and 100%.',
   'Enter the amount a month.',
+  // packages/shared and apps/api: category rules
+  'Enter the text to look for.',
+  'Enter at least two characters to look for.',
+  'A business can have at most 200 rules. Delete one first.',
+  'Rule not found.',
   // apps/api: onboarding and transactions
   'Your business is already set up. Onboarding cannot be repeated.',
   'Some required business details are still missing.',
