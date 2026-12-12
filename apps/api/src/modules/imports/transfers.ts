@@ -9,7 +9,9 @@ import type { TransactionType } from '@montra/shared';
  *   - from two different sources (two imports, or an import and a
  *     transaction entered by hand): one statement holding both is a refund;
  *   - each is the other's only match;
- *   - both are worded like a transfer (in the description or the category).
+ *   - both descriptions are worded like a transfer. Not the category: banks
+ *     file every bank transfer as "Transfers in/out", a customer's payment
+ *     and a supplier's bill alike.
  *
  * Anything less certain stays as it is; the owner can mark it by hand.
  */
@@ -32,8 +34,7 @@ export const TRANSFER_PAIR_DAYS = 2;
 const TRANSFER_WORDS =
   /\btransfer|\bsavings?\b|own account|between accounts|\bexchang|превод|спестов|собствен|обмяна|обмен/i;
 
-const looksLikeTransfer = (c: PairCandidate) =>
-  TRANSFER_WORDS.test(c.description) || TRANSFER_WORDS.test(c.category);
+const looksLikeTransfer = (c: PairCandidate) => TRANSFER_WORDS.test(c.description);
 
 const dayNumber = (date: string) => Date.parse(`${date}T00:00:00Z`) / 86_400_000;
 
@@ -48,14 +49,18 @@ const matches = (a: PairCandidate, b: PairCandidate) =>
   !sameSource(a, b);
 
 /**
- * The ids to mark as transfers: pairs with at least one side among `imported`,
+ * The pairs to mark as transfers, `[a, b]` each: with at least one side among `imported`,
  * matched against each other and the business's other transactions (`others`,
  * none of them already a transfer).
  */
-export function pairTransfers(imported: PairCandidate[], others: PairCandidate[]): string[] {
+export function pairTransfers(
+  imported: PairCandidate[],
+  others: PairCandidate[],
+): [string, string][] {
   const all = [...imported, ...others];
   const matchesOf = (a: PairCandidate) => all.filter((b) => matches(a, b));
   const ids = new Set<string>();
+  const pairs: [string, string][] = [];
   for (const a of imported) {
     if (ids.has(a.id) || !looksLikeTransfer(a)) continue;
     const found = matchesOf(a);
@@ -64,6 +69,7 @@ export function pairTransfers(imported: PairCandidate[], others: PairCandidate[]
     if (ids.has(b.id) || !looksLikeTransfer(b) || matchesOf(b).length !== 1) continue;
     ids.add(a.id);
     ids.add(b.id);
+    pairs.push([a.id, b.id]);
   }
-  return [...ids];
+  return pairs;
 }

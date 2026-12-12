@@ -210,6 +210,46 @@ describe('categories API', () => {
       expect((await call('DELETE', `/categories/rules/${rule.id}`)).statusCode).toBe(404);
     });
 
+    it('refiles and counts only what the rule would win on import', async () => {
+      await db.transaction.createMany({
+        data: ['Amazon Web Services invoice', 'Amazon order 113'].map((description) => ({
+          businessId: business.id,
+          type: 'EXPENSE' as const,
+          amountCents: 2_000,
+          description,
+          category: 'Card payments',
+          date: new Date('2026-11-04T00:00:00Z'),
+        })),
+      });
+      await call('POST', '/categories/rules', owner.token, {
+        contains: 'amazon web services',
+        category: 'Hosting',
+      });
+      const res = await call('POST', '/categories/rules', owner.token, {
+        contains: 'amazon',
+        category: 'Shopping',
+        applyToExisting: true,
+      });
+      expect(createCategoryRuleResponseSchema.parse(res.json()).updated).toBe(1);
+      expect(
+        await db.transaction.findMany({
+          where: { description: { startsWith: 'Amazon' } },
+          select: { description: true, category: true },
+          orderBy: { description: 'asc' },
+        }),
+      ).toEqual([
+        { description: 'Amazon order 113', category: 'Shopping' },
+        { description: 'Amazon Web Services invoice', category: 'Card payments' },
+      ]);
+      const list = categoryRuleListResponseSchema.parse(
+        (await call('GET', '/categories/rules')).json(),
+      );
+      expect(list.items.map((r) => [r.contains, r.matches])).toEqual([
+        ['amazon web services', 1],
+        ['amazon', 0],
+      ]);
+    });
+
     it('refuses rules from viewers, and renames them in a merge', async () => {
       expect((await call('POST', '/categories/rules', viewer.token, metaRule)).statusCode).toBe(
         403,

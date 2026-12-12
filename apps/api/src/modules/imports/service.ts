@@ -431,6 +431,22 @@ export async function removeImport(
 ): Promise<RemoveImportResponse> {
   return withImportLock(db, businessId, async (tx) => {
     const batch = await findBatch(tx, businessId, importId);
+    // A transfer paired with one of these loses its other side: it is income
+    // or an expense again, and may pair anew with the next import.
+    const pairs = await tx.transaction.findMany({
+      where: { businessId, importBatchId: batch.id, transferPairId: { not: null } },
+      select: { transferPairId: true },
+    });
+    if (pairs.length > 0) {
+      await tx.transaction.updateMany({
+        where: {
+          businessId,
+          transferPairId: { in: pairs.map((p) => p.transferPairId!) },
+          OR: [{ importBatchId: null }, { importBatchId: { not: batch.id } }],
+        },
+        data: { isTransfer: false, transferPairId: null },
+      });
+    }
     const { count } = await tx.transaction.deleteMany({
       where: { businessId, importBatchId: batch.id },
     });
@@ -486,11 +502,12 @@ async function markTransfers(tx: Tx, businessId: string, batchId: string) {
       select,
     })
   ).map(candidate);
-  const ids = pairTransfers(imported, others);
-  if (ids.length > 0) {
+  // Both sides share a key (the first's id), so removing one side's import
+  // can unmark the other.
+  for (const [a, b] of pairTransfers(imported, others)) {
     await tx.transaction.updateMany({
-      where: { businessId, id: { in: ids } },
-      data: { isTransfer: true },
+      where: { businessId, id: { in: [a, b] } },
+      data: { isTransfer: true, transferPairId: a },
     });
   }
 }

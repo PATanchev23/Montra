@@ -28,13 +28,13 @@ describe('pairTransfers', () => {
       category: 'Other',
       batchId: 'dsk',
     });
-    expect(pairTransfers([out], [into]).sort()).toEqual([out.id, into.id].sort());
+    expect(pairTransfers([out], [into])).toEqual([[out.id, into.id]]);
   });
 
   it('pairs with a transfer entered by hand', () => {
     const out = row({});
     const into = row({ type: 'INCOME', batchId: null, description: 'From my Revolut savings' });
-    expect(pairTransfers([out], [into])).toHaveLength(2);
+    expect(pairTransfers([out], [into])).toHaveLength(1);
   });
 
   it('leaves alone a refund in the same statement', () => {
@@ -70,5 +70,18 @@ describe('pairTransfers', () => {
       category: 'Sales',
     });
     expect(pairTransfers([out], [sale])).toEqual([]);
+  });
+
+  it('does not take a bank’s “Transfers in/out” category as wording', () => {
+    // Revolut files every bank transfer so: a customer's payment and a
+    // contractor's bill on consecutive statements are not one transfer.
+    const bill = row({ description: 'To Acme Hosting', category: 'Transfers out' });
+    const payment = row({
+      type: 'INCOME',
+      batchId: 'january',
+      description: 'Payment from Ivan Petrov',
+      category: 'Входящи преводи',
+    });
+    expect(pairTransfers([bill], [payment])).toEqual([]);
   });
 });

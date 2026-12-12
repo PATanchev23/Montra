@@ -327,6 +327,9 @@ model Transaction {
   /// Moved between the business's own accounts: it changes the balance but is
   /// neither income nor an expense, so totals, budgets and forecasts leave it out.
   isTransfer     Boolean         @default(false)
+  /// Shared by both sides of a transfer found on import, so taking one side's
+  /// import back out unmarks the other. Null when marked by hand.
+  transferPairId String?
   /// Who chose the category: typed by a person, read from the file, set by
   /// one of the business's rules, or taken from how its shop was filed before.
   categorySource CategorySource  @default(MANUAL)
@@ -357,6 +360,7 @@ model Transaction {
   @@index([businessId, type, date])
   @@index([businessId, category])
   @@index([importBatchId])
+  @@index([businessId, transferPairId])
 }
 
 // ── Budgets ──────────────────────────────────────────────────────────────

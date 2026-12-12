@@ -520,6 +520,34 @@ describe('imports API', () => {
       expect(rows).toEqual([{ isTransfer: true }, { isTransfer: true }]);
     });
 
+    it('unmarks the other side when an import of a transfer is taken back out', async () => {
+      const file = (...row: string[]) =>
+        [['Date', 'Type', 'Amount', 'Description', 'Category'], row]
+          .map((r) => r.join(','))
+          .join('\n');
+      const current = file('2026-10-01', 'Expense', '500.00', 'Transfer to savings', 'Other');
+      const savings = file('2026-10-02', 'Income', '500.00', 'Transfer from current', 'Other');
+      await confirmed((await uploaded(current, 'MONTRA_TEMPLATE', 'current.csv')).batch.id);
+      const wrong = await uploaded(savings, 'MONTRA_TEMPLATE', 'savings.csv');
+      await confirmed(wrong.batch.id);
+      const removed = await app.inject({
+        method: 'DELETE',
+        url: `${base()}/${wrong.batch.id}/transactions`,
+        headers: auth(owner.token),
+      });
+      expect(removed.statusCode, removed.body).toBe(200);
+      expect(await db.transaction.findMany({ select: { isTransfer: true } })).toEqual([
+        { isTransfer: false },
+      ]);
+
+      // Imported again, the pair is found again.
+      await confirmed((await uploaded(savings, 'MONTRA_TEMPLATE', 'savings.csv')).batch.id);
+      expect(await db.transaction.findMany({ select: { isTransfer: true } })).toEqual([
+        { isTransfer: true },
+        { isTransfer: true },
+      ]);
+    });
+
     it('imports the template from CSV and from Excel alike', async () => {
       const rows = [
         ['Date', 'Type', 'Amount', 'Description', 'Category', 'External ID'],
@@ -583,6 +611,42 @@ describe('imports API', () => {
       expect(office.transaction).toMatchObject({ category: 'Office', categorySource: 'HISTORY' });
       const others = entries.filter((e) => e !== office && e.transaction);
       expect(new Set(others.map((e) => e.transaction!.categorySource))).toEqual(new Set(['FILE']));
+    });
+
+    it('goes by who was paid, not by the words every bank payment starts with', async () => {
+      await db.transaction.createMany({
+        data: ['2026-08-03', '2026-09-03', '2026-10-03'].flatMap((date) =>
+          [
+            ['INCOME', 'Payment from Ivan Petrov', 'Consulting'],
+            ['EXPENSE', 'To John Smith', 'Contractors'],
+          ].map(([type, description, category]) => ({
+            businessId: business.id,
+            type: type as 'INCOME' | 'EXPENSE',
+            amountCents: 4_000,
+            description: description!,
+            category: category!,
+            date: new Date(`${date}T00:00:00Z`),
+          })),
+        ),
+      });
+      const statement = [
+        'Type,Product,Started Date,Completed Date,Description,Amount,Fee,Currency,State,Balance',
+        'TRANSFER,Current,2026-11-02 09:14:03,2026-11-02 09:14:05,Payment from Ivan Petrov,100.00,0.00,EUR,COMPLETED,100.00',
+        'TRANSFER,Current,2026-11-03 09:14:03,2026-11-03 09:14:05,Payment from Maria Ivanova,100.00,0.00,EUR,COMPLETED,200.00',
+        'TRANSFER,Current,2026-11-04 09:14:03,2026-11-04 09:14:05,To John Doe,-50.00,0.00,EUR,COMPLETED,150.00',
+      ].join('\n');
+      const res = await uploadRevolut(statement, 'account-statement.csv');
+      expect(res.statusCode, res.body).toBe(201);
+      expect(
+        detailOf(res).preview!.entries.map((e) => [
+          e.transaction!.description,
+          e.transaction!.categorySource,
+        ]),
+      ).toEqual([
+        ['Payment from Ivan Petrov', 'HISTORY'],
+        ['Payment from Maria Ivanova', 'FILE'],
+        ['To John Doe', 'FILE'],
+      ]);
     });
 
     it('previews a statement with no mapping, and imports it', async () => {
