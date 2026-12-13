@@ -317,10 +317,10 @@ export function plantReviewItems(history: DemoEntry[], today: string): Planted {
     history.filter((e) => e.description === 'Google Ads').at(-1)?.amountCents ?? 31_000;
 
   const review = {
-    duplicate: 'Office1 Superstore, packing tape and boxes',
+    duplicate: 'PackRight Supplies, packing tape and boxes',
     category: 'Google Ads invoice, filed by hand',
     unusual: 'ParcelPoint pallet freight',
-    noReceipt: 'Technopolis, laptop for the packing station',
+    noReceipt: 'CompuMax Electronics, laptop for the packing station',
   };
   const entry = (
     date: string,
@@ -344,7 +344,7 @@ export function plantReviewItems(history: DemoEntry[], today: string): Planted {
       entry(thisMonthDay(today, 3), 24_000, 'Meta Ads campaign boost', 'Advertising'),
       entry(thisMonthDay(today, 2), freight, review.unusual, 'Shipping'),
       entry(thisMonthDay(today, 1), 89_900, review.noReceipt, 'Equipment'),
-      entry(isoAddDays(today, 2), 48_000, 'Business insurance, DZI', 'Insurance'),
+      entry(isoAddDays(today, 2), 48_000, 'Business insurance premium', 'Insurance'),
     ],
   };
 }

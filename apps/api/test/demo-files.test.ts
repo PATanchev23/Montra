@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { resetDemoBooks } from '../prisma/seed/demo';
-import { techstoreStatementCsv } from '../prisma/seed/files';
+import { techstoreReceipts, techstoreStatementCsv } from '../prisma/seed/files';
 import { TECHSTORE } from '../prisma/seed/techstore';
 import { uploadImport } from '../src/modules/imports/service';
 import { fixtures, useTestDb } from './db';
@@ -47,6 +47,36 @@ describe('demo files', () => {
         'Meta Ads',
         'ParcelPoint courier invoice',
       ]);
+    },
+  );
+
+  it.each(['2026-12-14', '2027-03-01'])(
+    'gives receipts as PDFs: a new purchase, and the one To review asks for (%s)',
+    async (day) => {
+      const now = at(day);
+      await resetDemoBooks(db, { now });
+      const business = await db.business.findUniqueOrThrow({ where: { slug: TECHSTORE.slug } });
+      const laptop = await db.transaction.findFirstOrThrow({
+        where: { businessId: business.id, category: 'Equipment' },
+      });
+      // Fictional shops: no real chain's receipt is imitated.
+      expect(laptop.description).not.toMatch(/Technopolis|Office1|DZI/);
+
+      const receipts = await techstoreReceipts(db, now);
+      const text = (pdf: Buffer) => pdf.toString('latin1');
+      for (const pdf of Object.values(receipts)) {
+        expect(text(pdf).startsWith('%PDF-')).toBe(true);
+        expect(text(pdf).trimEnd().endsWith('%%EOF')).toBe(true);
+      }
+
+      const bg = (iso: string) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}`;
+      expect(text(receipts.newPurchase)).toContain(bg(day));
+      expect(text(receipts.newPurchase)).toMatch(/TOTAL EUR \d+\.\d\d/);
+
+      const laptopDay = laptop.date.toISOString().slice(0, 10);
+      expect(text(receipts.laptop)).toContain(laptop.description.split(',')[0]!);
+      expect(text(receipts.laptop)).toContain(bg(laptopDay));
+      expect(text(receipts.laptop)).toContain('TOTAL EUR 899.00');
     },
   );
 });

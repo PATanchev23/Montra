@@ -8,7 +8,7 @@ import { loadEnv } from '../../src/config/env';
 import { createDb } from '../../src/db';
 import { loadSeedConfig } from './config';
 import { resetDemoBooks } from './demo';
-import { techstoreStatementCsv } from './files';
+import { techstoreReceipts, techstoreStatementCsv } from './files';
 
 /** Where the files the talk uploads go: demo-files/ at the repository's root (git-ignored). */
 const FILES_DIR = fileURLToPath(new URL('../../../../demo-files/', import.meta.url));
@@ -42,7 +42,12 @@ async function main() {
     mkdirSync(FILES_DIR, { recursive: true });
     writeFileSync(`${FILES_DIR}techstore-statement.csv`, await techstoreStatementCsv(db), 'utf8');
     console.log(`Files to upload, dated ${summary.today}: ${FILES_DIR}`);
-    console.log('  techstore-statement.csv  (8 movements, 2 already in the books)');
+    const receipts = await techstoreReceipts(db);
+    writeFileSync(`${FILES_DIR}receipt-new-purchase.pdf`, receipts.newPurchase);
+    writeFileSync(`${FILES_DIR}receipt-laptop.pdf`, receipts.laptop);
+    console.log('  techstore-statement.csv   Import: 8 movements, 2 already in the books');
+    console.log('  receipt-new-purchase.pdf  New transaction, Add from a receipt');
+    console.log('  receipt-laptop.pdf        To review, the laptop with no receipt: Add receipt');
     if (!summary.accountantLinked) {
       console.log(
         '  No accountant linked: set DEMO_ACCOUNTANT_EMAIL/PASSWORD and run npm run db:seed first',
