@@ -92,6 +92,19 @@ export const common = defineMessages(
         payoutLate: (provider: string) => `${provider} payout is late`,
         payoutLateBody: (amount: string, last: string) =>
           `Usually about ${amount}; the last came ${last}`,
+        vatNear: (percent: string) => `You’ve used ${percent}% of the VAT threshold`,
+        vatNearBody: (counted: string, threshold: string) => `${counted} of ${threshold} this year`,
+        vatForecast: (day: string) => `You may pass the VAT threshold on ${day}`,
+        vatForecastBody: 'At this pace. Talk to your accountant about registering.',
+        vatMaybe: 'You may already be over the VAT threshold',
+        vatMaybeBody: (day: string) => `Your books run to ${day}. Import your latest statement.`,
+        vatCrossed: (day: string) => `You passed the VAT threshold on ${day}`,
+        vatCrossedBefore: 'You passed the VAT threshold',
+        vatDue: (day: string) => `Registration is due by ${day}.`,
+        vatOverdue: (day: string) =>
+          `The registration deadline was ${day}. Contact your accountant now.`,
+        vatBeforeRecords: 'Before your records start. Contact your accountant now.',
+        thisYear: 'This year',
       },
       activity: {
         joined: (name: string) => `${name} joined the business`,
@@ -251,6 +264,22 @@ export const common = defineMessages(
         payoutLate: (provider: string) => `Преводът от ${provider} закъснява`,
         payoutLateBody: (amount: string, last: string) =>
           `Обикновено около ${amount}; последният дойде ${last}`,
+        vatNear: (percent: string) => `Използвахте ${percent}% от прага за регистрация по ДДС`,
+        vatNearBody: (counted: string, threshold: string) =>
+          `${counted} от ${threshold} тази година`,
+        vatForecast: (day: string) => `Може да надхвърлите прага по ДДС на ${day}`,
+        vatForecastBody: 'При това темпо. Говорете със счетоводителя си за регистрация.',
+        vatMaybe: 'Може вече да сте над прага по ДДС',
+        vatMaybeBody: (day: string) =>
+          `Данните ви са до ${day}. Импортирайте последното си извлечение.`,
+        vatCrossed: (day: string) => `Надхвърлихте прага по ДДС на ${day}`,
+        vatCrossedBefore: 'Надхвърлихте прага по ДДС',
+        vatDue: (day: string) => `Регистрацията е до ${day}.`,
+        vatOverdue: (day: string) =>
+          `Срокът за регистрация беше ${day}. Свържете се със счетоводителя си веднага.`,
+        vatBeforeRecords:
+          'Преди началото на данните ви в Montra. Свържете се със счетоводителя си веднага.',
+        thisYear: 'Тази година',
       },
       activity: {
         joined: (name: string) => `${name} се присъедини към бизнеса`,

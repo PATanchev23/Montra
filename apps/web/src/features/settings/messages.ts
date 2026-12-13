@@ -142,6 +142,10 @@ export const settingsMessages = defineMessages(
         title: 'Low balance warnings',
         body: 'When the projected balance drops below your safety buffer.',
       },
+      vatThreshold: {
+        title: 'VAT threshold',
+        body: 'When this year’s sales reach 70% and 90% of the VAT registration threshold, and when they may pass it.',
+      },
       teamActivity: {
         title: 'Team activity',
         body: 'When someone else joins the business, imports a file, or adds or edits transactions.',
@@ -307,6 +311,10 @@ export const settingsMessages = defineMessages(
       lowBalance: {
         title: 'Предупреждения за нисък баланс',
         body: 'Когато прогнозният баланс падне под предпазния ви резерв.',
+      },
+      vatThreshold: {
+        title: 'Праг по ДДС',
+        body: 'Когато продажбите тази година достигнат 70% и 90% от прага за регистрация по ДДС и когато може да го надхвърлят.',
       },
       teamActivity: {
         title: 'Действия на екипа',

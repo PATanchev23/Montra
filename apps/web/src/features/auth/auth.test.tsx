@@ -422,6 +422,85 @@ describe('registration form', () => {
     expect(rows.at(-1)).toHaveTextContent('Nothing needs attention');
   });
 
+  it("shows each client's VAT standing", async () => {
+    const firm = profile().memberships[0]!;
+    const named = (id: string, name: string) => ({
+      role: 'ACCOUNTANT' as const,
+      business: { ...firm.business, id, slug: id, name },
+    });
+    const near = named('biz-near', 'Near Shop');
+    const over = named('biz-over', 'Over Shop');
+    const done = named('biz-done', 'Registered Shop');
+    const soon = named('biz-soon', 'Fast Shop');
+    const me = profile({
+      user: {
+        id: 'user-3',
+        email: 'anna@books.example',
+        name: 'Anna Ivanova',
+        accountType: 'ACCOUNTANT',
+        emailVerified: true,
+        weeklySummary: false,
+      },
+      memberships: [near, over, done, soon],
+    });
+    const client = (
+      membership: typeof near,
+      vat: {
+        registered: boolean;
+        level: string | null;
+        percent: number | null;
+        deadlineDate: string | null;
+        forecastDate?: string;
+      },
+    ) => ({
+      business: membership.business,
+      role: 'ACCOUNTANT',
+      balanceCents: 100_000,
+      monthIncomeCents: 0,
+      monthExpenseCents: 0,
+      transactionCount: 5,
+      lastActivity: null,
+      alerts: { lowBalance: null, overBudget: 0, vat: { forecastDate: null, ...vat } },
+    });
+    mockApi({
+      [REFRESH]: () => jsonResponse(authBody(me)),
+      [ME]: () => jsonResponse(me),
+      [INVITATIONS]: () => jsonResponse({ invitations: [] }),
+      [CLIENTS]: () =>
+        jsonResponse({
+          clients: [
+            client(near, { registered: false, level: '90', percent: 92, deadlineDate: null }),
+            client(soon, {
+              registered: false,
+              level: 'forecast',
+              percent: 45,
+              deadlineDate: null,
+              forecastDate: '2026-12-14',
+            }),
+            client(over, {
+              registered: false,
+              level: 'crossed',
+              percent: 104,
+              deadlineDate: '2026-11-10',
+            }),
+            client(done, { registered: true, level: null, percent: null, deadlineDate: null }),
+          ],
+        }),
+    });
+    renderApp('/clients');
+
+    expect(await screen.findByText('1 client needs attention')).toBeInTheDocument();
+    const rows = within(screen.getByRole('region', { name: 'Your clients' })).getAllByRole(
+      'listitem',
+    );
+    const row = (name: string) => rows.find((r) => r.textContent?.includes(name))!;
+    expect(rows[0]).toHaveTextContent('Over Shop');
+    expect(row('Over Shop')).toHaveTextContent('VAT: register by 10 Nov');
+    expect(row('Near Shop')).toHaveTextContent('92% of VAT threshold');
+    expect(row('Registered Shop')).toHaveTextContent('VAT registered');
+    expect(row('Fast Shop')).toHaveTextContent('VAT: may cross 14 Dec');
+  });
+
   it('lists what to check in each client’s books, and fixes it where it stands', async () => {
     const firm = profile().memberships[0]!;
     const shop = { ...firm, role: 'ACCOUNTANT' as const };

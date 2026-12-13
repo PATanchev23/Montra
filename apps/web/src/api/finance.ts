@@ -10,11 +10,13 @@ import {
   reportResponseSchema,
   scenarioPresetsResponseSchema,
   simulationResponseSchema,
+  vatSettingsSchema,
   type BudgetGoal,
   type CashSettingsRequest,
   type ScenarioRule,
   type UpdateBudgetsRequest,
   type UpdateForecastMethodRequest,
+  type VatSettingsRequest,
 } from '@montra/shared';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as sample from '../demo/api';
@@ -77,6 +79,20 @@ export function useUpdateCashSettings(businessId: string) {
         method: 'PUT',
         body,
         schema: cashSettingsSchema,
+      }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: financeKeys.all(businessId) }),
+  });
+}
+
+/** Registered for VAT, sales before Montra, and which income counts toward the threshold. */
+export function useUpdateVatSettings(businessId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: VatSettingsRequest) =>
+      authorizedRequest(`${base(businessId)}/vat-settings`, {
+        method: 'PUT',
+        body,
+        schema: vatSettingsSchema,
       }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: financeKeys.all(businessId) }),
   });

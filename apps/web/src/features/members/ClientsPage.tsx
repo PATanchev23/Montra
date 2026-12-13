@@ -21,8 +21,39 @@ import { monthLabel, thisMonth } from './month';
 
 type M = Translation<(typeof memberMessages)['en']>;
 
+/** Past (or maybe past) the VAT threshold and not registered: something to act on. */
+const vatOver = (c: ClientOverview) =>
+  c.alerts.vat?.level === 'crossed' || c.alerts.vat?.level === 'maybe-crossed';
+
 /** How many things about a client need looking at. */
-const attention = (c: ClientOverview) => (c.alerts.lowBalance ? 1 : 0) + c.alerts.overBudget;
+const attention = (c: ClientOverview) =>
+  (c.alerts.lowBalance ? 1 : 0) + c.alerts.overBudget + (vatOver(c) ? 1 : 0);
+
+/** A client's VAT standing as a badge, or nothing below 70% of the threshold. */
+function vatBadge(vat: ClientOverview['alerts']['vat'], m: M['clients']) {
+  if (!vat) return null;
+  if (vat.registered) return { tone: 'neutral' as const, text: m.vatRegistered };
+  switch (vat.level) {
+    case 'crossed':
+      return {
+        tone: 'negative' as const,
+        text: vat.deadlineDate
+          ? m.vatRegisterBy(formatDate(vat.deadlineDate, 'd MMM'))
+          : m.vatPassed,
+      };
+    case 'maybe-crossed':
+      return { tone: 'negative' as const, text: m.vatMaybe };
+    case 'forecast':
+      return vat.forecastDate
+        ? { tone: 'warning' as const, text: m.vatMayCross(formatDate(vat.forecastDate, 'd MMM')) }
+        : { tone: 'warning' as const, text: m.vatShare(vat.percent ?? 0) };
+    case '70':
+    case '90':
+      return { tone: 'warning' as const, text: m.vatShare(vat.percent ?? 0) };
+    default:
+      return null;
+  }
+}
 
 /**
  * One client at a glance: its cash today, this month so far, the last
@@ -47,6 +78,7 @@ function ClientRow({
   const last = overview?.lastActivity;
   const low = overview?.alerts.lowBalance;
   const over = overview?.alerts.overBudget ?? 0;
+  const vat = overview ? vatBadge(overview.alerts.vat, m) : null;
   return (
     <li className="flex flex-col gap-3 py-4 sm:flex-row sm:items-start sm:justify-between">
       <div className="min-w-0 flex-1">
@@ -81,7 +113,7 @@ function ClientRow({
                   )
                 : m.noTransactions}
             </p>
-            {low || over > 0 ? (
+            {low || over > 0 || vat ? (
               <ul className="mt-2 flex flex-wrap gap-1.5">
                 {low && (
                   <li>
@@ -94,6 +126,11 @@ function ClientRow({
                 {over > 0 && (
                   <li>
                     <Badge tone="warning">{m.overBudget(over)}</Badge>
+                  </li>
+                )}
+                {vat && (
+                  <li>
+                    <Badge tone={vat.tone}>{vat.text}</Badge>
                   </li>
                 )}
               </ul>

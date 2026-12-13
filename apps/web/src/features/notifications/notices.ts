@@ -5,6 +5,7 @@ import { useMessages } from '../../i18n';
 import { common } from '../../i18n/common';
 import { formatDate, money, relativeDay } from '../../lib/format';
 import { useUiStore, type NotificationPrefs } from '../../stores/ui';
+import { vatTone } from '../cashflow/vatTone';
 import { memberMessages } from '../members/messages';
 import { useCurrentMembership } from '../auth/currentUser';
 
@@ -40,9 +41,8 @@ export function useNotices(): { notices: Notice[]; loading: boolean; failed: boo
   if (!data) return { notices: [], loading: isPending && !isError, failed: isError };
   const today = parseISO(data.today);
   const fmt = (cents: number) => money(cents, { decimals: 0, currency: business.currency });
-  // VAT warnings get their words in the next change; until then they are not shown.
-  const shown = data.alerts.filter((alert) => alert.kind !== 'vat-threshold');
-  const notices = shown.map((alert): Notice => {
+  const day = (iso: string) => formatDate(iso, 'd MMM');
+  const notices = data.alerts.map((alert): Notice => {
     switch (alert.kind) {
       case 'due-soon':
         return {
@@ -85,6 +85,38 @@ export function useNotices(): { notices: Notice[]; loading: boolean; failed: boo
           tone: 'warning',
           to: '/cash-flow#payouts',
         };
+      case 'vat-threshold': {
+        const date = alert.crossedDate ?? alert.forecastDate;
+        const words =
+          alert.level === 'crossed'
+            ? {
+                title: alert.crossedDate
+                  ? m.vatCrossed(day(alert.crossedDate))
+                  : m.vatCrossedBefore,
+                body:
+                  alert.deadlineDate === null
+                    ? m.vatBeforeRecords
+                    : alert.deadlineDate < data.today
+                      ? m.vatOverdue(day(alert.deadlineDate))
+                      : m.vatDue(day(alert.deadlineDate)),
+              }
+            : alert.level === 'maybe-crossed'
+              ? { title: m.vatMaybe, body: m.vatMaybeBody(day(alert.asOf)) }
+              : alert.level === 'forecast'
+                ? { title: m.vatForecast(day(alert.forecastDate!)), body: m.vatForecastBody }
+                : {
+                    title: m.vatNear(alert.level),
+                    body: m.vatNearBody(fmt(alert.countedCents), fmt(alert.thresholdCents)),
+                  };
+        return {
+          id: `vat:${alert.year}:${alert.level}:${date ?? ''}`,
+          pref: 'vatThreshold',
+          ...words,
+          time: date ? relativeDay(date, today, 'd MMM') : m.thisYear,
+          tone: vatTone(alert.level) === 'negative' ? 'negative' : 'warning',
+          to: '/cash-flow#vat',
+        };
+      }
     }
   });
   return { notices, loading: false, failed: false };

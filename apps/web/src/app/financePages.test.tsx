@@ -921,6 +921,41 @@ describe('the top bar', () => {
     expect(screen.queryByText('Stripe payout is late')).not.toBeInTheDocument();
   });
 
+  it('rings the bell when the VAT threshold is close, whatever its desktop switch', async () => {
+    ledgerServer({
+      transactions: [
+        transaction({
+          id: 'big',
+          type: 'INCOME',
+          amountCents: 4_704_000,
+          description: 'Order big',
+          category: 'Sales',
+          date: '2026-02-01',
+        }),
+        transaction({ id: 'fee', amountCents: 1_000, description: 'Bank fee', date: FAKE_TODAY }),
+      ],
+    });
+    const view = renderTransactions('/transactions', topBar);
+    const u = userEvent.setup();
+
+    await u.click(await screen.findByRole('button', { name: 'Notifications' }));
+    expect(await screen.findByText('You’ve used 90% of the VAT threshold')).toBeInTheDocument();
+    expect(screen.getByText('€47,040 of €51,130 this year')).toBeInTheDocument();
+    await u.click(screen.getByText('You’ve used 90% of the VAT threshold'));
+    await waitFor(() => expect(view.state.location.pathname).toBe('/cash-flow'));
+    expect(view.state.location.hash).toBe('#vat');
+
+    const { notifications } = useUiStore.getState();
+    // Like every alert switch, it governs desktop pop-ups; the bell keeps the warning.
+    useUiStore.setState({ notifications: { ...notifications, vatThreshold: false } });
+    try {
+      await u.click(screen.getByRole('button', { name: 'Notifications' }));
+      expect(await screen.findByText('You’ve used 90% of the VAT threshold')).toBeInTheDocument();
+    } finally {
+      useUiStore.setState({ notifications });
+    }
+  });
+
   it('tells what the other people did this week, unless switched off', async () => {
     ledgerServer({
       activity: [
@@ -1097,5 +1132,162 @@ describe('cash flow for a business with no transactions', () => {
 
     await screen.findByText('No upcoming payments yet');
     expect(screen.queryByText('−€0')).not.toBeInTheDocument();
+  });
+});
+
+describe('VAT threshold', () => {
+  const sale = (id: string, date: string, amountCents: number, category = 'Sales') =>
+    transaction({ id, type: 'INCOME', amountCents, description: `Order ${id}`, category, date });
+  const fee = transaction({
+    id: 'fee',
+    type: 'EXPENSE',
+    amountCents: 1_000,
+    description: 'Bank fee',
+    category: 'Fees',
+    date: FAKE_TODAY,
+  });
+  const panel = () => screen.findByRole('region', { name: 'VAT registration threshold · 2026' });
+
+  it("shows how much of the VAT threshold is used, and from which day's transactions", async () => {
+    ledgerServer({ transactions: [sale('a', '2026-02-01', 4_000_000), fee] });
+    renderTransactions('/cash-flow');
+    const vat = await panel();
+    expect(vat).toHaveTextContent('€40,000 of €51,130');
+    expect(vat).toHaveTextContent('78%');
+    expect(vat).toHaveTextContent('From transactions up to 9 Nov · €11,130 left');
+    expect(vat).toHaveTextContent('Counted: all income');
+  });
+
+  it('says when the pace of sales will cross the VAT threshold', async () => {
+    ledgerServer({ transactions: [...shop(), sale('big', '2026-03-01', 3_500_000)] });
+    renderTransactions('/cash-flow');
+    expect(await panel()).toHaveTextContent(
+      /At this pace you’ll cross it around \d+ Dec\. Talk to your accountant before then\./,
+    );
+  });
+
+  it('says when the threshold was crossed and by when to register', async () => {
+    ledgerServer({
+      transactions: [
+        sale('a', '2026-02-01', 2_000_000),
+        sale('b', '2026-05-01', 2_000_000),
+        sale('c', '2026-11-03', 2_000_000),
+        fee,
+      ],
+    });
+    renderTransactions('/cash-flow');
+    expect(await panel()).toHaveTextContent(
+      'Crossed on 3 Nov. Registration is due within 7 days, by 10 Nov.',
+    );
+  });
+
+  it('asks for sales before Montra when the records start after New Year', async () => {
+    ledgerServer({ transactions: [sale('a', '2026-06-01', 1_000_000), fee] });
+    renderTransactions('/cash-flow');
+    const u = userEvent.setup();
+    const vat = await panel();
+    expect(vat).toHaveTextContent(
+      'Your records start on 1 Jun, so earlier sales this year aren’t counted.',
+    );
+
+    await u.click(within(vat).getByRole('button', { name: 'Add them' }));
+    await u.type(
+      await screen.findByLabelText('Sales in 2026 before your Montra records (EUR)'),
+      '1000',
+    );
+    await u.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(vat).toHaveTextContent('€11,000 of €51,130'));
+    expect(vat).not.toHaveTextContent('Your records start on');
+  });
+
+  it('keeps the sales before Montra through a spell as registered', async () => {
+    ledgerServer({
+      transactions: [sale('a', '2026-06-01', 1_000_000), fee],
+      vat: { registered: true, opening: { year: 2026, cents: 1_200_000 } },
+    });
+    renderTransactions('/cash-flow');
+    const u = userEvent.setup();
+    await u.click(await screen.findByRole('button', { name: 'Change' }));
+    await u.click(await screen.findByRole('switch', { name: 'Registered for VAT' }));
+    await u.click(screen.getByRole('button', { name: 'Save' }));
+
+    const vat = await panel();
+    expect(vat).toHaveTextContent('€22,000 of €51,130');
+    expect(vat).not.toHaveTextContent('Your records start on');
+  });
+
+  it('shows and keeps an opening figure of 0', async () => {
+    ledgerServer({
+      transactions: [sale('a', '2026-06-01', 1_000_000), fee],
+      vat: { opening: { year: 2026, cents: 0 } },
+    });
+    renderTransactions('/cash-flow');
+    const u = userEvent.setup();
+    const vat = await panel();
+    expect(vat).not.toHaveTextContent('Your records start on');
+
+    await u.click(within(vat).getByRole('button', { name: 'Change' }));
+    expect(
+      await screen.findByLabelText('Sales in 2026 before your Montra records (EUR)'),
+    ).toHaveValue('0');
+    await u.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(vat).not.toHaveTextContent('Your records start on');
+  });
+
+  it('leaves a category out of the VAT total', async () => {
+    ledgerServer({
+      transactions: [
+        sale('a', '2026-02-01', 1_000_000),
+        sale('b', '2026-03-01', 200_000, 'Wholesale'),
+        fee,
+      ],
+    });
+    renderTransactions('/cash-flow');
+    const u = userEvent.setup();
+    const vat = await panel();
+    expect(vat).toHaveTextContent('€12,000 of €51,130');
+
+    await u.click(within(vat).getByRole('button', { name: 'Change' }));
+    await u.click(await screen.findByRole('checkbox', { name: /^Sales/ }));
+    await u.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(vat).toHaveTextContent('€2,000 of €51,130'));
+    expect(vat).toHaveTextContent('Counted: all income except Sales');
+  });
+
+  it('turns the tracker off for a business registered for VAT', async () => {
+    ledgerServer({ transactions: [sale('a', '2026-02-01', 1_000_000), fee] });
+    renderTransactions('/cash-flow');
+    const u = userEvent.setup();
+    await u.click(within(await panel()).getByRole('button', { name: 'Change' }));
+    await u.click(await screen.findByRole('switch', { name: 'Registered for VAT' }));
+    await u.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(
+      await screen.findByText('Registered for VAT, so the threshold tracker is off'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/of €51,130/)).not.toBeInTheDocument();
+  });
+
+  it('lets a viewer see the VAT settings but not change them', async () => {
+    ledgerServer({ role: 'VIEWER', transactions: [sale('a', '2026-02-01', 1_000_000), fee] });
+    renderTransactions('/cash-flow');
+    const u = userEvent.setup();
+    await u.click(within(await panel()).getByRole('button', { name: 'Change' }));
+    expect(await screen.findByRole('switch', { name: 'Registered for VAT' })).toBeDisabled();
+    expect(screen.getByRole('checkbox', { name: /^Sales/ })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
+    expect(
+      screen.getByText('Only the owner or the accountant can change these settings.'),
+    ).toBeInTheDocument();
+  });
+
+  it('hides the panel for a business not in euro', async () => {
+    ledgerServer({ currency: 'USD', transactions: [sale('a', '2026-02-01', 1_000_000), fee] });
+    renderTransactions('/cash-flow');
+    await screen.findByRole('region', { name: 'Next 30 days' });
+    expect(screen.queryByText(/VAT registration threshold/)).not.toBeInTheDocument();
   });
 });

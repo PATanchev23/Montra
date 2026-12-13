@@ -220,6 +220,8 @@ export const cashFlowResponseSchema = z.object({
   payouts: z.array(payoutSeriesSchema),
   /** Registered for VAT: the threshold tracker is off. */
   vatRegistered: z.boolean(),
+  /** The saved sales from before the records, whatever the tracker shows, so editing settings keeps it. */
+  vatOpening: vatOpeningSchema.nullable(),
   /** The VAT registration threshold; null when registered, not in euro, or without transactions. */
   vat: vatThresholdSchema.nullable(),
 });

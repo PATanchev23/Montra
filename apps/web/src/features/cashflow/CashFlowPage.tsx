@@ -33,6 +33,8 @@ import { axisFormatter } from '../dashboard/axis';
 import { TypeIcon } from '../transactions/TypeIcon';
 import { CashSettingsDialog } from './CashSettingsDialog';
 import { ForecastMethodsDialog } from './ForecastMethodsDialog';
+import { VatPanel } from './VatPanel';
+import { VatSettingsDialog } from './VatSettingsDialog';
 import { cashFlowMessages } from './messages';
 
 /** Set for a business with no transactions: the page shows its layout empty, at zero. */
@@ -61,8 +63,11 @@ export function CashFlowPage() {
   const { data, isError, refetch } = useCashFlow(business.id);
   const [editing, setEditing] = useState(false);
   const [methodsOpen, setMethodsOpen] = useState(false);
+  const [vatOpen, setVatOpen] = useState(false);
   const settingsMounted = useStayMounted(editing);
   const settingsKey = useOpenCount(editing);
+  const vatMounted = useStayMounted(vatOpen);
+  const vatKey = useOpenCount(vatOpen);
   const canEdit = canEditBooks(role);
   const noData = data?.transactionCount === 0;
   const empty: Empty = { noData, canEdit };
@@ -114,6 +119,7 @@ export function CashFlowPage() {
             </div>
           </div>
           {data && <PayoutsPanel data={data} />}
+          {data && <VatPanel data={data} onChange={() => setVatOpen(true)} />}
           <UpcomingTable data={data} />
         </>
       )}
@@ -124,6 +130,17 @@ export function CashFlowPage() {
         canEdit={canEdit}
         onOpenChange={setMethodsOpen}
       />
+
+      {vatMounted && data && (
+        <VatSettingsDialog
+          key={vatKey}
+          open={vatOpen}
+          businessId={business.id}
+          data={data}
+          canEdit={canEdit}
+          onOpenChange={setVatOpen}
+        />
+      )}
 
       {settingsMounted && data && (
         <CashSettingsDialog

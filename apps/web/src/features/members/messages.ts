@@ -101,6 +101,12 @@ export const memberMessages = defineMessages(
       lowBalance: (amount: string, date: string) => `Balance falls to ${amount} on ${date}`,
       overBudget: (n: number) =>
         n === 1 ? '1 budget over its limit' : `${n} budgets over their limits`,
+      vatShare: (percent: number) => `${percent}% of VAT threshold`,
+      vatRegisterBy: (date: string) => `VAT: register by ${date}`,
+      vatMayCross: (date: string) => `VAT: may cross ${date}`,
+      vatPassed: 'VAT: threshold passed',
+      vatMaybe: 'VAT: may be over the threshold',
+      vatRegistered: 'VAT registered',
       allClear: 'Nothing needs attention',
       needsAttention: (n: number) =>
         n === 1 ? '1 client needs attention' : `${n} clients need attention`,
@@ -299,6 +305,12 @@ export const memberMessages = defineMessages(
       lowBalance: (amount: string, date: string) => `Салдото пада до ${amount} на ${date}`,
       overBudget: (n: number) =>
         n === 1 ? '1 бюджет е надхвърлен' : `${n} бюджета са надхвърлени`,
+      vatShare: (percent: number) => `${percent}% от прага по ДДС`,
+      vatRegisterBy: (date: string) => `ДДС: регистрация до ${date}`,
+      vatMayCross: (date: string) => `ДДС: може да надхвърли прага на ${date}`,
+      vatPassed: 'ДДС: прагът е надхвърлен',
+      vatMaybe: 'ДДС: може да е над прага',
+      vatRegistered: 'Регистрирани по ДДС',
       allClear: 'Нищо не изисква внимание',
       needsAttention: (n: number) =>
         n === 1 ? '1 клиент изисква внимание' : `${n} клиента изискват внимание`,

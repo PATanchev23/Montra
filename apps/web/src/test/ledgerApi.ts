@@ -8,6 +8,10 @@ import {
   buildCashFlow,
   buildForecastMethods,
   buildReport,
+  buildVatThreshold,
+  isDefaultCounted,
+  vatSettingsRequestSchema,
+  type VatSettings,
   cashSettingsRequestSchema,
   createCategoryRuleRequestSchema,
   mergeCategoriesRequestSchema,
@@ -106,6 +110,8 @@ export interface LedgerOptions {
   onMapping?: (detail: ImportDetail, mapping: ColumnMapping) => ImportDetail;
   /** The bank balance and warning level, as the owner saved them. */
   cashSettings?: CashSettings;
+  /** VAT settings as saved (not registered, no opening figure, no choices by default). */
+  vat?: Partial<Omit<VatSettings, 'currency'>>;
   budgets?: BudgetLimit[];
   /** What the business sells, as answered in onboarding. */
   industry?: string | null;
@@ -155,6 +161,14 @@ export function ledgerServer(options: LedgerOptions = {}) {
     budgets: [...(options.budgets ?? [])],
     /** Forecast methods set through PUT /forecast-methods. */
     methods: [] as CategoryMethod[],
+    /** VAT settings, as PUT /vat-settings saves them. */
+    vat: {
+      registered: false,
+      opening: null,
+      categories: [],
+      ...options.vat,
+      currency,
+    } as VatSettings,
     /** Category rules, oldest first. */
     rules: [] as Omit<CategoryRule, 'matches'>[],
     /** Receipts sent, by id. */
@@ -491,7 +505,13 @@ export function ledgerServer(options: LedgerOptions = {}) {
       'GET',
       new RegExp(`^${BASE}/cash-flow$`),
       () =>
-        jsonResponse({ currency, ...buildCashFlow(ledger()), vatRegistered: false, vat: null }),
+        jsonResponse({
+          currency,
+          ...buildCashFlow(ledger()),
+          vatRegistered: state.vat.registered,
+          vatOpening: state.vat.opening,
+          vat: buildVatThreshold(ledger(), state.vat),
+        }),
     ],
     [
       'GET',
@@ -551,6 +571,30 @@ export function ledgerServer(options: LedgerOptions = {}) {
           lowBalanceThresholdCents: body.data.lowBalanceThresholdCents,
         };
         return jsonResponse(state.cashSettings);
+      },
+    ],
+    [
+      'PUT',
+      new RegExp(`^${BASE}/vat-settings$`),
+      (_url, init) => {
+        if (!canWrite()) return forbidden();
+        const body = vatSettingsRequestSchema.safeParse(bodyOf(init));
+        if (!body.success) return invalid();
+        // As the API: a choice is kept only when it differs from the suggestion.
+        const choices = new Map(state.vat.categories.map((c) => [categoryKey(c.category), c]));
+        for (const c of body.data.categories) {
+          const category = c.category.trim();
+          if (c.counted === isDefaultCounted(category)) choices.delete(categoryKey(category));
+          else choices.set(categoryKey(category), { category, counted: c.counted });
+        }
+        state.vat = {
+          ...state.vat,
+          registered: body.data.registered,
+          opening: body.data.opening,
+          categories: [...choices.values()],
+        };
+        const { currency: _c, ...saved } = state.vat;
+        return jsonResponse(saved);
       },
     ],
     [
@@ -616,7 +660,11 @@ export function ledgerServer(options: LedgerOptions = {}) {
     [
       'GET',
       new RegExp(`^${BASE}/alerts$`),
-      () => jsonResponse({ today: FAKE_TODAY, alerts: buildAlerts(ledger(), state.budgets) }),
+      () =>
+        jsonResponse({
+          today: FAKE_TODAY,
+          alerts: buildAlerts(ledger(), state.budgets, buildVatThreshold(ledger(), state.vat)),
+        }),
     ],
     ['GET', new RegExp(`^${BASE}/activity$`), () => jsonResponse({ activity: state.activity })],
     [

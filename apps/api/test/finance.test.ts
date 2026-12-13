@@ -616,6 +616,14 @@ describe('finance API', () => {
       );
       const flow = await ok(await call('GET', '/cash-flow'), cashFlowResponseSchema);
       expect(flow.vat).toMatchObject({ openingCents: 123_400, countedCents: 223_400 });
+      // Sent whatever the tracker shows, so the settings dialog can keep it while registered.
+      expect(flow.vatOpening).toEqual({ year, cents: 123_400 });
+      await call('PUT', '/vat-settings', owner.token, {
+        ...vatBody({ opening: { year, cents: 123_400 } }),
+        registered: true,
+      });
+      const registered = await ok(await call('GET', '/cash-flow'), cashFlowResponseSchema);
+      expect(registered).toMatchObject({ vat: null, vatOpening: { year, cents: 123_400 } });
     });
 
     it('refuses VAT settings from a viewer and from another business', async () => {
@@ -627,7 +635,12 @@ describe('finance API', () => {
     });
 
     it('refuses an opening figure without a year', async () => {
-      const res = await call('PUT', '/vat-settings', owner.token, vatBody({ opening: { cents: 1 } }));
+      const res = await call(
+        'PUT',
+        '/vat-settings',
+        owner.token,
+        vatBody({ opening: { cents: 1 } }),
+      );
       expect(res.statusCode).toBe(400);
       expect(code(res)).toBe('VALIDATION_ERROR');
     });
@@ -637,7 +650,9 @@ describe('finance API', () => {
       const { alerts } = await ok(await call('GET', '/alerts'), alertsResponseSchema);
       const vat = alerts.find((a) => a.kind === 'vat-threshold');
       expect(vat).toBeDefined();
-      expect(['90', 'forecast', 'maybe-crossed']).toContain(vat!.kind === 'vat-threshold' && vat!.level);
+      expect(['90', 'forecast', 'maybe-crossed']).toContain(
+        vat!.kind === 'vat-threshold' && vat!.level,
+      );
     });
 
     it('removes VAT choices with the business', async () => {

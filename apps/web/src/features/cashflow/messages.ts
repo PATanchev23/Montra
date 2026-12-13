@@ -199,6 +199,51 @@ export const cashFlowMessages = defineMessages(
       showFewer: 'Show fewer',
       showAll: (n: number) => `Show all ${n}`,
     },
+    vat: {
+      title: (year: number) => `VAT registration threshold · ${year}`,
+      description:
+        'This year’s income counted toward the turnover at which a business must register for VAT. Registration is due within 7 days of passing it.',
+      of: (counted: string, threshold: string) => `${counted} of ${threshold}`,
+      used: (percent: number) => `${percent}% used`,
+      asOf: (day: string, left: string) => `From transactions up to ${day} · ${left} left`,
+      forecast: (day: string) =>
+        `At this pace you’ll cross it around ${day}. Talk to your accountant before then.`,
+      maybe: (asOf: string, day: string) =>
+        `Your books run to ${asOf}. At your pace you may have passed the threshold around ${day}. Import your latest statement and talk to your accountant.`,
+      crossed: (day: string, deadline: string) =>
+        `Crossed on ${day}. Registration is due within 7 days, by ${deadline}.`,
+      overdue: (day: string, deadline: string) =>
+        `Crossed on ${day}. The registration deadline was ${deadline}. Contact your accountant now.`,
+      beforeRecords: 'Crossed before your records start. Contact your accountant now.',
+      incomplete: (day: string) =>
+        `Your records start on ${day}, so earlier sales this year aren’t counted.`,
+      addEarlier: 'Add them',
+      countedAll: 'Counted: all income',
+      countedExcept: (names: string) => `Counted: all income except ${names}`,
+      change: 'Change',
+      registered: 'Registered for VAT, so the threshold tracker is off',
+      dialog: {
+        title: 'VAT threshold',
+        description: 'What Montra counts toward the VAT registration threshold.',
+        registered: 'Registered for VAT',
+        registeredHint: 'A registered business doesn’t need the tracker, so it turns off.',
+        opening: (year: number, currency: string) =>
+          `Sales in ${year} before your Montra records (${currency})`,
+        openingHint: (day: string) =>
+          `Your records start on ${day}. Your accountant can tell you this year’s sales before then.`,
+        categories: 'Income that counts as sales',
+        categoriesHint:
+          'Leave out money that isn’t a sale, such as loans or the owner’s own money.',
+        notSale: 'usually not a sale',
+        noCategories: 'No income this year yet.',
+        viewOnly: 'Only the owner or the accountant can change these settings.',
+        cancel: 'Cancel',
+        close: 'Close',
+        save: 'Save',
+        saving: 'Saving…',
+        saved: 'VAT settings saved',
+      },
+    },
   },
   {
     page: {
@@ -399,6 +444,51 @@ export const cashFlowMessages = defineMessages(
       estimated: 'Прогнозно',
       showFewer: 'Покажи по-малко',
       showAll: (n: number) => `Покажи всички ${n}`,
+    },
+    vat: {
+      title: (year: number) => `Праг за регистрация по ДДС · ${year}`,
+      description:
+        'Приходите от тази година, отчетени към оборота, при който фирмата трябва да се регистрира по ДДС. Регистрацията е в 7-дневен срок от надхвърлянето му.',
+      of: (counted: string, threshold: string) => `${counted} от ${threshold}`,
+      used: (percent: number) => `${percent}% използвани`,
+      asOf: (day: string, left: string) => `По транзакции до ${day} · остават ${left}`,
+      forecast: (day: string) =>
+        `При това темпо ще го надхвърлите около ${day}. Говорете със счетоводителя си преди това.`,
+      maybe: (asOf: string, day: string) =>
+        `Данните ви са до ${asOf}. При вашето темпо може да сте надхвърлили прага около ${day}. Импортирайте последното си извлечение и говорете със счетоводителя си.`,
+      crossed: (day: string, deadline: string) =>
+        `Надхвърлен на ${day}. Регистрацията е в 7-дневен срок, до ${deadline}.`,
+      overdue: (day: string, deadline: string) =>
+        `Надхвърлен на ${day}. Срокът за регистрация беше ${deadline}. Свържете се със счетоводителя си веднага.`,
+      beforeRecords:
+        'Надхвърлен преди началото на данните ви в Montra. Свържете се със счетоводителя си веднага.',
+      incomplete: (day: string) =>
+        `Данните ви започват на ${day}, така че по-ранните продажби тази година не са отчетени.`,
+      addEarlier: 'Добавете ги',
+      countedAll: 'Отчитат се: всички приходи',
+      countedExcept: (names: string) => `Отчитат се: всички приходи без ${names}`,
+      change: 'Промяна',
+      registered: 'Регистрирани по ДДС, затова следенето на прага е изключено',
+      dialog: {
+        title: 'Праг по ДДС',
+        description: 'Какво Montra отчита към прага за регистрация по ДДС.',
+        registered: 'Регистрирани по ДДС',
+        registeredHint: 'Регистрираната фирма няма нужда от следенето, затова то се изключва.',
+        opening: (year: number, currency: string) =>
+          `Продажби през ${year} преди данните ви в Montra (${currency})`,
+        openingHint: (day: string) =>
+          `Данните ви започват на ${day}. Счетоводителят ви може да каже продажбите от тази година преди това.`,
+        categories: 'Приходи, които са продажби',
+        categoriesHint: 'Изключете пари, които не са продажба, като заеми или собствени средства.',
+        notSale: 'обикновено не е продажба',
+        noCategories: 'Още няма приходи тази година.',
+        viewOnly: 'Само собственикът или счетоводителят могат да променят тези настройки.',
+        cancel: 'Отказ',
+        close: 'Затвори',
+        save: 'Запази',
+        saving: 'Запазване…',
+        saved: 'Настройките за ДДС са запазени',
+      },
     },
   },
 );

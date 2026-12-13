@@ -205,6 +205,12 @@ describe('VAT threshold', () => {
     expect(vat).toMatchObject({ year: 2027, thresholdCents: 6_000_000, countedCents: 0 });
   });
 
+  it('does not count last December toward the new year when the books stop in the old one', () => {
+    // €155 a day from April, books to the end of November, looked at on 10 January.
+    const vat = vatOf(every('2026-04-01', '2026-11-30', 1, 15_500), '2027-01-10');
+    expect(vat).toMatchObject({ year: 2027, countedCents: 0, level: 'none', forecastDate: null });
+  });
+
   it('is off for a business not in euro', () => {
     expect(vatOf([sale('2026-03-01', 1_000_000)], '2026-06-30', { currency: 'BGN' })).toBeNull();
   });

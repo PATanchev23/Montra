@@ -102,6 +102,8 @@ function evaluate(ledger: Ledger, settings: VatSettings, year: number): VatThres
     const days = ledger.rebase(asOf, keep).project(isoDaysBetween(asOf, end));
     let running = total;
     for (const day of days.slice(1)) {
+      // Books that stop in the old year project its last days too; they are not this year's sales.
+      if (day.date < start) continue;
       running += day.incomeCents;
       if (running >= threshold) {
         forecastDate = day.date;

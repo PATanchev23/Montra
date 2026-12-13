@@ -164,6 +164,7 @@ export async function getCashFlow(
     currency,
     ...buildCashFlow(ledger),
     vatRegistered: vat.registered,
+    vatOpening: vat.opening,
     vat: buildVatThreshold(ledger, vat),
   };
 }

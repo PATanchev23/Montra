@@ -28,6 +28,8 @@ export interface NotificationPrefs {
   budgetAlerts: boolean;
   weeklySummary: boolean;
   lowBalance: boolean;
+  /** Nearing, about to pass or past the VAT registration threshold. */
+  vatThreshold: boolean;
   /** What the other people in the business did: joined, imported, added or edited transactions. */
   teamActivity: boolean;
 }
@@ -132,6 +134,7 @@ export const useUiStore = create<UiState>()(
         budgetAlerts: true,
         weeklySummary: false,
         lowBalance: true,
+        vatThreshold: true,
         teamActivity: true,
       },
       setNotification: (key, value) =>
@@ -182,7 +185,7 @@ export const useUiStore = create<UiState>()(
       },
       // Saved data from before languages existed has no language; it keeps the detected one.
       // An unknown saved value (hand-edited, or a language since removed) is ignored too.
-      // Notification switches added later (desktop, team activity) keep their default under older saved ones.
+      // Notification switches added later (desktop, team activity, VAT threshold) keep their default under older saved ones.
       merge: (persisted, current) => {
         const { language, notifications, ...rest } = (persisted ?? {}) as Partial<UiState>;
         return {
