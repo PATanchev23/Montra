@@ -27,6 +27,7 @@ import {
   type ScenarioRule,
   type SimulationResponse,
   type UpcomingPayment,
+  type VatThreshold,
 } from './finance';
 import { INDUSTRY_PEAK_MONTHS, industryKind } from './industry';
 import { PAYOUT_PROVIDERS, payoutProviderOf, type PayoutSeries } from './payouts';
@@ -299,6 +300,24 @@ export class Ledger {
   /** The first transaction's date, if there is one. */
   get firstDate(): string | null {
     return this.firstEntryDate;
+  }
+
+  /** The latest transaction's date up to today, transfers included. */
+  get lastDate(): string | null {
+    return this.balanceDates.at(-1) ?? null;
+  }
+
+  /**
+   * The same books seen from another day, with only the entries `keep` picks
+   * (never transfers) and no bank balance: what the forecast would say then.
+   */
+  rebase(today: string, keep: (e: LedgerEntry) => boolean): Ledger {
+    return new Ledger(
+      [...this.past, ...this.future].filter(keep),
+      today,
+      { balanceCents: null, balanceDate: null, lowBalanceThresholdCents: null },
+      [...this.methods.values()],
+    );
   }
 
   /** The balance at the end of a day up to today. */
@@ -1721,7 +1740,11 @@ export function buildReport(ledger: Ledger, year: number) {
 
 const DUE_SOON_DAYS = 3;
 
-export function buildAlerts(ledger: Ledger, limits: BudgetLimit[]): Alert[] {
+export function buildAlerts(
+  ledger: Ledger,
+  limits: BudgetLimit[],
+  vat: VatThreshold | null = null,
+): Alert[] {
   const alerts: Alert[] = [];
   const due = ledger
     .scheduledFlows(DUE_SOON_DAYS)
@@ -1760,6 +1783,20 @@ export function buildAlerts(ledger: Ledger, limits: BudgetLimit[]): Alert[] {
       expectedDate: p.expectedDate,
       lastDate: p.lastDate,
       amountCents: p.amountCents,
+    });
+  }
+
+  if (vat && vat.level !== 'none') {
+    alerts.push({
+      kind: 'vat-threshold',
+      level: vat.level,
+      year: vat.year,
+      countedCents: vat.countedCents,
+      thresholdCents: vat.thresholdCents,
+      asOf: vat.asOf,
+      forecastDate: vat.forecastDate,
+      crossedDate: vat.crossedDate,
+      deadlineDate: vat.deadlineDate,
     });
   }
   return alerts;

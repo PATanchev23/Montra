@@ -96,6 +96,11 @@ describe('demo accounts', () => {
       });
     });
 
+    it('seeds TechStore as registered for VAT', async () => {
+      const business = await db.business.findUniqueOrThrow({ where: { id: techstoreId } });
+      expect(business.vatRegistered).toBe(true);
+    });
+
     it('cannot onboard a second time', async () => {
       const { accessToken } = await login(OWNER);
       const res = await app.inject({
@@ -188,6 +193,7 @@ describe('demo accounts', () => {
       for (const [url, payload] of [
         ['budgets', { limits: [] }],
         ['cash-settings', { balanceCents: 0, lowBalanceThresholdCents: null }],
+        ['vat-settings', { registered: false, opening: null, categories: [] }],
       ] as const) {
         const res = await app.inject({
           method: 'PUT',
@@ -416,6 +422,7 @@ describe('write surface of the API', () => {
       'PUT /api/v1/businesses/{businessId}/forecast-methods',
       'PUT /api/v1/businesses/{businessId}/imports/{importId}/mapping',
       'PUT /api/v1/businesses/{businessId}/review/checks',
+      'PUT /api/v1/businesses/{businessId}/vat-settings',
       'PUT /api/v1/onboarding',
     ]);
   });

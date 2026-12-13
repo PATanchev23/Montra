@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { emailSchema } from './auth';
 import { membershipRoleSchema, membershipSummarySchema } from './business';
+import { vatLevelSchema } from './finance';
 
 /*
  * The people with access to a business, and invitations to join it. The
@@ -124,6 +125,20 @@ export const clientOverviewSchema = z.object({
     lowBalance: z.object({ cents: z.int(), date: z.iso.date() }).nullable(),
     /** Budgets already over their limit this month. */
     overBudget: z.int().min(0),
+    /**
+     * Where the client stands against the VAT registration threshold, or that
+     * it is registered (the rest null). Null when the tracker does not apply:
+     * not in euro, or no transactions yet.
+     */
+    vat: z
+      .object({
+        registered: z.boolean(),
+        level: vatLevelSchema.nullable(),
+        percent: z.int().nullable(),
+        forecastDate: z.iso.date().nullable(),
+        deadlineDate: z.iso.date().nullable(),
+      })
+      .nullable(),
   }),
 });
 export type ClientOverview = z.infer<typeof clientOverviewSchema>;

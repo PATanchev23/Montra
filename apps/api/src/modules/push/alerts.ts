@@ -4,6 +4,8 @@ import {
   type BudgetLine,
   type PayoutSeries,
   type UpcomingPayment,
+  type VatLevel,
+  type VatThreshold,
 } from '@montra/shared';
 import type { Db } from '../../db';
 import type { PushMessage, PushSender } from '../../lib/push';
@@ -17,7 +19,10 @@ import { getWatchlist } from '../finance/service';
  * - the balance forecast to drop under the warning level: once for the first
  *   day it does, and again only when that day moves earlier;
  * - a payout (card processor, marketplace, courier) late on its rhythm, once
- *   for each one expected.
+ *   for each one expected;
+ * - the VAT registration threshold: 70% and 90% of it used, once a year each;
+ *   forecast to be passed, maybe passed already, and passed (with the 7-day
+ *   deadline), each again only when its day comes earlier than told before.
  * They are sent the moment a change on the website (a transaction added,
  * edited or imported, a budget changed) brings one about (notifyBusiness),
  * and each morning for payments that have come within three days
@@ -54,6 +59,19 @@ const copy = {
       `Now ${day}, ${days === 1 ? '1 day' : `${days} days`} earlier than ${before}: ${balance}`,
     payoutLate: (name: string) => `${name} payout is late`,
     payoutLateBody: (day: string, amount: string) => `Expected ${day}, usually about ${amount}`,
+    vatNear: (pct: string) => `You’ve used ${pct}% of the VAT threshold`,
+    vatNearBody: (counted: string, threshold: string) => `${counted} of ${threshold} this year`,
+    vatForecast: (day: string) => `You may pass the VAT threshold on ${day}`,
+    vatForecastBody: 'At this pace. Talk to your accountant about registering.',
+    vatMaybe: 'You may already be over the VAT threshold',
+    vatMaybeBody: (day: string) => `Your books run to ${day}. Import your latest statement.`,
+    vatCrossed: (day: string) => `You passed the VAT threshold on ${day}`,
+    vatCrossedBefore: 'You passed the VAT threshold',
+    vatDue: (day: string) => `Registration is due by ${day}.`,
+    vatOverdue: (day: string) =>
+      `The registration deadline was ${day}. Contact your accountant now.`,
+    vatBeforeRecords: 'Before your records start. Contact your accountant now.',
+    vatEarlier: 'Earlier than we told you before.',
   },
   bg: {
     locale: 'bg-BG',
@@ -71,6 +89,21 @@ const copy = {
     payoutLate: (name: string) => `Преводът от ${name} закъснява`,
     payoutLateBody: (day: string, amount: string) =>
       `Очакваше се на ${day}, обикновено около ${amount}`,
+    vatNear: (pct: string) => `Използвахте ${pct}% от прага за регистрация по ДДС`,
+    vatNearBody: (counted: string, threshold: string) => `${counted} от ${threshold} тази година`,
+    vatForecast: (day: string) => `Може да надхвърлите прага по ДДС на ${day}`,
+    vatForecastBody: 'При това темпо. Говорете със счетоводителя си за регистрация.',
+    vatMaybe: 'Може вече да сте над прага по ДДС',
+    vatMaybeBody: (day: string) =>
+      `Данните ви са до ${day}. Импортирайте последното си извлечение.`,
+    vatCrossed: (day: string) => `Надхвърлихте прага по ДДС на ${day}`,
+    vatCrossedBefore: 'Надхвърлихте прага по ДДС',
+    vatDue: (day: string) => `Регистрацията е до ${day}.`,
+    vatOverdue: (day: string) =>
+      `Срокът за регистрация беше ${day}. Свържете се със счетоводителя си веднага.`,
+    vatBeforeRecords:
+      'Преди началото на данните ви в Montra. Свържете се със счетоводителя си веднага.',
+    vatEarlier: 'По-рано, отколкото ви казахме.',
   },
 } satisfies Record<Language, unknown>;
 
@@ -105,10 +138,46 @@ export type Notice =
       name: string;
       expectedDate: string;
       amountCents: number;
+    }
+  | {
+      kind: 'vat-threshold';
+      key: string;
+      level: Exclude<VatLevel, 'none'>;
+      year: number;
+      countedCents: number;
+      thresholdCents: number;
+      asOf: string;
+      /** The forecast day (forecast, maybe-crossed) or the day crossed; null before the records. */
+      date: string | null;
+      deadlineDate: string | null;
+      deadlinePassed: boolean;
+      /** The day told before, when this one is earlier. */
+      before?: string;
     };
 
 /** Low-balance notices of a business share this start; the day follows it. */
 const lowKey = (businessId: string) => `low:${businessId}:`;
+/** Dated VAT notices of one level and year share this start; the day follows it. */
+const vatKey = (businessId: string, year: number, level: VatLevel) =>
+  `vat:${businessId}:${year}:${level}`;
+
+function vatNotice(businessId: string, vat: VatThreshold, today: string): Notice | null {
+  if (vat.level === 'none') return null;
+  const base = {
+    kind: 'vat-threshold' as const,
+    level: vat.level,
+    year: vat.year,
+    countedCents: vat.countedCents,
+    thresholdCents: vat.thresholdCents,
+    asOf: vat.asOf,
+    deadlineDate: vat.deadlineDate,
+    deadlinePassed: vat.deadlineDate !== null && vat.deadlineDate < today,
+  };
+  const prefix = vatKey(businessId, vat.year, vat.level);
+  if (vat.level === '70' || vat.level === '90') return { ...base, key: prefix, date: null };
+  const date = vat.level === 'crossed' ? vat.crossedDate : vat.forecastDate;
+  return { ...base, key: `${prefix}:${date ?? 'before'}`, date };
+}
 
 const addDays = (isoDate: string, days: number) =>
   new Date(Date.parse(`${isoDate}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
@@ -126,6 +195,7 @@ export function noticesFrom(
     upcoming: UpcomingPayment[];
     payouts?: PayoutSeries[];
     lowBalance?: { date: string; balanceCents: number; thresholdCents: number } | null;
+    vat?: VatThreshold | null;
   },
 ): Notice[] {
   const month = watch.today.slice(0, 7);
@@ -170,7 +240,8 @@ export function noticesFrom(
       expectedDate: p.expectedDate,
       amountCents: p.amountCents,
     }));
-  return [...told, ...due, ...low, ...late];
+  const vat = watch.vat ? vatNotice(businessId, watch.vat, watch.today) : null;
+  return [...told, ...due, ...low, ...late, ...(vat ? [vat] : [])];
 }
 
 interface Business {
@@ -241,6 +312,14 @@ export function noticeMessage(
           body: t.payoutLateBody(day(notice.expectedDate), money(notice.amountCents)),
           screen: 'cashflow',
         };
+      case 'vat-threshold': {
+        const said = vatWords(notice, t, money, day);
+        return {
+          title: said.title,
+          body: notice.before ? `${t.vatEarlier} ${said.body}` : said.body,
+          screen: 'cashflow',
+        };
+      }
     }
   })();
   return {
@@ -254,29 +333,76 @@ export function noticeMessage(
   };
 }
 
+function vatWords(
+  notice: Extract<Notice, { kind: 'vat-threshold' }>,
+  t: (typeof copy)[Language],
+  money: (cents: number) => string,
+  day: (iso: string) => string,
+): { title: string; body: string } {
+  switch (notice.level) {
+    case '70':
+    case '90':
+      return {
+        title: t.vatNear(notice.level),
+        body: t.vatNearBody(money(notice.countedCents), money(notice.thresholdCents)),
+      };
+    case 'forecast':
+      return { title: t.vatForecast(day(notice.date!)), body: t.vatForecastBody };
+    case 'maybe-crossed':
+      return { title: t.vatMaybe, body: t.vatMaybeBody(day(notice.asOf)) };
+    case 'crossed':
+      if (notice.date === null || notice.deadlineDate === null) {
+        return { title: t.vatCrossedBefore, body: t.vatBeforeRecords };
+      }
+      return {
+        title: t.vatCrossed(day(notice.date)),
+        body: notice.deadlinePassed
+          ? t.vatOverdue(day(notice.deadlineDate))
+          : t.vatDue(day(notice.deadlineDate)),
+      };
+  }
+}
+
 /**
- * A low-balance notice is news only the first time, or when its day comes
- * earlier than any still ahead that was told before; then it says how much
- * sooner. Other notices pass as they are. Null: not worth telling.
+ * A dated notice is news only the first time, or when its day comes earlier
+ * than told before; then it says so. Low balance counts only the days told
+ * that are still ahead (one passed is history); a VAT crossing or forecast
+ * counts every day told for its level and year, since those days may be past.
+ * Other notices pass as they are. Null: not worth telling.
  */
-async function lowBalanceNews(
+async function datedNews(
   db: Db,
   userId: string,
   businessId: string,
   notice: Notice,
   now: Date,
 ): Promise<Notice | null> {
-  if (notice.kind !== 'low-balance') return notice;
-  const prefix = lowKey(businessId);
+  let prefix: string;
+  let date: string;
+  if (notice.kind === 'low-balance') {
+    prefix = lowKey(businessId);
+    date = notice.date;
+  } else if (
+    notice.kind === 'vat-threshold' &&
+    notice.date !== null &&
+    notice.key !== vatKey(businessId, notice.year, notice.level)
+  ) {
+    prefix = `${vatKey(businessId, notice.year, notice.level)}:`;
+    date = notice.date;
+  } else {
+    return notice;
+  }
   const told = await db.pushSent.findMany({
     where: { userId, key: { startsWith: prefix } },
     select: { key: true },
   });
   const today = now.toISOString().slice(0, 10);
-  const ahead = told.map((t) => t.key.slice(prefix.length)).filter((d) => d >= today);
-  if (ahead.length === 0) return notice;
-  const soonest = ahead.sort()[0]!;
-  return notice.date < soonest ? { ...notice, before: soonest } : null;
+  const days = told
+    .map((t) => t.key.slice(prefix.length))
+    .filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && (notice.kind !== 'low-balance' || d >= today));
+  if (days.length === 0) return notice;
+  const soonest = days.sort()[0]!;
+  return date < soonest ? { ...notice, before: soonest } : null;
 }
 
 export interface PushRun {
@@ -324,7 +450,7 @@ async function tell(
     try {
       for (const business of user.businesses) {
         for (const found of await noticesOf(business.id)) {
-          const notice = await lowBalanceNews(db, user.id, business.id, found, now);
+          const notice = await datedNews(db, user.id, business.id, found, now);
           if (!notice) continue;
           const { count } = await db.pushSent.createMany({
             data: [{ userId: user.id, key: notice.key }],

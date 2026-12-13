@@ -1,6 +1,7 @@
 import {
   CATEGORY_RULES_MAX,
   categoryKey,
+  isDefaultCounted,
   ruleFor,
   type CategoryRule,
   type CategoryRuleListResponse,
@@ -30,7 +31,8 @@ type Tx = Prisma.TransactionClient;
  * Rewrites every place a category is named, in one database transaction: the
  * transactions, the budgets (whose limits add up, as the spending they capped
  * now falls in one category), the forecast methods (the kept category's own,
- * or else the first merged one's) and the rules.
+ * or else the first merged one's), the VAT choices (counted toward the
+ * threshold if any merged name was, the safe side) and the rules.
  */
 export async function mergeCategories(
   db: Db,
@@ -88,6 +90,21 @@ export async function mergeCategories(
           method: kept.method,
           value: kept.value,
         },
+      });
+    }
+
+    // Each merged name counts as its saved choice says, or else as its name suggests.
+    const vatChoices = await tx.vatCategory.findMany({
+      where: { businessId, categoryKey: { in: [...keys] } },
+    });
+    const choiceOf = new Map(vatChoices.map((c) => [c.categoryKey, c.counted]));
+    const vatCounted = [...from, target].some(
+      (name) => choiceOf.get(categoryKey(name)) ?? isDefaultCounted(name),
+    );
+    await tx.vatCategory.deleteMany({ where: { businessId, categoryKey: { in: [...keys] } } });
+    if (vatCounted !== isDefaultCounted(target)) {
+      await tx.vatCategory.create({
+        data: { businessId, categoryKey: intoKey, category: target, counted: vatCounted },
       });
     }
 

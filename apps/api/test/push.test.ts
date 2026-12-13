@@ -1,8 +1,8 @@
-import { authResponseSchema } from '@montra/shared';
+import { authResponseSchema, type VatThreshold } from '@montra/shared';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import type { App } from '../src/app';
 import type { PushMessage, PushTicket } from '../src/lib/push';
-import { noticesFrom, sendPushAlerts } from '../src/modules/push/alerts';
+import { noticeMessage, noticesFrom, sendPushAlerts } from '../src/modules/push/alerts';
 import { fixtures, useTestDb } from './db';
 import { createTestApp } from './helpers';
 
@@ -251,6 +251,33 @@ describe('push notifications', () => {
       expect(sent).toHaveLength(2);
     });
 
+    it('tells a VAT threshold crossing, and again only when it comes earlier', async () => {
+      const { add } = await shopWithBalance();
+      await add('2026-02-01', 3_000_000, 'Order', 'INCOME');
+      const late = await add('2026-11-10', 3_000_000, 'Order', 'INCOME');
+      const sent: PushMessage[] = [];
+      const run = (at: Date) => sendPushAlerts(db, accepting(sent), { scheduledAt: at, now: at });
+      const day = (n: number) => new Date(MORNING.getTime() + n * 86_400_000);
+      const vatSent = () => sent.filter((m) => m.title.includes('VAT threshold'));
+
+      await run(MORNING);
+      expect(vatSent().map((m) => m.title)).toEqual(['You passed the VAT threshold on 10 Nov']);
+
+      // An earlier sale imported later moves the crossing to 3 November.
+      await add('2026-11-03', 3_000_000, 'Order', 'INCOME');
+      await db.transaction.update({ where: { id: late.id }, data: { amountCents: 1_000 } });
+      await run(day(1));
+      expect(vatSent()).toHaveLength(2);
+      expect(vatSent()[1]!.title).toBe('You passed the VAT threshold on 3 Nov');
+      expect(vatSent()[1]!.body).toMatch(/^Earlier than we told you before\. /);
+
+      // Later again: no news.
+      await db.transaction.deleteMany({ where: { date: new Date('2026-11-03T00:00:00Z') } });
+      await db.transaction.update({ where: { id: late.id }, data: { amountCents: 3_000_000 } });
+      await run(day(2));
+      expect(vatSent()).toHaveLength(2);
+    });
+
     it('tells when a payout is late, once', async () => {
       const { add } = await shopWithBalance();
       // Stripe paid out every Thursday until 19 November.
@@ -397,5 +424,96 @@ describe('push notifications', () => {
       'due:b1:2026-12-06:Power',
       'due:b1:2026-12-06:Phone',
     ]);
+  });
+});
+
+describe('VAT threshold notices', () => {
+  const vat = (overrides: Partial<VatThreshold>): VatThreshold => ({
+    year: 2026,
+    thresholdCents: 5_113_000,
+    countedCents: 3_600_000,
+    openingCents: 0,
+    leftCents: 1_513_000,
+    percent: 70,
+    asOf: '2026-11-18',
+    recordsStart: '2026-01-02',
+    incomplete: false,
+    crossedDate: null,
+    crossedBeforeRecords: false,
+    deadlineDate: null,
+    forecastDate: null,
+    level: '70',
+    categories: [],
+    ...overrides,
+  });
+  const watch = (v: VatThreshold | null, today = '2026-11-20') =>
+    noticesFrom('b1', { today, lines: [], upcoming: [], vat: v });
+  const keys = (v: VatThreshold | null) => watch(v).map((n) => n.key);
+  const shop = { id: 'b1', name: 'Corner Shop', currency: 'EUR' };
+  const say = (v: VatThreshold, language: 'en' | 'bg' = 'en', today = '2026-11-20') =>
+    noticeMessage(watch(v, today)[0]!, shop, { token: 't', language, named: false });
+
+  it('tells 70% and 90% once a year each', () => {
+    expect(keys(vat({ level: '70' }))).toEqual(['vat:b1:2026:70']);
+    expect(keys(vat({ level: '90' }))).toEqual(['vat:b1:2026:90']);
+    expect(say(vat({ level: '70' }))).toMatchObject({
+      title: 'You’ve used 70% of the VAT threshold',
+      body: '€36,000 of €51,130 this year',
+      data: { screen: 'cashflow' },
+    });
+  });
+
+  it('keys a forecast, a maybe-crossed and a crossed notice by its date', () => {
+    expect(keys(vat({ level: 'forecast', forecastDate: '2026-11-14' }))).toEqual([
+      'vat:b1:2026:forecast:2026-11-14',
+    ]);
+    expect(keys(vat({ level: 'maybe-crossed', forecastDate: '2026-06-02' }))).toEqual([
+      'vat:b1:2026:maybe-crossed:2026-06-02',
+    ]);
+    expect(
+      keys(vat({ level: 'crossed', crossedDate: '2026-11-03', deadlineDate: '2026-11-10' })),
+    ).toEqual(['vat:b1:2026:crossed:2026-11-03']);
+    expect(keys(vat({ level: 'crossed', crossedBeforeRecords: true }))).toEqual([
+      'vat:b1:2026:crossed:before',
+    ]);
+    expect(keys(vat({ level: 'none' }))).toEqual([]);
+  });
+
+  it('says when the registration is due, and when that has passed', () => {
+    const crossed = vat({
+      level: 'crossed',
+      crossedDate: '2026-11-03',
+      deadlineDate: '2026-11-10',
+    });
+    expect(say(crossed, 'en', '2026-11-05')).toMatchObject({
+      title: 'You passed the VAT threshold on 3 Nov',
+      body: 'Registration is due by 10 Nov.',
+    });
+    expect(say(crossed).body).toBe(
+      'The registration deadline was 10 Nov. Contact your accountant now.',
+    );
+    expect(say(vat({ level: 'crossed', crossedBeforeRecords: true })).body).toBe(
+      'Before your records start. Contact your accountant now.',
+    );
+    expect(
+      say(vat({ level: 'maybe-crossed', forecastDate: '2026-06-02', asOf: '2026-03-31' })),
+    ).toMatchObject({
+      title: 'You may already be over the VAT threshold',
+      body: 'Your books run to 31 Mar. Import your latest statement.',
+    });
+    expect(say(vat({ level: 'forecast', forecastDate: '2026-12-14' }))).toMatchObject({
+      title: 'You may pass the VAT threshold on 14 Dec',
+      body: 'At this pace. Talk to your accountant about registering.',
+    });
+  });
+
+  it('writes VAT notices in Bulgarian', () => {
+    expect(say(vat({ level: '90', percent: 92 }), 'bg').title).toBe(
+      'Използвахте 90% от прага за регистрация по ДДС',
+    );
+  });
+
+  it('sends nothing for a business not in euro', () => {
+    expect(keys(null)).toEqual([]);
   });
 });

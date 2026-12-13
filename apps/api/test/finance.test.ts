@@ -13,6 +13,8 @@ import {
   scenarioPresetsResponseSchema,
   simulationResponseSchema,
   todayIn,
+  vatSettingsSchema,
+  vatThresholdFor,
 } from '@montra/shared';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { App } from '../src/app';
@@ -524,6 +526,130 @@ describe('finance API', () => {
       expect(alerts).toEqual([
         { kind: 'over-budget', category: 'ads', spentCents: 9_000, limitCents: 5_000 },
       ]);
+    });
+  });
+
+  describe('VAT threshold', () => {
+    const year = Number(today.slice(0, 4));
+    const threshold = vatThresholdFor(year)!;
+    const vatBody = (body: object = {}) => ({
+      registered: false,
+      opening: null,
+      categories: [],
+      ...body,
+    });
+
+    async function sale(amountCents: number, date = today, category = 'Sales') {
+      await db.transaction.create({
+        data: {
+          businessId: business.id,
+          type: 'INCOME',
+          amountCents,
+          category,
+          description: 'Order',
+          date: new Date(`${date}T00:00:00Z`),
+        },
+      });
+    }
+
+    it("shows how much of the threshold this year's sales have used", async () => {
+      await seedShop();
+      const rows = await db.transaction.findMany({
+        where: { businessId: business.id, type: 'INCOME' },
+      });
+      const thisYear = rows
+        .filter((r) => r.date.toISOString().slice(0, 4) === String(year))
+        .reduce((sum, r) => sum + r.amountCents, 0);
+      const flow = await ok(await call('GET', '/cash-flow'), cashFlowResponseSchema);
+      expect(flow.vatRegistered).toBe(false);
+      expect(flow.vat).toMatchObject({ year, thresholdCents: threshold, countedCents: thisYear });
+    });
+
+    it('turns the tracker off for a business registered for VAT', async () => {
+      await seedShop();
+      const saved = await ok(
+        await call('PUT', '/vat-settings', owner.token, vatBody({ registered: true })),
+        vatSettingsSchema,
+      );
+      expect(saved).toEqual({ registered: true, opening: null, categories: [] });
+      const flow = await ok(await call('GET', '/cash-flow'), cashFlowResponseSchema);
+      expect(flow.vatRegistered).toBe(true);
+      expect(flow.vat).toBeNull();
+    });
+
+    it("saves a choice under the category's key and only when it differs from the default", async () => {
+      await sale(100_000);
+      const saved = await ok(
+        await call(
+          'PUT',
+          '/vat-settings',
+          owner.token,
+          vatBody({
+            categories: [
+              { category: ' sales ', counted: false },
+              { category: 'Loan', counted: false },
+            ],
+          }),
+        ),
+        vatSettingsSchema,
+      );
+      expect(saved.categories).toEqual([{ category: 'sales', counted: false }]);
+      const flow = await ok(await call('GET', '/cash-flow'), cashFlowResponseSchema);
+      expect(flow.vat?.countedCents).toBe(0);
+
+      await call(
+        'PUT',
+        '/vat-settings',
+        owner.token,
+        vatBody({ categories: [{ category: 'Sales', counted: true }] }),
+      );
+      expect(await db.vatCategory.count()).toBe(0);
+    });
+
+    it('adds the opening figure for its year', async () => {
+      await sale(100_000);
+      await call(
+        'PUT',
+        '/vat-settings',
+        owner.token,
+        vatBody({ opening: { year, cents: 123_400 } }),
+      );
+      const flow = await ok(await call('GET', '/cash-flow'), cashFlowResponseSchema);
+      expect(flow.vat).toMatchObject({ openingCents: 123_400, countedCents: 223_400 });
+    });
+
+    it('refuses VAT settings from a viewer and from another business', async () => {
+      const asViewer = await call('PUT', '/vat-settings', viewer.token, vatBody());
+      expect(asViewer.statusCode).toBe(403);
+      expect(code(asViewer)).toBe('FORBIDDEN');
+      const asOutsider = await call('PUT', '/vat-settings', outsider.token, vatBody());
+      expect(asOutsider.statusCode).toBe(404);
+    });
+
+    it('refuses an opening figure without a year', async () => {
+      const res = await call('PUT', '/vat-settings', owner.token, vatBody({ opening: { cents: 1 } }));
+      expect(res.statusCode).toBe(400);
+      expect(code(res)).toBe('VALIDATION_ERROR');
+    });
+
+    it('warns in the alerts once 90% is used', async () => {
+      await sale(Math.round(threshold * 0.95));
+      const { alerts } = await ok(await call('GET', '/alerts'), alertsResponseSchema);
+      const vat = alerts.find((a) => a.kind === 'vat-threshold');
+      expect(vat).toBeDefined();
+      expect(['90', 'forecast', 'maybe-crossed']).toContain(vat!.kind === 'vat-threshold' && vat!.level);
+    });
+
+    it('removes VAT choices with the business', async () => {
+      await sale(100_000);
+      await call(
+        'PUT',
+        '/vat-settings',
+        owner.token,
+        vatBody({ categories: [{ category: 'Sales', counted: false }] }),
+      );
+      await db.business.delete({ where: { id: business.id } });
+      expect(await db.vatCategory.count()).toBe(0);
     });
   });
 

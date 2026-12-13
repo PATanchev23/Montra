@@ -17,3 +17,4 @@ export * from './receipts';
 export * from './review';
 export * from './payouts';
 export * from './categories';
+export * from './vat';

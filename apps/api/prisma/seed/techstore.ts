@@ -25,10 +25,11 @@ export interface SeedSummary {
  */
 export async function seedDatabase(db: Db, config: SeedConfig): Promise<SeedSummary> {
   const { slug, ...details } = TECHSTORE;
+  // TechStore pays VAT every quarter: it is registered, so the threshold tracker is off.
   const business = await db.business.upsert({
     where: { slug },
-    update: details,
-    create: TECHSTORE,
+    update: { ...details, vatRegistered: true },
+    create: { ...TECHSTORE, vatRegistered: true },
   });
 
   const accounts: SeedSummary['accounts'] = [];

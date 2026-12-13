@@ -17,6 +17,8 @@ import {
   simulationResponseSchema,
   updateBudgetsRequestSchema,
   updateForecastMethodRequestSchema,
+  vatSettingsRequestSchema,
+  vatSettingsSchema,
 } from '@montra/shared';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
@@ -34,6 +36,7 @@ import {
   runSimulation,
   updateCashSettings,
   updateForecastMethod,
+  updateVatSettings,
 } from './service';
 
 const businessParamsSchema = z.object({ businessId: z.string().min(1).max(64) });
@@ -85,6 +88,23 @@ export const financeRoutes: FastifyPluginAsyncZod = async (app) => {
       },
     },
     async (request) => updateCashSettings(app.db, request.params.businessId, request.body),
+  );
+
+  app.put(
+    '/vat-settings',
+    {
+      onRequest: owner,
+      schema: {
+        tags: ['finance'],
+        summary:
+          'Set whether the business is registered for VAT, its sales before Montra, and which income counts toward the threshold (OWNER or ACCOUNTANT)',
+        security: [{ bearerAuth: [] }],
+        params: businessParamsSchema,
+        body: vatSettingsRequestSchema,
+        response: { 200: vatSettingsSchema, ...writeErrors },
+      },
+    },
+    async (request) => updateVatSettings(app.db, request.params.businessId, request.body),
   );
 
   app.get(

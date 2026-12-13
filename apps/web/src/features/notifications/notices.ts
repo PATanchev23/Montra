@@ -40,7 +40,9 @@ export function useNotices(): { notices: Notice[]; loading: boolean; failed: boo
   if (!data) return { notices: [], loading: isPending && !isError, failed: isError };
   const today = parseISO(data.today);
   const fmt = (cents: number) => money(cents, { decimals: 0, currency: business.currency });
-  const notices = data.alerts.map((alert): Notice => {
+  // VAT warnings get their words in the next change; until then they are not shown.
+  const shown = data.alerts.filter((alert) => alert.kind !== 'vat-threshold');
+  const notices = shown.map((alert): Notice => {
     switch (alert.kind) {
       case 'due-soon':
         return {

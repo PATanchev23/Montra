@@ -64,6 +64,15 @@ async function overview(
           ? { cents: cashFlow.stats.lowestCents, date: cashFlow.stats.lowestDate }
           : null,
       overBudget: budgets.lines.filter((l) => l.spentCents > l.limitCents).length,
+      vat: cashFlow.vatRegistered
+        ? { registered: true, level: null, percent: null, forecastDate: null, deadlineDate: null }
+        : cashFlow.vat && {
+            registered: false,
+            level: cashFlow.vat.level,
+            percent: cashFlow.vat.percent,
+            forecastDate: cashFlow.vat.forecastDate,
+            deadlineDate: cashFlow.vat.deadlineDate,
+          },
     },
   };
 }

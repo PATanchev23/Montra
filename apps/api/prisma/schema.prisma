@@ -197,6 +197,12 @@ model Business {
   /// Forecasts start from it.
   cashBalanceCents         Int?
   cashBalanceDate          DateTime? @db.Date
+  /// Registered for VAT: the threshold tracker (packages/shared/src/vat.ts) is off.
+  vatRegistered            Boolean   @default(false)
+  /// Sales in `vatOpeningYear` from before the first transaction in Montra, so
+  /// the threshold counts the whole year. Both set or both null (CHECK; cents >= 0).
+  vatOpeningYear           Int?
+  vatOpeningCents          Int?
   createdAt                DateTime  @default(now()) @db.Timestamptz(3)
   updatedAt                DateTime  @updatedAt @db.Timestamptz(3)
 
@@ -207,6 +213,7 @@ model Business {
   budgets           Budget[]
   categoryForecasts CategoryForecast[]
   categoryRules     CategoryRule[]
+  vatCategories     VatCategory[]
   invitations       Invitation[]
   receipts          Receipt[]
   reviewChecks      ReviewCheck[]
@@ -430,6 +437,25 @@ model CategoryRule {
   business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
 
   @@index([businessId, createdAt])
+}
+
+// ── VAT threshold ────────────────────────────────────────────────────────
+
+/// Whether an income category counts as sales toward the VAT threshold, when
+/// the owner or accountant chose otherwise than Montra suggests by its name.
+/// Categories match case-insensitively, as budgets do.
+model VatCategory {
+  businessId  String
+  categoryKey String
+  /// Not blank (CHECK).
+  category    String
+  counted     Boolean
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(3)
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@id([businessId, categoryKey])
 }
 
 // ── Imports ──────────────────────────────────────────────────────────────

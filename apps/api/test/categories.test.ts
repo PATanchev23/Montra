@@ -143,6 +143,35 @@ describe('categories API', () => {
     ).toEqual([{ categoryKey: 'shipping', category: 'Shipping', value: 5_000 }]);
   });
 
+  describe('VAT choices in a merge', () => {
+    const choose = (categoryKey: string, category: string, counted: boolean) =>
+      db.vatCategory.create({ data: { businessId: business.id, categoryKey, category, counted } });
+    const merge = async (from: string[], into: string) => {
+      const res = await call('POST', '/categories/merge', owner.token, { from, into });
+      expect(res.statusCode, res.body).toBe(200);
+    };
+    const choices = () =>
+      db.vatCategory.findMany({ select: { categoryKey: true, category: true, counted: true } });
+
+    it('counts a merged category toward VAT when any merged name was counted', async () => {
+      await choose('shop sales', 'Shop sales', false);
+      await merge(['Shop sales'], 'Sales');
+      expect(await choices()).toEqual([]);
+    });
+
+    it('keeps a merged category out of VAT only when every merged name was out', async () => {
+      await choose('sales', 'Sales', false);
+      await choose('web sales', 'Web sales', false);
+      await merge(['Web sales'], 'Sales');
+      expect(await choices()).toEqual([{ categoryKey: 'sales', category: 'Sales', counted: false }]);
+    });
+
+    it('counts a merge into a non-sales name when a merged name was counted', async () => {
+      await merge(['Sales'], 'Loan');
+      expect(await choices()).toEqual([{ categoryKey: 'loan', category: 'Loan', counted: true }]);
+    });
+  });
+
   describe('rules', () => {
     beforeEach(async () => {
       await db.transaction.createMany({

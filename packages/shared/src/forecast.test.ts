@@ -5,6 +5,7 @@ import {
   updateForecastMethodRequestSchema,
   type CashSettings,
   type CategoryMethod,
+  type VatThreshold,
 } from './finance';
 import {
   buildAlerts,
@@ -1200,5 +1201,77 @@ describe('forecast method per category', () => {
     expect(ok({ ...base, method: 'fixed', value: null })).toBe(false);
     expect(ok({ ...base, method: 'lastYear', value: 1_000 })).toBe(false);
     expect(ok({ ...base, method: 'average', value: null })).toBe(true);
+  });
+});
+
+describe('ledger helpers for the VAT threshold', () => {
+  it('rebases a ledger to an earlier day over the entries kept', () => {
+    const ledger = new Ledger(
+      [
+        entry({ date: '2026-01-10', type: 'INCOME', amountCents: 50_000, category: 'Sales' }),
+        entry({ date: '2026-02-10' }),
+        entry({ date: '2026-03-01', type: 'INCOME', amountCents: 70_000, transfer: true }),
+        entry({ date: '2026-12-01', type: 'INCOME', amountCents: 30_000, category: 'Sales' }),
+      ],
+      TODAY,
+      { balanceCents: 100_000, balanceDate: null, lowBalanceThresholdCents: 5_000 },
+    );
+    const rebased = ledger.rebase('2026-02-01', (e) => e.type === 'INCOME');
+    expect(rebased.today).toBe('2026-02-01');
+    expect(rebased.transactionCount).toBe(2);
+    expect(rebased.settings).toEqual(noSettings);
+    expect(rebased.totals('2026-01-01', '2026-12-31').income).toBe(50_000);
+  });
+
+  it('knows the last day with a transaction', () => {
+    const ledger = new Ledger(
+      [
+        entry({ date: '2026-11-01' }),
+        entry({ date: '2026-11-10', type: 'INCOME', transfer: true }),
+        entry({ date: '2026-12-01' }),
+      ],
+      TODAY,
+      noSettings,
+    );
+    expect(ledger.lastDate).toBe('2026-11-10');
+    expect(new Ledger([], TODAY, noSettings).lastDate).toBeNull();
+  });
+
+  it('adds the VAT warning to the alerts', () => {
+    const ledger = new Ledger([], TODAY, noSettings);
+    const vatAt = (level: VatThreshold['level']): VatThreshold => ({
+      year: 2026,
+      thresholdCents: 5_113_000,
+      countedCents: 4_700_000,
+      openingCents: 0,
+      leftCents: 413_000,
+      percent: 91,
+      asOf: TODAY,
+      recordsStart: '2026-01-02',
+      incomplete: false,
+      crossedDate: null,
+      crossedBeforeRecords: false,
+      deadlineDate: null,
+      forecastDate: null,
+      level,
+      categories: [],
+    });
+    const vatAlerts = (vat: VatThreshold | null) =>
+      buildAlerts(ledger, [], vat).filter((a) => a.kind === 'vat-threshold');
+    expect(vatAlerts(vatAt('90'))).toEqual([
+      {
+        kind: 'vat-threshold',
+        level: '90',
+        year: 2026,
+        countedCents: 4_700_000,
+        thresholdCents: 5_113_000,
+        asOf: TODAY,
+        forecastDate: null,
+        crossedDate: null,
+        deadlineDate: null,
+      },
+    ]);
+    expect(vatAlerts(vatAt('none'))).toEqual([]);
+    expect(vatAlerts(null)).toEqual([]);
   });
 });

@@ -386,7 +386,7 @@ describe('registration form', () => {
               monthExpenseCents: 40_000,
               transactionCount: 12,
               lastActivity: { at: '2026-11-08T10:00:00.000Z', by: 'Anna Ivanova', kind: 'ADDED' },
-              alerts: { lowBalance: null, overBudget: 0 },
+              alerts: { lowBalance: null, overBudget: 0, vat: null },
             },
             {
               business: busy.business,
@@ -396,7 +396,11 @@ describe('registration form', () => {
               monthExpenseCents: 80_000,
               transactionCount: 40,
               lastActivity: { at: '2026-11-07T10:00:00.000Z', by: 'Olga Owner', kind: 'EDITED' },
-              alerts: { lowBalance: { cents: -30_000, date: '2026-11-25' }, overBudget: 2 },
+              alerts: {
+                lowBalance: { cents: -30_000, date: '2026-11-25' },
+                overBudget: 2,
+                vat: null,
+              },
             },
           ],
         }),

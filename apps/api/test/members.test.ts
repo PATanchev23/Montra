@@ -623,4 +623,39 @@ describe('members and invitations', () => {
     expect(clients[0]!.alerts.lowBalance).not.toBeNull();
     expect(clients.map((c) => c.business.id)).not.toContain(other.id);
   });
+
+  it("shows each client's VAT standing", async () => {
+    const { app, call, biz, invite } = await setUp();
+    const anna = await signUp(app, 'Anna Accountant');
+    await call(anna.token, 'POST', `/invitations/${await invite(anna.email)}/accept`);
+    await call(anna.token, 'POST', `${biz}/transactions`, {
+      type: 'INCOME',
+      amountCents: 100_000,
+      description: 'Order',
+      category: 'Sales',
+      date: todayIn('Europe/Sofia'),
+    });
+    const vatOf = async () => {
+      const res = await call(anna.token, 'GET', '/clients');
+      expect(res.statusCode, res.body).toBe(200);
+      return clientsResponseSchema.parse(res.json()).clients[0]!.alerts.vat;
+    };
+    const vat = await vatOf();
+    expect(vat).toMatchObject({ registered: false });
+    expect(vat?.level).not.toBeNull();
+    expect(vat?.percent).toBeGreaterThanOrEqual(0);
+
+    await call(anna.token, 'PUT', `${biz}/vat-settings`, {
+      registered: true,
+      opening: null,
+      categories: [],
+    });
+    expect(await vatOf()).toEqual({
+      registered: true,
+      level: null,
+      percent: null,
+      forecastDate: null,
+      deadlineDate: null,
+    });
+  });
 });

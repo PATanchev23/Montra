@@ -99,6 +99,80 @@ export const cashSettingsSchema = z.object({
 });
 export type CashSettings = z.infer<typeof cashSettingsSchema>;
 
+// ── VAT threshold ───────────────────────────────────────────────────────
+
+/**
+ * How close a business not registered for VAT is to the calendar-year
+ * registration threshold (vat.ts), highest first: crossed in the records;
+ * maybe crossed already (the books are old and the pace says so); forecast to
+ * cross by 31 December; 90% or 70% of it used; none of these.
+ */
+export const vatLevelSchema = z.enum(['none', '70', '90', 'forecast', 'maybe-crossed', 'crossed']);
+export type VatLevel = z.infer<typeof vatLevelSchema>;
+
+/** Sales in a year from before the business's first transaction in Montra. */
+export const vatOpeningSchema = z.object({
+  year: z.int().min(2026).max(2100),
+  cents: z.int().min(0).max(MAX_CENTS, 'The amount is too large.'),
+});
+export type VatOpening = z.infer<typeof vatOpeningSchema>;
+
+/** Whether an income category is a sale that counts toward the threshold. */
+export const vatCategoryChoiceSchema = z.object({
+  category: transactionCategorySchema,
+  counted: z.boolean(),
+});
+export type VatCategoryChoice = z.infer<typeof vatCategoryChoiceSchema>;
+
+export const vatThresholdSchema = z.object({
+  /** The calendar year counted: this one, or last year while its crossing waits on registering. */
+  year: z.int(),
+  thresholdCents: z.int(),
+  /** Counted sales so far that year, the opening figure included. */
+  countedCents: z.int(),
+  openingCents: z.int(),
+  leftCents: z.int(),
+  /** Whole percent of the threshold used; over 100 once crossed. */
+  percent: z.int(),
+  /** The latest transaction the figures run to. */
+  asOf: z.iso.date(),
+  /** The first transaction in Montra. */
+  recordsStart: z.iso.date(),
+  /** The records start after 1 January and no opening figure was given for the year. */
+  incomplete: z.boolean(),
+  crossedDate: z.iso.date().nullable(),
+  /** The opening figure alone reaches the threshold: crossed before the records start. */
+  crossedBeforeRecords: z.boolean(),
+  /** Registration is due within 7 days of crossing. */
+  deadlineDate: z.iso.date().nullable(),
+  /** When the pace of sales reaches the threshold, from the latest transaction to 31 December. */
+  forecastDate: z.iso.date().nullable(),
+  level: vatLevelSchema,
+  /** Each income category of the year, and whether it counts. */
+  categories: z.array(
+    z.object({
+      category: z.string(),
+      totalCents: z.int(),
+      counted: z.boolean(),
+      /** What Montra suggests by the category's name. */
+      defaultCounted: z.boolean(),
+    }),
+  ),
+});
+export type VatThreshold = z.infer<typeof vatThresholdSchema>;
+
+/** PUT /businesses/:businessId/vat-settings (OWNER or ACCOUNTANT). */
+export const vatSettingsRequestSchema = z.object({
+  registered: z.boolean(),
+  opening: vatOpeningSchema.nullable(),
+  categories: z.array(vatCategoryChoiceSchema).max(500),
+});
+export type VatSettingsRequest = z.infer<typeof vatSettingsRequestSchema>;
+
+/** The saved VAT settings: `categories` holds only choices that differ from the suggestion. */
+export const vatSettingsSchema = vatSettingsRequestSchema;
+export type VatSettingsResponse = z.infer<typeof vatSettingsSchema>;
+
 // ── Cash flow ───────────────────────────────────────────────────────────
 
 /** GET /businesses/:businessId/cash-flow */
@@ -144,6 +218,10 @@ export const cashFlowResponseSchema = z.object({
   upcoming: z.array(upcomingPaymentSchema),
   /** Card processors, marketplaces and couriers whose deposits come on a rhythm. */
   payouts: z.array(payoutSeriesSchema),
+  /** Registered for VAT: the threshold tracker is off. */
+  vatRegistered: z.boolean(),
+  /** The VAT registration threshold; null when registered, not in euro, or without transactions. */
+  vat: vatThresholdSchema.nullable(),
 });
 export type CashFlowResponse = z.infer<typeof cashFlowResponseSchema>;
 
@@ -566,6 +644,18 @@ export const alertSchema = z.discriminatedUnion('kind', [
     expectedDate: z.iso.date(),
     lastDate: z.iso.date(),
     amountCents: z.int().positive(),
+  }),
+  /** Close to, forecast to pass, or past the VAT registration threshold. */
+  z.object({
+    kind: z.literal('vat-threshold'),
+    level: vatLevelSchema.exclude(['none']),
+    year: z.int(),
+    countedCents: z.int(),
+    thresholdCents: z.int(),
+    asOf: z.iso.date(),
+    forecastDate: z.iso.date().nullable(),
+    crossedDate: z.iso.date().nullable(),
+    deadlineDate: z.iso.date().nullable(),
   }),
 ]);
 export type Alert = z.infer<typeof alertSchema>;

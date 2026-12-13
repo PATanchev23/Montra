@@ -4,7 +4,9 @@ import {
   buildCashFlow,
   buildForecastMethods,
   buildReport,
+  buildVatThreshold,
   categoryKey,
+  isDefaultCounted,
   lowBalanceAhead,
   currencySchema,
   DEFAULT_TIMEZONE,
@@ -32,6 +34,9 @@ import {
   type SimulationResponse,
   type UpdateBudgetsRequest,
   type UpdateForecastMethodRequest,
+  type VatSettings,
+  type VatSettingsRequest,
+  type VatSettingsResponse,
 } from '@montra/shared';
 import type { Db } from '../../db';
 import type { ForecastMethod as DbForecastMethod } from '../../generated/prisma/client';
@@ -58,6 +63,8 @@ interface Loaded {
   currency: Currency;
   /** What the business sells, as answered in onboarding. */
   industry: string | null;
+  /** What the VAT threshold tracker needs beyond the ledger. */
+  vat: VatSettings;
 }
 
 const METHOD_TO_DB: Record<Exclude<ForecastMethod, 'average'>, DbForecastMethod> = {
@@ -72,7 +79,7 @@ const METHOD_FROM_DB: Record<DbForecastMethod, ForecastMethod> = {
 };
 
 async function loadLedger(db: Db, businessId: string, now: Date): Promise<Loaded> {
-  const [business, rows, methods] = await db.$transaction([
+  const [business, rows, methods, vatCategories] = await db.$transaction([
     db.business.findUniqueOrThrow({
       where: { id: businessId },
       select: {
@@ -82,6 +89,9 @@ async function loadLedger(db: Db, businessId: string, now: Date): Promise<Loaded
         cashBalanceDate: true,
         lowBalanceThresholdCents: true,
         industry: true,
+        vatRegistered: true,
+        vatOpeningYear: true,
+        vatOpeningCents: true,
       },
     }),
     db.transaction.findMany({
@@ -98,6 +108,11 @@ async function loadLedger(db: Db, businessId: string, now: Date): Promise<Loaded
     db.categoryForecast.findMany({
       where: { businessId },
       select: { type: true, category: true, method: true, value: true },
+    }),
+    db.vatCategory.findMany({
+      where: { businessId },
+      orderBy: { category: 'asc' },
+      select: { category: true, counted: true },
     }),
   ]);
   const settings: CashSettings = {
@@ -119,6 +134,15 @@ async function loadLedger(db: Db, businessId: string, now: Date): Promise<Loaded
     ),
     currency: currencySchema.parse(business.currency),
     industry: business.industry,
+    vat: {
+      registered: business.vatRegistered,
+      currency: business.currency,
+      opening:
+        business.vatOpeningYear === null || business.vatOpeningCents === null
+          ? null
+          : { year: business.vatOpeningYear, cents: business.vatOpeningCents },
+      categories: vatCategories,
+    },
   };
 }
 
@@ -135,8 +159,62 @@ export async function getCashFlow(
   businessId: string,
   now = new Date(),
 ): Promise<CashFlowResponse> {
-  const { ledger, currency } = await loadLedger(db, businessId, now);
-  return { currency, ...buildCashFlow(ledger) };
+  const { ledger, currency, vat } = await loadLedger(db, businessId, now);
+  return {
+    currency,
+    ...buildCashFlow(ledger),
+    vatRegistered: vat.registered,
+    vat: buildVatThreshold(ledger, vat),
+  };
+}
+
+/**
+ * Saves whether the business is registered for VAT, its sales from before
+ * Montra, and the categories counted otherwise than Montra suggests. A
+ * category given with the suggested choice loses its saved one.
+ */
+export async function updateVatSettings(
+  db: Db,
+  businessId: string,
+  input: VatSettingsRequest,
+): Promise<VatSettingsResponse> {
+  return db.$transaction(async (tx) => {
+    const business = await tx.business.update({
+      where: { id: businessId },
+      data: {
+        vatRegistered: input.registered,
+        vatOpeningYear: input.opening?.year ?? null,
+        vatOpeningCents: input.opening?.cents ?? null,
+      },
+      select: { vatRegistered: true, vatOpeningYear: true, vatOpeningCents: true },
+    });
+    for (const choice of input.categories) {
+      const category = choice.category.trim();
+      const key = categoryKey(category);
+      if (choice.counted === isDefaultCounted(category)) {
+        await tx.vatCategory.deleteMany({ where: { businessId, categoryKey: key } });
+      } else {
+        await tx.vatCategory.upsert({
+          where: { businessId_categoryKey: { businessId, categoryKey: key } },
+          update: { category, counted: choice.counted },
+          create: { businessId, categoryKey: key, category, counted: choice.counted },
+        });
+      }
+    }
+    const categories = await tx.vatCategory.findMany({
+      where: { businessId },
+      orderBy: { category: 'asc' },
+      select: { category: true, counted: true },
+    });
+    return {
+      registered: business.vatRegistered,
+      opening:
+        business.vatOpeningYear === null || business.vatOpeningCents === null
+          ? null
+          : { year: business.vatOpeningYear, cents: business.vatOpeningCents },
+      categories,
+    };
+  });
 }
 
 /**
@@ -200,7 +278,7 @@ export async function getBudgets(
  * forecast under the warning level (apps/api src/modules/push).
  */
 export async function getWatchlist(db: Db, businessId: string, now = new Date()) {
-  const [{ ledger, currency }, limits] = await Promise.all([
+  const [{ ledger, currency, vat }, limits] = await Promise.all([
     loadLedger(db, businessId, now),
     loadLimits(db, businessId),
   ]);
@@ -212,6 +290,7 @@ export async function getWatchlist(db: Db, businessId: string, now = new Date())
     upcoming: cashFlow.upcoming,
     payouts: cashFlow.payouts,
     lowBalance: lowBalanceAhead(ledger),
+    vat: buildVatThreshold(ledger, vat),
   };
 }
 
@@ -283,11 +362,14 @@ export async function getAlerts(
   businessId: string,
   now = new Date(),
 ): Promise<AlertsResponse> {
-  const [{ ledger }, limits] = await Promise.all([
+  const [{ ledger, vat }, limits] = await Promise.all([
     loadLedger(db, businessId, now),
     loadLimits(db, businessId),
   ]);
-  return { today: ledger.today, alerts: buildAlerts(ledger, limits) };
+  return {
+    today: ledger.today,
+    alerts: buildAlerts(ledger, limits, buildVatThreshold(ledger, vat)),
+  };
 }
 
 /** Every category the forecast spreads, with its method and what its history suggests. */

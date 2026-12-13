@@ -490,7 +490,8 @@ export function ledgerServer(options: LedgerOptions = {}) {
     [
       'GET',
       new RegExp(`^${BASE}/cash-flow$`),
-      () => jsonResponse({ currency, ...buildCashFlow(ledger()) }),
+      () =>
+        jsonResponse({ currency, ...buildCashFlow(ledger()), vatRegistered: false, vat: null }),
     ],
     [
       'GET',
