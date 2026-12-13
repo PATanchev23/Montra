@@ -430,6 +430,15 @@ export function ledgerServer(options: LedgerOptions = {}) {
     ],
     ['GET', new RegExp(`^${BASE}/transactions$`), (url) => list(url)],
     ['GET', new RegExp(`^${BASE}/transactions/categories$`), () => categories()],
+    // Changes whenever the books do, as the API's version does.
+    [
+      'GET',
+      new RegExp(`^${BASE}/transactions/version$`),
+      () =>
+        jsonResponse({
+          version: String(JSON.stringify([state.transactions, state.budgets]).length),
+        }),
+    ],
     [
       'POST',
       new RegExp(`^${BASE}/categories/merge$`),

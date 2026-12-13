@@ -1,5 +1,6 @@
 import {
   apiErrorSchema,
+  booksVersionResponseSchema,
   newTransactionRequestSchema,
   transactionCategoryListResponseSchema,
   transactionListQuerySchema,
@@ -12,6 +13,7 @@ import { z } from 'zod';
 import { authOf } from '../../plugins/auth';
 import { editorOnly, requireMembership } from '../businesses/access';
 import {
+  booksVersion,
   createTransaction,
   deleteTransaction,
   getTransaction,
@@ -98,6 +100,24 @@ export const transactionRoutes: FastifyPluginAsyncZod = async (app) => {
       const { businessId } = request.params;
       await requireMembership(app.db, authOf(request).userId, businessId);
       return listCategories(app.db, businessId);
+    },
+  );
+
+  app.get(
+    '/version',
+    {
+      schema: {
+        tags,
+        summary: 'A value that changes whenever the books do, for open pages to refresh',
+        security,
+        params: businessParamsSchema,
+        response: { 200: booksVersionResponseSchema, ...errors },
+      },
+    },
+    async (request) => {
+      const { businessId } = request.params;
+      await requireMembership(app.db, authOf(request).userId, businessId);
+      return { version: await booksVersion(app.db, businessId) };
     },
   );
 

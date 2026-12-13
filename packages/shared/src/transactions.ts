@@ -236,3 +236,12 @@ export const transactionCategoryListResponseSchema = z.object({
 });
 export type TransactionCategoryListResponse = z.infer<typeof transactionCategoryListResponseSchema>;
 export type TransactionCategory = TransactionCategoryListResponse['items'][number];
+
+/**
+ * GET /businesses/:businessId/transactions/version: an opaque value that
+ * changes whenever the books do (a transaction, budget or the cash settings
+ * added, changed or removed, from any device), so an open page knows to
+ * read them again.
+ */
+export const booksVersionResponseSchema = z.object({ version: z.string() });
+export type BooksVersionResponse = z.infer<typeof booksVersionResponseSchema>;

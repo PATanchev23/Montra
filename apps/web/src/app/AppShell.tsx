@@ -1,7 +1,9 @@
 import { motion } from 'motion/react';
 import { useState } from 'react';
 import { Outlet, useLocation } from 'react-router';
+import { useBooksWatcher } from '../api/books';
 import { Sheet } from '../components/ui/Sheet';
+import { useCurrentMembership } from '../features/auth/currentUser';
 import { useAssistantStore } from '../features/assistant/store';
 import { useMessages } from '../i18n';
 import { common } from '../i18n/common';
@@ -22,6 +24,9 @@ import { useNewPageAtTop } from './useNewPageAtTop';
  *   640+    no sidebar; the top bar opens the navigation sheet
  *   <640    bottom tab bar; More opens the same sheet
  *
+ * While it is open, changes made elsewhere (the phone, the accountant) show
+ * up on the page within seconds (useBooksWatcher).
+ *
  * Ask Montra floats over the right of the page. Where the page keeps the
  * width its widest layout was made for (1032px) beside it, the page moves
  * over instead, so the panel covers nothing.
@@ -39,6 +44,7 @@ export function AppShell() {
   const roomBeside = useMediaQuery(collapsed ? '(min-width: 1528px)' : '(min-width: 1700px)');
   const besidePanel = assistantOpen && roomBeside;
   useNewPageAtTop();
+  useBooksWatcher(useCurrentMembership().business.id);
 
   return (
     <div className="flex min-h-dvh">

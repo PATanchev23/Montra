@@ -267,3 +267,25 @@ export async function deleteTransaction(
   const { count } = await db.transaction.deleteMany({ where: { id: transactionId, businessId } });
   if (count === 0) throw notFound();
 }
+
+/**
+ * What changes whenever the business's books do: how many transactions and
+ * budgets there are, when the latest of each was written, and when the
+ * business itself (its cash settings) last changed. A count catches a removal;
+ * a time catches an addition or an edit.
+ */
+export async function booksVersion(db: Db, businessId: string): Promise<string> {
+  const [transactions, budgets, business] = await Promise.all([
+    db.transaction.aggregate({ where: { businessId }, _count: true, _max: { updatedAt: true } }),
+    db.budget.aggregate({ where: { businessId }, _count: true, _max: { updatedAt: true } }),
+    db.business.findUniqueOrThrow({ where: { id: businessId }, select: { updatedAt: true } }),
+  ]);
+  const at = (date: Date | null) => date?.getTime() ?? 0;
+  return [
+    transactions._count,
+    at(transactions._max.updatedAt),
+    budgets._count,
+    at(budgets._max.updatedAt),
+    at(business.updatedAt),
+  ].join('.');
+}
