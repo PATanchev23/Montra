@@ -37,6 +37,7 @@ const envSchema = z
     /** The judges' shared demo accounts, also read by the seed. They cannot be deleted. */
     DEMO_OWNER_EMAIL: z.string().optional(),
     DEMO_VIEWER_EMAIL: z.string().optional(),
+    DEMO_ACCOUNTANT_EMAIL: z.string().optional(),
     /**
      * Stripe billing. Without a secret key the billing routes say billing is not
      * set up and the web app shows the paid plans as coming soon.
@@ -124,16 +125,18 @@ const envSchema = z
       });
     }
   })
-  .transform(({ JWT_SECRET, DEMO_OWNER_EMAIL, DEMO_VIEWER_EMAIL, ...env }) => ({
-    ...env,
-    // Outside production a missing secret gets a random one per process: the
-    // app works with no setup, and restarts merely force a token refresh.
-    JWT_SECRET: JWT_SECRET || randomBytes(48).toString('base64url'),
-    /** Normalised emails of accounts that cannot be deleted; blank ones are skipped. */
-    PROTECTED_ACCOUNT_EMAILS: [DEMO_OWNER_EMAIL, DEMO_VIEWER_EMAIL]
-      .map((email) => normalizeEmail(email ?? ''))
-      .filter(Boolean),
-  }));
+  .transform(
+    ({ JWT_SECRET, DEMO_OWNER_EMAIL, DEMO_VIEWER_EMAIL, DEMO_ACCOUNTANT_EMAIL, ...env }) => ({
+      ...env,
+      // Outside production a missing secret gets a random one per process: the
+      // app works with no setup, and restarts merely force a token refresh.
+      JWT_SECRET: JWT_SECRET || randomBytes(48).toString('base64url'),
+      /** Normalised emails of accounts that cannot be deleted; blank ones are skipped. */
+      PROTECTED_ACCOUNT_EMAILS: [DEMO_OWNER_EMAIL, DEMO_VIEWER_EMAIL, DEMO_ACCOUNTANT_EMAIL]
+        .map((email) => normalizeEmail(email ?? ''))
+        .filter(Boolean),
+    }),
+  );
 
 export type Env = z.infer<typeof envSchema>;
 

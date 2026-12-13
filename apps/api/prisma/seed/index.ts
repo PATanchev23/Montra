@@ -23,6 +23,9 @@ async function main() {
       console.log('  OWNER demo account skipped: DEMO_OWNER_EMAIL/PASSWORD not set');
     if (!config.viewer)
       console.log('  VIEWER demo account skipped: DEMO_VIEWER_EMAIL/PASSWORD not set');
+    if (!config.accountant)
+      console.log('  ACCOUNTANT demo account skipped: DEMO_ACCOUNTANT_EMAIL/PASSWORD not set');
+    console.log('Demo books: npm run db:demo');
   } finally {
     await db.$disconnect();
   }

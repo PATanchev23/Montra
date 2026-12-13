@@ -36,24 +36,42 @@ psql -U postgres -c "CREATE DATABASE montra;" -c "CREATE DATABASE montra_test;"
 cp apps/api/.env.example apps/api/.env  # then set the DEMO_* accounts (see below)
 npm run db:migrate                   # apply migrations
 npm run db:seed                      # TechStore business + configured demo accounts
+npm run db:demo                      # TechStore's books (and two clients'), dated from today
 
 npm run dev                          # API on :4000, web on :5173
 ```
 
 ### Demo accounts
 
-The seed creates two TechStore accounts for the competition judges, but only when their
-credentials are set in `apps/api/.env`. Nothing is hard-coded or committed.
+The seed creates the TechStore accounts for the competition judges and the presentation, but only
+when their credentials are set in `apps/api/.env`. Nothing is hard-coded or committed.
 
-| Variables                                                       | Role                                            |
-| --------------------------------------------------------------- | ----------------------------------------------- |
-| `DEMO_OWNER_EMAIL`, `DEMO_OWNER_PASSWORD`, `DEMO_OWNER_NAME`    | OWNER: full access, onboarding already complete |
-| `DEMO_VIEWER_EMAIL`, `DEMO_VIEWER_PASSWORD`, `DEMO_VIEWER_NAME` | VIEWER: read-only access to TechStore           |
+| Variables                                                                   | Role                                                       |
+| --------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| `DEMO_OWNER_EMAIL`, `DEMO_OWNER_PASSWORD`, `DEMO_OWNER_NAME`                | OWNER: full access, onboarding already complete            |
+| `DEMO_VIEWER_EMAIL`, `DEMO_VIEWER_PASSWORD`, `DEMO_VIEWER_NAME`             | VIEWER: read-only access to TechStore                      |
+| `DEMO_ACCOUNTANT_EMAIL`, `DEMO_ACCOUNTANT_PASSWORD`, `DEMO_ACCOUNTANT_NAME` | ACCOUNTANT: keeps TechStore's books, and the demo clients' |
 
 Passwords must be 10–128 characters. Re-running the seed is safe: it updates names and roles and
 re-hashes a password only when its configured value changes.
-The API reads the two emails as well and refuses to change or delete either account (name, email,
+The API reads the emails as well and refuses to change or delete these accounts (name, email,
 password, password reset), so every judge finds the demo intact.
+
+### Demo books
+
+`npm run db:demo` replaces the books of TechStore and of two clients of the demo accountant (Rila
+Outdoor and Bloom Cosmetics) with two years of history ending yesterday. It puts back what the
+presentation shows, so run it after every rehearsal and on the morning of the talk:
+
+- TechStore's forecast dips under its €5,000 warning level about 65 days out (a known stock
+  pre-order), with insurance due in two days and the Advertising budget passed this month.
+- This month's **To review** holds exactly four items: a payment entered twice, Google Ads filed
+  under Software, an unusually large freight bill and a €899 laptop with no receipt.
+- Rila Outdoor heads below zero within a month; Bloom Cosmetics is healthy, and not registered for
+  VAT, so the client list shows its threshold standing.
+
+Run `npm run db:seed` first, so the accountant exists to be linked. A database that is not on this
+machine is refused unless its host is named: `npm run db:demo -- --host=<host>`.
 
 ### Authentication
 
@@ -301,6 +319,7 @@ bar and the full logo beside the text; iOS always shows the app icon).
 | `npm run build`      | Production builds of API and web                  |
 | `npm run db:migrate` | Create and apply a migration in development       |
 | `npm run db:seed`    | Seed deterministic TechStore data (idempotent)    |
+| `npm run db:demo`    | Reset the demo books, dated from today            |
 | `npm run db:reset`   | Drop, re-migrate, and re-seed the dev database    |
 
 Integration tests run against `postgresql://postgres:postgres@localhost:5432/montra_test` by

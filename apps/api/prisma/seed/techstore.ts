@@ -36,6 +36,7 @@ export async function seedDatabase(db: Db, config: SeedConfig): Promise<SeedSumm
   const demo: [DemoAccount | undefined, MembershipRole][] = [
     [config.owner, 'OWNER'],
     [config.viewer, 'VIEWER'],
+    [config.accountant, 'ACCOUNTANT'],
   ];
 
   for (const [account, role] of demo) {
@@ -44,13 +45,21 @@ export async function seedDatabase(db: Db, config: SeedConfig): Promise<SeedSumm
     const existing = await db.user.findUnique({ where: { email }, select: { passwordHash: true } });
     const keepHash = existing && (await verifyPassword(existing.passwordHash, account.password));
     const passwordHash = keepHash ? existing.passwordHash : await hashPassword(account.password);
+    // The accountant signs up as one, so Montra opens on their Clients page.
+    const accountType = role === 'ACCOUNTANT' ? 'ACCOUNTANT' : 'BUSINESS';
 
     await db.$transaction(async (tx) => {
       const user = await tx.user.upsert({
         where: { email },
-        update: { name: account.name, passwordHash },
+        update: { name: account.name, passwordHash, accountType },
         // The demo emails are not real inboxes: the accounts start confirmed.
-        create: { email, name: account.name, passwordHash, emailVerifiedAt: new Date() },
+        create: {
+          email,
+          name: account.name,
+          passwordHash,
+          accountType,
+          emailVerifiedAt: new Date(),
+        },
       });
       await tx.membership.upsert({
         where: { userId_businessId: { userId: user.id, businessId: business.id } },
