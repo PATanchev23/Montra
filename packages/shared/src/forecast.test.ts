@@ -158,6 +158,53 @@ describe('Ledger', () => {
 });
 
 describe('buildCashFlow', () => {
+  it('draws the lowest day on the balance line, even between the weekly points', () => {
+    const dip = entry({
+      date: isoAddDays(TODAY, 45),
+      amountCents: 2_000_000,
+      category: 'Inventory',
+      description: 'Spring stock pre-order',
+    });
+    // A shop that grows every day, so the known payment is the only dip.
+    const sales = Array.from({ length: 120 }, (_, d) =>
+      entry({
+        date: isoAddDays(TODAY, -d),
+        type: 'INCOME',
+        amountCents: 10_000,
+        category: 'Sales',
+      }),
+    );
+    const flow = buildCashFlow(new Ledger([...sales, dip], TODAY, noSettings));
+
+    expect(flow.stats.lowestDate).toBe(isoAddDays(TODAY, 45));
+    expect(flow.balance).toContainEqual(
+      expect.objectContaining({
+        date: flow.stats.lowestDate,
+        balanceCents: flow.stats.lowestCents,
+        projected: true,
+      }),
+    );
+    const dates = flow.balance.map((p) => p.date);
+    expect(new Set(dates).size).toBe(dates.length);
+    expect([...dates].sort()).toEqual(dates);
+  });
+
+  it('adds no extra point when the lowest day is today', () => {
+    const flow = buildCashFlow(
+      new Ledger(
+        [
+          entry({ date: isoAddDays(TODAY, -3), type: 'INCOME', amountCents: 500_000 }),
+          entry({ date: isoAddDays(TODAY, 20), type: 'INCOME', amountCents: 100_000 }),
+        ],
+        TODAY,
+        noSettings,
+      ),
+    );
+    const dates = flow.balance.map((p) => p.date);
+    expect(flow.stats.lowestDate).toBe(TODAY);
+    expect(new Set(dates).size).toBe(dates.length);
+  });
+
   it('lists the month’s remaining recurring payments with the balance after each', () => {
     const flow = buildCashFlow(new Ledger(shop(), TODAY, noSettings));
 

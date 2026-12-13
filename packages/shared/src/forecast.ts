@@ -740,11 +740,20 @@ function projectedMonths(days: DayProjection[], months: string[]): MonthlyFlow[]
   });
 }
 
-/** Every seventh day from today, and the last: enough resolution for a 90-day chart. */
-function weekly(days: DayProjection[], ledger: Ledger, withRange: boolean): BalancePoint[] {
+/**
+ * Every seventh day from today, and the last: enough resolution for a 90-day
+ * chart. A day in `keep` (the lowest, so the line reaches its own marker) is
+ * drawn as well.
+ */
+function weekly(
+  days: DayProjection[],
+  ledger: Ledger,
+  withRange: boolean,
+  keep?: string,
+): BalancePoint[] {
   return days
     .map((d, i) => ({ d, i }))
-    .filter(({ i }) => i % 7 === 0 || i === days.length - 1)
+    .filter(({ d, i }) => i % 7 === 0 || i === days.length - 1 || d.date === keep)
     .map(({ d, i }) => {
       const balanceCents = Math.round(d.balance);
       const spread = ledger.spreadAt(i);
@@ -841,7 +850,7 @@ export function buildCashFlow(ledger: Ledger) {
     settings: ledger.settings,
     transactionCount: ledger.transactionCount,
     months: [...history, ...projected],
-    balance: [...past, ...weekly(forecast, ledger, true)],
+    balance: [...past, ...weekly(forecast, ledger, true, low.date)],
     stats: {
       openingDate,
       openingCents: ledger.balanceAt(openingDate),
