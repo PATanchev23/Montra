@@ -70,6 +70,11 @@ presentation shows, so run it after every rehearsal and on the morning of the ta
 - Rila Outdoor heads below zero within a month; Bloom Cosmetics is healthy, and not registered for
   VAT, so the client list shows its threshold standing.
 
+It also writes the files the talk uploads to `demo-files/` (git-ignored), dated with those books:
+`techstore-statement.csv`, a Bulgarian bank export whose columns match by themselves and whose
+eight rows include two flagged as possible duplicates; `receipt-new-purchase.pdf`, for Add from a
+receipt; and `receipt-laptop.pdf`, for To review's Add receipt on the €899 laptop.
+
 Run `npm run db:seed` first, so the accountant exists to be linked. A database that is not on this
 machine is refused unless its host is named: `npm run db:demo -- --host=<host>`.
 
