@@ -63,9 +63,14 @@ export function buildReply(intent: Intent, data: AnswerData, m: M): Reply {
             ? a.lowest.below(date, fmt(lowestCents), fmt(threshold))
             : a.lowest.above(date, fmt(lowestCents), fmt(threshold));
       // Every second week: seven capsules leave room for each date label in a 400px panel.
-      const ahead = cf.balance
-        .filter((p) => p.projected)
-        .filter((_, i, all) => (all.length - 1 - i) % 2 === 0);
+      // The lowest day takes the place of the nearest of them, so the chart
+      // shows the day the answer names.
+      const projected = cf.balance.filter((p) => p.projected);
+      const kept = projected.filter((_, i, all) => (all.length - 1 - i) % 2 === 0);
+      const low = projected.find((p) => p.date === lowestDate);
+      const gap = (p: { date: string }) => Math.abs(Date.parse(p.date) - Date.parse(lowestDate));
+      const nearest = kept.reduce((a, b) => (gap(b) < gap(a) ? b : a), kept[0]!);
+      const ahead = !low || kept.includes(low) ? kept : kept.map((p) => (p === nearest ? low : p));
       const chartable = ahead.length > 1 && ahead.every((p) => p.balanceCents >= 0);
       return {
         text: `${lead} ${a.lowest.then(fmt(projectedCents))}`,
