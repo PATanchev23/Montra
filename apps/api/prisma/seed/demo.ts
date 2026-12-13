@@ -1,4 +1,11 @@
-import { categoryKey, isoAddDays, todayIn, type CategoryMethod } from '@montra/shared';
+import {
+  categoryKey,
+  isoAddDays,
+  REVIEW_KINDS,
+  todayIn,
+  type CategoryMethod,
+  type ReviewKind,
+} from '@montra/shared';
 import type { Db } from '../../src/db';
 import { reviewBusiness } from '../../src/modules/review/service';
 import { toDbDate } from '../../src/modules/transactions/service';
@@ -340,6 +347,31 @@ export async function resetDemoBooks(
       })
     : null;
 
+  // The reset deletes books, so a client slug someone else's business took
+  // first (onboarding gives out plain slugs) is refused before anything is
+  // written: its members may be only the demo accountant and TechStore's team.
+  const team = new Set(
+    (
+      await db.membership.findMany({
+        where: { business: { slug: TECHSTORE.slug } },
+        select: { userId: true },
+      })
+    ).map((m) => m.userId),
+  );
+  if (accountant) team.add(accountant.id);
+  const taken = await db.business.findMany({
+    where: {
+      slug: { in: DEMO_BUSINESSES.map((b) => b.slug).filter((slug) => slug !== TECHSTORE.slug) },
+      memberships: { some: { userId: { notIn: [...team] } } },
+    },
+    select: { slug: true },
+  });
+  if (taken.length > 0) {
+    throw new Error(
+      `Not resetting: ${taken.map((b) => b.slug).join(', ')} belongs to someone outside the demo accounts.`,
+    );
+  }
+
   const summary: DemoSummary = { today, businesses: [], accountantLinked: accountant !== null };
   for (const demo of DEMO_BUSINESSES) {
     const details = {
@@ -490,6 +522,35 @@ export async function resetDemoBooks(
 
     // "To review" shows only the planted four: anything else it would ask
     // about this month is marked as already checked, as an accountant would have.
+    // Each planted row is asked about only what it is planted for: cleared on
+    // stage with "Looks right", it must not come back as something else (the
+    // freight bill is also large, with no receipt).
+    if (planted) {
+      const intended: Record<keyof typeof planted.review, ReviewKind> = {
+        duplicate: 'DUPLICATE',
+        category: 'CATEGORY',
+        unusual: 'UNUSUAL',
+        noReceipt: 'NO_RECEIPT',
+      };
+      const rows = await db.transaction.findMany({
+        where: { businessId, description: { in: Object.values(planted.review) } },
+        select: { id: true, description: true },
+      });
+      await db.reviewCheck.createMany({
+        data: rows.flatMap((row) => {
+          const own = (Object.keys(planted.review) as (keyof typeof planted.review)[]).find(
+            (key) => planted.review[key] === row.description,
+          )!;
+          return REVIEW_KINDS.filter((kind) => kind !== intended[own]).map((kind) => ({
+            businessId,
+            transactionId: row.id,
+            kind,
+            checkedById: accountant?.id ?? author,
+          }));
+        }),
+      });
+    }
+
     // A row checked for one thing can still be asked about the next, so this
     // goes on until only the planted ones are left.
     const plantedDescriptions = new Set(planted ? Object.values(planted.review) : []);

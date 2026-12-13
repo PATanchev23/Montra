@@ -14,9 +14,9 @@ const bgAmount = (cents: number) => (cents / 100).toFixed(2).replace('.', ',');
 
 /**
  * A bank statement as a Bulgarian bank exports it: headers Montra matches by
- * itself, today's eight movements. Two are already in the books (the latest
- * Meta Ads bill and courier invoice, copied exactly), so the preview flags
- * them as possible duplicates; the other six are new.
+ * itself, eight movements. Two are already in the books (the latest Meta Ads
+ * bill and courier invoice, copied exactly), so the preview flags them as
+ * possible duplicates; the other six are new, dated today.
  */
 export async function techstoreStatementCsv(db: Db, now = new Date()): Promise<string> {
   const today = todayIn(TECHSTORE.timezone, now);
@@ -36,18 +36,14 @@ export async function techstoreStatementCsv(db: Db, now = new Date()): Promise<s
     });
   const copies = await Promise.all([latest('Meta Ads'), latest('ParcelPoint courier invoice')]);
 
+  // The six new ones are one-offs, about even, and none is a payout: a payout
+  // dated today would move the payout rhythm, and with it the forecast's dip,
+  // once the import is confirmed on stage. None reaches the €250 that asks
+  // for a receipt, so To review keeps its four.
   const rows: { date: string; description: string; category: string; cents: number }[] = [
     {
       date: today,
-      description: 'Shopify Payments payout',
-      category: 'Online store',
-      cents: 128_450,
-    },
-    { date: today, description: 'Econt cash on delivery', category: 'Online store', cents: 41_530 },
-    { date: today, description: 'eMAG marketplace payout', category: 'Marketplace', cents: 93_210 },
-    {
-      date: today,
-      description: 'Pixel School order #20345',
+      description: 'Novatek Office order #20345',
       category: 'B2B orders',
       cents: 64_000,
     },
@@ -57,13 +53,21 @@ export async function techstoreStatementCsv(db: Db, now = new Date()): Promise<s
       category: t.category,
       cents: t.type === 'INCOME' ? t.amountCents : -t.amountCents,
     })),
-    { date: today, description: 'Google Ads', category: 'Advertising', cents: -31_240 },
+    { date: today, description: 'Google Ads', category: 'Advertising', cents: -24_180 },
+    {
+      date: today,
+      description: 'Lozenets Storage, extra pallet space',
+      category: 'Rent',
+      cents: -18_900,
+    },
     {
       date: today,
       description: 'PackRight Supplies, bubble wrap',
       category: 'Office supplies',
       cents: -4_680,
     },
+    { date: today, description: 'ParcelPoint return labels', category: 'Shipping', cents: -1_850 },
+    { date: today, description: 'Bank account fee', category: 'Bank fees', cents: -420 },
   ];
   return [
     'Дата;Описание;Категория;Сума;Валута',

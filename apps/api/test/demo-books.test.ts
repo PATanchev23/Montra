@@ -6,7 +6,7 @@ import { seedDatabase, TECHSTORE } from '../prisma/seed/techstore';
 import { getAlerts, getBudgets, getCashFlow } from '../src/modules/finance/service';
 import { clientOverviews } from '../src/modules/members/clients';
 import { reviewBusiness } from '../src/modules/review/service';
-import { useTestDb } from './db';
+import { fixtures, useTestDb } from './db';
 
 /*
  * `npm run db:demo` must give the presentation what it shows, whatever day it
@@ -98,6 +98,26 @@ describe('demo books', () => {
     }
   });
 
+  it.each(DAYS)(
+    'lets each of the four be cleared with Looks right, raising nothing new (%s)',
+    async (day) => {
+      const now = at(day);
+      const summary = await resetDemoBooks(db, { now });
+      const techstore = summary.businesses.find((b) => b.slug === TECHSTORE.slug)!.id;
+      const month = day.slice(0, 7);
+      for (let left = 4; left > 0; left--) {
+        const items = await reviewBusiness(db, techstore, month);
+        expect(items).toHaveLength(left);
+        const item = items[0]!;
+        const rows = 'transactions' in item ? item.transactions : [item.transaction];
+        await db.reviewCheck.createMany({
+          data: rows.map((t) => ({ businessId: techstore, transactionId: t.id, kind: item.kind })),
+        });
+      }
+      expect(await reviewBusiness(db, techstore, month)).toEqual([]);
+    },
+  );
+
   it('puts the same books back on every run, after a rehearsal has changed them', async () => {
     const now = at('2026-12-14');
     await seedDatabase(db, config);
@@ -132,6 +152,38 @@ describe('demo books', () => {
     expect(
       await db.membership.count({ where: { user: { email: 'accountant@demo.example' } } }),
     ).toBe(3);
+  });
+
+  it('touches nothing when a demo client name belongs to someone else’s business', async () => {
+    await seedDatabase(db, config);
+    const stranger = await db.user.create({ data: fixtures.user({ email: 'shop@rila.example' }) });
+    const theirs = await db.business.create({
+      data: {
+        slug: 'rila-outdoor',
+        name: 'Rila Outdoor',
+        memberships: { create: { userId: stranger.id, role: 'OWNER' } },
+      },
+    });
+    await db.transaction.create({
+      data: {
+        businessId: theirs.id,
+        type: 'INCOME',
+        amountCents: 5_000,
+        description: 'Their sale',
+        category: 'Sales',
+        date: new Date('2026-12-01T00:00:00Z'),
+      },
+    });
+
+    await expect(
+      resetDemoBooks(db, { now: at('2026-12-14'), accountantEmail: config.accountant!.email }),
+    ).rejects.toThrow(/rila-outdoor/);
+    expect(await db.transaction.count({ where: { businessId: theirs.id } })).toBe(1);
+    expect(await db.business.findUniqueOrThrow({ where: { id: theirs.id } })).toMatchObject({
+      name: 'Rila Outdoor',
+    });
+    expect(await db.transaction.count()).toBe(1);
+    expect(await db.membership.count({ where: { businessId: theirs.id } })).toBe(1);
   });
 
   it('links no accountant when there is none', async () => {
