@@ -2,10 +2,16 @@
 // DATABASE_URL names. Every transaction of the demo businesses is replaced,
 // so a database that is not on this machine needs its host named:
 //   npm run db:demo -- --host=<the host it prints>
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { loadEnv } from '../../src/config/env';
 import { createDb } from '../../src/db';
 import { loadSeedConfig } from './config';
 import { resetDemoBooks } from './demo';
+import { techstoreStatementCsv } from './files';
+
+/** Where the files the talk uploads go: demo-files/ at the repository's root (git-ignored). */
+const FILES_DIR = fileURLToPath(new URL('../../../../demo-files/', import.meta.url));
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
 
@@ -33,6 +39,10 @@ async function main() {
           (b.dipCents === null ? '' : `, known payment ahead ${euros(b.dipCents)}`),
       );
     }
+    mkdirSync(FILES_DIR, { recursive: true });
+    writeFileSync(`${FILES_DIR}techstore-statement.csv`, await techstoreStatementCsv(db), 'utf8');
+    console.log(`Files to upload, dated ${summary.today}: ${FILES_DIR}`);
+    console.log('  techstore-statement.csv  (8 movements, 2 already in the books)');
     if (!summary.accountantLinked) {
       console.log(
         '  No accountant linked: set DEMO_ACCOUNTANT_EMAIL/PASSWORD and run npm run db:seed first',

@@ -45,3 +45,6 @@ CLAUDE.local.md
 **/.impeccable/
 # Vercel CLI: the linked project (vercel link); its .env.local is covered by .env.* above
 .vercel
+
+# Written by npm run db:demo: the files the presentation uploads
+demo-files/
